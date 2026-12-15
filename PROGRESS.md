@@ -107,7 +107,7 @@
 - [x] **Git 检查点**：`feat(step-6): GitHub Actions Android build and project documentation`（Commit: `ebcc420`）
 - [x] **云端构建验收**：GitHub Actions Run `49506825127`（HEAD `bbd40dc`）全绿通过（test 1m36s / build-android 12m25s）；Artifact `latch-android-arm64-release` 已下载验证，含 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`（APK 约 22MB，SHA-256 `9fb67215070da2b254f1edefcbf9c98f4c64af3a27315e2e582789fd40a1a9d2`）。
 - [x] **CI 修复记录**：`bf360fc`（cargo-ndk 在 rust/ 目录执行）、`1fe006d`（cargo-ndk 4.x `--platform` 参数）、`bbd40dc`（sdkmanager 安装 NDK r28c 到标准 SDK 路径）
-- [x] **自动 GitHub Release**：非 PR 的 `master`/`main` 完整 CI 成功后自动发布 Tag `v1.0.0-build.<run_number>`，上传 `app-release.apk` 与 `app-release.apk.sha256`；当前已发布 `v1.0.0-build.4`
+- [x] **自动 GitHub Release**：非 PR 的 `master`/`main` 完整 CI 成功后自动发布 Tag `v1.0.0-build.<run_number>`，上传 `app-release.apk` 与 `app-release.apk.sha256`；已发布 `v1.0.0-build.4`（回填）与 `v1.0.0-build.5`（Run `49510069501` 自动发布，SHA-256 校验通过）
 
 ---
 

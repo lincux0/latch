@@ -163,7 +163,7 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 1. **GitHub Releases**：打开 <https://github.com/lincux0/latch/releases>，选择最新 `v1.0.0-build.*` 下载 `app-release.apk` 与校验文件。
 2. **Actions Artifacts**：在 `Android ARM64 CI` → `build-android` Job → Artifacts 下载 `latch-android-arm64-release`。
 3. 当前 release APK 使用 debug 签名，便于内测安装；上架应用商店前请在 `android/app/build.gradle.kts` 配置正式 release keystore。
-4. 云端构建已实测通过（Run `49506825127`），产物包含 `arm64-v8a` 的 `liblatch_core.so` / `libapp.so` / `libflutter.so`。首个已发布 Release 为 `v1.0.0-build.4`。
+4. 云端构建已实测通过（Run `49506825127`），产物包含 `arm64-v8a` 的 `liblatch_core.so` / `libapp.so` / `libflutter.so`。已发布 Release：`v1.0.0-build.4`（手动回填）、`v1.0.0-build.5`（CI 自动发布并已校验 APK 与 SHA-256）。
 
 ## 安全边界与已知限制
 
