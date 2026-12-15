@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 373532096;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1872247944;
 
 // Section: executor
 
@@ -173,6 +173,49 @@ fn wire__crate__api__session__disconnect_host_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || async move {
                         let output_ok = crate::api::session::disconnect_host(api_host_id).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__session__ensure_opencode_tmux_session_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ensure_opencode_tmux_session",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_host_id = <String>::sse_decode(&mut deserializer);
+            let api_session_id = <String>::sse_decode(&mut deserializer);
+            let api_directory = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::session::ensure_opencode_tmux_session(
+                            api_host_id,
+                            api_session_id,
+                            api_directory,
+                        )
+                        .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -328,6 +371,45 @@ fn wire__crate__api__session__host_fingerprint_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || async move {
                         let output_ok = crate::api::session::host_fingerprint(api_host_id).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__session__list_agent_sessions_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "list_agent_sessions",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_host_id = <String>::sse_decode(&mut deserializer);
+            let api_limit = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::session::list_agent_sessions(api_host_id, api_limit)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -612,6 +694,52 @@ fn wire__crate__api__session__start_monitor_stream_impl(
         },
     )
 }
+fn wire__crate__api__session__start_monitor_stream_ms_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "start_monitor_stream_ms",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_host_id = <String>::sse_decode(&mut deserializer);
+            let api_interval_ms = <u64>::sse_decode(&mut deserializer);
+            let api_metrics_sink = <StreamSink<
+                crate::api::types::SystemMetrics,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::session::start_monitor_stream_ms(
+                            api_host_id,
+                            api_interval_ms,
+                            api_metrics_sink,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 
 // Section: dart2rust
 
@@ -671,6 +799,24 @@ impl SseDecode for crate::api::types::AgentEnvironment {
             tmux_path: var_tmuxPath,
             shell: var_shell,
             path: var_path,
+        };
+    }
+}
+
+impl SseDecode for crate::api::types::AgentSessionInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_directory = <String>::sse_decode(deserializer);
+        let mut var_updatedAtMs = <i64>::sse_decode(deserializer);
+        let mut var_source = <String>::sse_decode(deserializer);
+        return crate::api::types::AgentSessionInfo {
+            id: var_id,
+            title: var_title,
+            directory: var_directory,
+            updated_at_ms: var_updatedAtMs,
+            source: var_source,
         };
     }
 }
@@ -816,6 +962,20 @@ impl SseDecode for i64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_i64::<NativeEndian>().unwrap()
+    }
+}
+
+impl SseDecode for Vec<crate::api::types::AgentSessionInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::types::AgentSessionInfo>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
     }
 }
 
@@ -968,25 +1128,38 @@ fn pde_ffi_dispatcher_primary_impl(
         1 => wire__crate__api__session__attach_agent_tmux_impl(port, ptr, rust_vec_len, data_len),
         2 => wire__crate__api__session__connect_host_impl(port, ptr, rust_vec_len, data_len),
         3 => wire__crate__api__session__disconnect_host_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__session__ensure_tmux_session_impl(port, ptr, rust_vec_len, data_len),
-        6 => {
-            wire__crate__api__session__execute_command_block_impl(port, ptr, rust_vec_len, data_len)
-        }
-        7 => wire__crate__api__session__host_fingerprint_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__session__list_tmux_sessions_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__session__probe_agent_environment_impl(
+        4 => wire__crate__api__session__ensure_opencode_tmux_session_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        10 => wire__crate__api__session__probe_or_reconnect_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__session__reconnect_host_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__session__resize_agent_pty_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__session__send_agent_input_impl(port, ptr, rust_vec_len, data_len),
-        14 => {
+        5 => wire__crate__api__session__ensure_tmux_session_impl(port, ptr, rust_vec_len, data_len),
+        7 => {
+            wire__crate__api__session__execute_command_block_impl(port, ptr, rust_vec_len, data_len)
+        }
+        8 => wire__crate__api__session__host_fingerprint_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__session__list_agent_sessions_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__session__list_tmux_sessions_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__session__probe_agent_environment_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        12 => wire__crate__api__session__probe_or_reconnect_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__session__reconnect_host_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__session__resize_agent_pty_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__session__send_agent_input_impl(port, ptr, rust_vec_len, data_len),
+        16 => {
             wire__crate__api__session__start_monitor_stream_impl(port, ptr, rust_vec_len, data_len)
         }
+        17 => wire__crate__api__session__start_monitor_stream_ms_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
         _ => unreachable!(),
     }
 }
@@ -999,7 +1172,7 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        5 => wire__crate__api__session__evaluate_command_risk_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__session__evaluate_command_risk_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1025,6 +1198,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::AgentEnvironment>
     for crate::api::types::AgentEnvironment
 {
     fn into_into_dart(self) -> crate::api::types::AgentEnvironment {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::AgentSessionInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.directory.into_into_dart().into_dart(),
+            self.updated_at_ms.into_into_dart().into_dart(),
+            self.source.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::AgentSessionInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::AgentSessionInfo>
+    for crate::api::types::AgentSessionInfo
+{
+    fn into_into_dart(self) -> crate::api::types::AgentSessionInfo {
         self
     }
 }
@@ -1307,6 +1504,17 @@ impl SseEncode for crate::api::types::AgentEnvironment {
     }
 }
 
+impl SseEncode for crate::api::types::AgentSessionInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.title, serializer);
+        <String>::sse_encode(self.directory, serializer);
+        <i64>::sse_encode(self.updated_at_ms, serializer);
+        <String>::sse_encode(self.source, serializer);
+    }
+}
+
 impl SseEncode for crate::api::types::AgentUiEvent {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1422,6 +1630,16 @@ impl SseEncode for i64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_i64::<NativeEndian>(self).unwrap();
+    }
+}
+
+impl SseEncode for Vec<crate::api::types::AgentSessionInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::types::AgentSessionInfo>::sse_encode(item, serializer);
+        }
     }
 }
 

@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/core/gateway/gateway_providers.dart';
 import 'package:latch/core/gateway/host_console_gateway.dart';
+import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
 import 'package:latch/core/theme/app_theme.dart';
 import 'package:latch/features/command_deck/presentation/command_deck_page.dart';
@@ -35,7 +38,10 @@ void main() {
     gateway.dispose();
   });
 
-  Future<void> pumpDeck(WidgetTester tester) async {
+  Future<void> pumpDeck(
+    WidgetTester tester, {
+    Map<String, String>? storedSettings,
+  }) async {
     tester.view.physicalSize = const Size(430, 932);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -45,6 +51,9 @@ void main() {
         overrides: [
           hostConsoleGatewayProvider.overrideWithValue(gateway),
           biometricAuthenticatorProvider.overrideWithValue(biometrics),
+          secureKeyValueStoreProvider.overrideWithValue(
+            InMemorySecureKeyValueStore(storedSettings),
+          ),
         ],
         child: MaterialApp(
           theme: LatchTheme.dark(),
@@ -57,6 +66,7 @@ void main() {
         ),
       ),
     );
+    await tester.pump();
     await tester.pump();
   }
 
@@ -75,37 +85,158 @@ void main() {
     await pumpSheet(tester);
   }
 
-  testWidgets('safe command creates collapsible block with searchable output',
-      (tester) async {
-    await pumpDeck(tester);
-    await runCommand(tester, 'df -P');
+  testWidgets(
+    'safe command expands output by default with collapse and search',
+    (tester) async {
+      await pumpDeck(tester);
+      await runCommand(tester, 'df -P');
 
-    expect(gateway.executed.single.command, 'df -P');
-    expect(gateway.executed.single.confirmed, isFalse);
-    expect(find.byKey(const ValueKey<String>('command-block-1')), findsOneWidget);
-    expect(find.text('exit 0'), findsOneWidget);
-    expect(find.textContaining('ok: df -P'), findsNothing);
+      expect(gateway.executed.single.command, 'df -P');
+      expect(gateway.executed.single.confirmed, isFalse);
+      expect(
+        find.byKey(const ValueKey<String>('command-block-1')),
+        findsOneWidget,
+      );
+      expect(find.text('exit 0'), findsOneWidget);
+      expect(find.textContaining('ok: df -P'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('command-output-1')),
+        findsOneWidget,
+      );
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('toggle-output-1')),
+      await tester.tap(find.byKey(const ValueKey<String>('toggle-output-1')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.textContaining('ok: df -P'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('command-output-1')),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const ValueKey<String>('toggle-output-1')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.textContaining('ok: df -P'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('copy-command-1')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('command-search-1')),
+        'not-present',
+      );
+      await tester.pump();
+      expect(find.text('(无匹配结果)'), findsOneWidget);
+    },
+  );
+
+  testWidgets('empty command output hides output box and toggle', (
+    tester,
+  ) async {
+    gateway.commandResults['true'] = const CommandBlockView(
+      command: 'true',
+      exitCode: 0,
+      stdout: '',
+      stderr: '',
+      durationMs: 4,
+      truncated: false,
     );
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('ok: df -P'), findsOneWidget);
+    await pumpDeck(tester);
+    await runCommand(tester, 'true');
+
     expect(
-      find.byKey(const ValueKey<String>('copy-command-1')),
+      find.byKey(const ValueKey<String>('command-block-1')),
       findsOneWidget,
     );
-
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('command-search-1')),
-      'not-present',
+    expect(find.text('exit 0'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('command-output-1')),
+      findsNothing,
     );
-    await tester.pump();
-    expect(find.text('(无输出)'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('command-search-1')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey<String>('toggle-output-1')), findsNothing);
   });
 
-  testWidgets('failed command exposes handoff action with error context',
-      (tester) async {
+  testWidgets('long command output is height-limited and scrollable', (
+    tester,
+  ) async {
+    final longOutput = List<String>.generate(
+      40,
+      (index) => 'line $index',
+    ).join('\n');
+    gateway.commandResults['seq 40'] = CommandBlockView(
+      command: 'seq 40',
+      exitCode: 0,
+      stdout: longOutput,
+      stderr: '',
+      durationMs: 9,
+      truncated: false,
+    );
+    await pumpDeck(tester);
+    await runCommand(tester, 'seq 40');
+
+    final output = find.byKey(const ValueKey<String>('command-output-1'));
+    expect(output, findsOneWidget);
+    expect(tester.getSize(output).height, lessThanOrEqualTo(217));
+    await tester.drag(output, const Offset(0, -120));
+    await tester.pump();
+    expect(find.text(longOutput), findsOneWidget);
+  });
+
+  testWidgets('command input uses normal keyboard and enter sends by default', (
+    tester,
+  ) async {
+    await pumpDeck(tester);
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('command-input-field')),
+    );
+    expect(field.autocorrect, isTrue);
+    expect(field.enableSuggestions, isTrue);
+    expect(field.keyboardType, TextInputType.text);
+    expect(field.textInputAction, TextInputAction.send);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('command-input-field')),
+      'uptime',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await pumpSheet(tester);
+    expect(gateway.executed.single.command, 'uptime');
+  });
+
+  testWidgets('enter inserts newline when send-on-enter is disabled', (
+    tester,
+  ) async {
+    await pumpDeck(
+      tester,
+      storedSettings: <String, String>{
+        'latch.settings.v1': jsonEncode(<String, Object>{
+          'sampleIntervalMs': 3000,
+          'sendCommandOnEnter': false,
+        }),
+      },
+    );
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('command-input-field')),
+    );
+    expect(field.keyboardType, TextInputType.multiline);
+    expect(field.textInputAction, TextInputAction.newline);
+    expect(field.maxLines, 3);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('command-input-field')),
+      'echo first',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.newline);
+    await pumpSheet(tester);
+    expect(gateway.executed, isEmpty);
+  });
+
+  testWidgets('failed command exposes handoff action with error context', (
+    tester,
+  ) async {
     gateway.commandResults['ls /missing'] = const CommandBlockView(
       command: 'ls /missing',
       exitCode: 1,
@@ -129,8 +260,9 @@ void main() {
     expect(handoffContext, contains('ls: cannot access /missing'));
   });
 
-  testWidgets('mutating command requires light confirmation before execution',
-      (tester) async {
+  testWidgets('mutating command requires light confirmation before execution', (
+    tester,
+  ) async {
     await pumpDeck(tester);
     await runCommand(tester, 'systemctl restart nginx');
 
@@ -146,32 +278,34 @@ void main() {
   });
 
   testWidgets(
-      'high-risk command is blocked until biometric release and sends confirmed',
-      (tester) async {
-    biometrics.allowed = false;
-    await pumpDeck(tester);
-    await runCommand(tester, 'rm -rf /tmp/cache');
+    'high-risk command is blocked until biometric release and sends confirmed',
+    (tester) async {
+      biometrics.allowed = false;
+      await pumpDeck(tester);
+      await runCommand(tester, 'rm -rf /tmp/cache');
 
-    expect(gateway.executed, isEmpty);
-    expect(find.text('高危命令拦截'), findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey<String>('high-risk-biometric-button')),
-    );
-    await pumpSheet(tester);
-    expect(gateway.executed, isEmpty);
-    expect(find.text('高危命令拦截'), findsOneWidget);
+      expect(gateway.executed, isEmpty);
+      expect(find.text('高危命令拦截'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('high-risk-biometric-button')),
+      );
+      await pumpSheet(tester);
+      expect(gateway.executed, isEmpty);
+      expect(find.text('高危命令拦截'), findsOneWidget);
 
-    biometrics.allowed = true;
-    await tester.tap(
-      find.byKey(const ValueKey<String>('high-risk-biometric-button')),
-    );
-    await pumpSheet(tester);
-    expect(gateway.executed.single.command, 'rm -rf /tmp/cache');
-    expect(gateway.executed.single.confirmed, isTrue);
-  });
+      biometrics.allowed = true;
+      await tester.tap(
+        find.byKey(const ValueKey<String>('high-risk-biometric-button')),
+      );
+      await pumpSheet(tester);
+      expect(gateway.executed.single.command, 'rm -rf /tmp/cache');
+      expect(gateway.executed.single.confirmed, isTrue);
+    },
+  );
 
-  testWidgets('action deck parameter form builds and executes command',
-      (tester) async {
+  testWidgets('action deck parameter form builds and executes command', (
+    tester,
+  ) async {
     await pumpDeck(tester);
     await tester.tap(
       find.byKey(const ValueKey<String>('action-card-serviceLogs')),
@@ -189,8 +323,9 @@ void main() {
     expect(gateway.executed.single.confirmed, isFalse);
   });
 
-  testWidgets('slide-to-confirm high-risk sheet requires a full swipe',
-      (tester) async {
+  testWidgets('slide-to-confirm high-risk sheet requires a full swipe', (
+    tester,
+  ) async {
     await pumpDeck(tester);
     await runCommand(tester, 'rm -rf /srv');
 

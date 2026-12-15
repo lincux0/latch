@@ -1,0 +1,109 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/settings/app_settings.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../widgets/surface_card.dart';
+
+class SettingsPage extends ConsumerWidget {
+  const SettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    final settings = ref.watch(appSettingsProvider);
+    final controller = ref.read(appSettingsProvider.notifier);
+    final seconds = settings.sampleIntervalSeconds;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('设置', style: text.titleLarge),
+            Text('设备状态采样与命令输入偏好', style: text.bodySmall),
+          ],
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        children: <Widget>[
+          SurfaceCard(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.sm,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(child: Text('设备状态采样间隔', style: text.titleMedium)),
+                    Text(
+                      '${seconds.toStringAsFixed(1)} 秒',
+                      key: const ValueKey<String>('settings-interval-value'),
+                      style: AppTextStyles.mono(
+                        size: 13,
+                        weight: FontWeight.w600,
+                        color: colors.accent,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text('监控页刷新 CPU、内存、磁盘与网络的频率（0.5–3.0 秒）', style: text.bodySmall),
+                const SizedBox(height: AppSpacing.xs),
+                Slider(
+                  key: const ValueKey<String>('settings-interval-slider'),
+                  value: seconds.clamp(
+                    AppSettings.minSampleIntervalMs / 1000,
+                    AppSettings.maxSampleIntervalMs / 1000,
+                  ),
+                  min: AppSettings.minSampleIntervalMs / 1000,
+                  max: AppSettings.maxSampleIntervalMs / 1000,
+                  divisions:
+                      (AppSettings.maxSampleIntervalMs -
+                          AppSettings.minSampleIntervalMs) ~/
+                      AppSettings.sampleIntervalStepMs,
+                  label: '${seconds.toStringAsFixed(1)} 秒',
+                  onChanged: (value) =>
+                      controller.setSampleIntervalMs((value * 1000).round()),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Text('0.5 秒', style: text.bodySmall),
+                    Text('3.0 秒', style: text.bodySmall),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: EdgeInsets.zero,
+            child: SwitchListTile(
+              key: const ValueKey<String>('settings-send-on-enter-switch'),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              title: Text('回车键发送命令', style: text.titleMedium),
+              subtitle: Text(
+                settings.sendCommandOnEnter
+                    ? '在命令台按回车直接执行当前命令'
+                    : '在命令台按回车换行，使用发送按钮执行',
+                style: text.bodySmall,
+              ),
+              value: settings.sendCommandOnEnter,
+              onChanged: (value) => controller.setSendCommandOnEnter(value),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/gateway/gateway_providers.dart';
 import '../../../core/gateway/host_console_gateway.dart';
 import '../../../core/security/security_providers.dart';
+import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/empty_state.dart';
@@ -87,6 +88,9 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
   Widget build(BuildContext context) {
     final colors = context.latchColors;
     final text = context.latchText;
+    final sendOnEnter = ref.watch(
+      appSettingsProvider.select((settings) => settings.sendCommandOnEnter),
+    );
     return Column(
       children: <Widget>[
         Padding(
@@ -149,7 +153,8 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
               ? const EmptyState(
                   icon: Icons.terminal_rounded,
                   title: '还没有命令块',
-                  message: '从上方快捷动作开始，或在底部输入命令。只读命令直接执行，变更命令轻确认，高危命令需要滑动或生物识别放行。',
+                  message:
+                      '从上方快捷动作开始，或在底部输入命令。只读命令直接执行，变更命令轻确认，高危命令需要滑动或生物识别放行。',
                 )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(
@@ -193,18 +198,29 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                     key: const ValueKey<String>('command-input-field'),
                     controller: _commandController,
                     minLines: 1,
-                    maxLines: 3,
-                    autocorrect: false,
-                    enableSuggestions: false,
+                    maxLines: sendOnEnter ? 1 : 3,
+                    keyboardType: sendOnEnter
+                        ? TextInputType.text
+                        : TextInputType.multiline,
+                    textInputAction: sendOnEnter
+                        ? TextInputAction.send
+                        : TextInputAction.newline,
+                    autocorrect: true,
+                    enableSuggestions: true,
                     style: AppTextStyles.mono(
                       size: 13,
                       color: colors.textPrimary,
                     ),
-                    decoration: const InputDecoration(
-                      hintText: '输入命令…',
-                      prefixIcon: Icon(Icons.chevron_right_rounded, size: 20),
+                    decoration: InputDecoration(
+                      hintText: sendOnEnter ? '输入命令，回车执行…' : '输入命令…',
+                      prefixIcon: const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                      ),
                     ),
-                    onSubmitted: (_) => _submitCommand(_commandController.text),
+                    onSubmitted: sendOnEnter
+                        ? (_) => _submitCommand(_commandController.text)
+                        : null,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
@@ -292,11 +308,7 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
       setState(() {
         _entries.insert(
           0,
-          _CommandEntry(
-            id: _nextId++,
-            risk: risk,
-            block: block,
-          ),
+          _CommandEntry(id: _nextId++, risk: risk, block: block),
         );
         _commandController.clear();
       });
@@ -313,10 +325,7 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     }
   }
 
-  Future<bool?> _showMutatingConfirm(
-    String command,
-    CommandRiskView risk,
-  ) {
+  Future<bool?> _showMutatingConfirm(String command, CommandRiskView risk) {
     final colors = context.latchColors;
     return AppBottomSheet.show<bool>(
       context: context,
@@ -334,10 +343,7 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
             ),
             child: Text(
               command,
-              style: AppTextStyles.mono(
-                size: 12.5,
-                color: colors.textPrimary,
-              ),
+              style: AppTextStyles.mono(size: 12.5, color: colors.textPrimary),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -351,10 +357,7 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     );
   }
 
-  Future<bool?> _showHighRiskConfirm(
-    String command,
-    CommandRiskView risk,
-  ) {
+  Future<bool?> _showHighRiskConfirm(String command, CommandRiskView risk) {
     final danger = context.latchColors.danger;
     return AppBottomSheet.show<bool>(
       context: context,
@@ -417,12 +420,21 @@ class _CommandBlockCard extends StatefulWidget {
 }
 
 class _CommandBlockCardState extends State<_CommandBlockCard> {
+  static const int _outputVisibleLines = 12;
+  static const double _outputFontSize = 11.5;
+  static const double _outputLineHeight = 1.45;
+  static const double _outputMaxHeight =
+      AppSpacing.xs * 2 +
+      _outputFontSize * _outputLineHeight * _outputVisibleLines;
+
   final TextEditingController _searchController = TextEditingController();
-  bool _expanded = false;
+  final ScrollController _outputScrollController = ScrollController();
+  bool _expanded = true;
 
   @override
   void dispose() {
     _searchController.dispose();
+    _outputScrollController.dispose();
     super.dispose();
   }
 
@@ -433,7 +445,9 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
     final entry = widget.entry;
     final block = entry.block;
     final statusColor = block.failed ? colors.danger : colors.success;
+    final hasOutput = block.combinedOutput.trim().isNotEmpty;
     final output = _filteredOutput(block);
+    final outputLines = output.isEmpty ? 0 : output.split('\n').length;
 
     return SurfaceCard(
       padding: EdgeInsets.zero,
@@ -487,19 +501,20 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                           },
                           icon: const Icon(Icons.copy_rounded, size: 17),
                         ),
-                        IconButton(
-                          key: ValueKey<String>('toggle-output-${entry.id}'),
-                          tooltip: _expanded ? '收起输出' : '展开输出',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () =>
-                              setState(() => _expanded = !_expanded),
-                          icon: Icon(
-                            _expanded
-                                ? Icons.expand_less_rounded
-                                : Icons.expand_more_rounded,
-                            size: 20,
+                        if (hasOutput)
+                          IconButton(
+                            key: ValueKey<String>('toggle-output-${entry.id}'),
+                            tooltip: _expanded ? '收起输出' : '展开输出',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () =>
+                                setState(() => _expanded = !_expanded),
+                            icon: Icon(
+                              _expanded
+                                  ? Icons.expand_less_rounded
+                                  : Icons.expand_more_rounded,
+                              size: 20,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                     Wrap(
@@ -522,7 +537,7 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                         ),
                       ],
                     ),
-                    if (_expanded) ...<Widget>[
+                    if (_expanded && hasOutput) ...<Widget>[
                       const SizedBox(height: AppSpacing.xs),
                       TextField(
                         key: ValueKey<String>('command-search-${entry.id}'),
@@ -540,21 +555,33 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       Container(
+                        key: ValueKey<String>('command-output-${entry.id}'),
                         width: double.infinity,
-                        constraints: const BoxConstraints(maxHeight: 240),
-                        padding: const EdgeInsets.all(AppSpacing.xs),
+                        constraints: const BoxConstraints(
+                          maxHeight: _outputMaxHeight,
+                        ),
                         decoration: BoxDecoration(
                           color: colors.codeBackground,
                           borderRadius: BorderRadius.circular(AppRadii.control),
                           border: Border.all(color: colors.border),
                         ),
-                        child: SingleChildScrollView(
-                          child: Text(
-                            output.isEmpty ? '(无输出)' : output,
-                            style: AppTextStyles.mono(
-                              size: 11.5,
-                              color: colors.textSecondary,
-                              height: 1.45,
+                        child: Scrollbar(
+                          controller: _outputScrollController,
+                          thumbVisibility: outputLines > _outputVisibleLines,
+                          child: SingleChildScrollView(
+                            controller: _outputScrollController,
+                            padding: const EdgeInsets.all(AppSpacing.xs),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Text(
+                                output.isEmpty ? '(无匹配结果)' : output,
+                                softWrap: false,
+                                style: AppTextStyles.mono(
+                                  size: _outputFontSize,
+                                  color: colors.textSecondary,
+                                  height: _outputLineHeight,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -643,9 +670,9 @@ class _ActionFormSheet extends StatefulWidget {
 class _ActionFormSheetState extends State<_ActionFormSheet> {
   static const Map<_ActionType, List<String>> _serviceOptions =
       <_ActionType, List<String>>{
-    _ActionType.serviceLogs: <String>['nginx', 'docker', 'sshd'],
-    _ActionType.restartService: <String>['nginx', 'docker', 'sshd'],
-  };
+        _ActionType.serviceLogs: <String>['nginx', 'docker', 'sshd'],
+        _ActionType.restartService: <String>['nginx', 'docker', 'sshd'],
+      };
   static const List<String> _paths = <String>['/', '/var', '/home'];
 
   late String _service;
@@ -674,7 +701,8 @@ class _ActionFormSheetState extends State<_ActionFormSheet> {
   Widget build(BuildContext context) {
     final colors = context.latchColors;
     final text = context.latchText;
-    final serviceOptions = _serviceOptions[widget.action.type] ?? const <String>[];
+    final serviceOptions =
+        _serviceOptions[widget.action.type] ?? const <String>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -728,10 +756,7 @@ class _ActionFormSheetState extends State<_ActionFormSheet> {
               const Spacer(),
               Text(
                 '${_lines.round()} 行',
-                style: AppTextStyles.mono(
-                  size: 12,
-                  color: colors.textPrimary,
-                ),
+                style: AppTextStyles.mono(size: 12, color: colors.textPrimary),
               ),
             ],
           ),
@@ -762,10 +787,7 @@ class _ActionFormSheetState extends State<_ActionFormSheet> {
           const SizedBox(height: AppSpacing.sm),
         ],
         if (widget.action.type == _ActionType.listeningPorts)
-          Text(
-            '读取当前监听中的 TCP / UDP 端口与进程信息。',
-            style: text.bodyMedium,
-          ),
+          Text('读取当前监听中的 TCP / UDP 端口与进程信息。', style: text.bodyMedium),
         const SizedBox(height: AppSpacing.sm),
         Text('将执行', style: text.bodySmall),
         const SizedBox(height: AppSpacing.xs),
@@ -778,10 +800,7 @@ class _ActionFormSheetState extends State<_ActionFormSheet> {
           ),
           child: Text(
             _buildCommand(),
-            style: AppTextStyles.mono(
-              size: 12,
-              color: colors.textPrimary,
-            ),
+            style: AppTextStyles.mono(size: 12, color: colors.textPrimary),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -796,10 +815,7 @@ class _ActionFormSheetState extends State<_ActionFormSheet> {
 }
 
 class _HighRiskConfirmSheet extends ConsumerStatefulWidget {
-  const _HighRiskConfirmSheet({
-    required this.command,
-    required this.risk,
-  });
+  const _HighRiskConfirmSheet({required this.command, required this.risk});
 
   final String command;
   final CommandRiskView risk;
@@ -865,9 +881,7 @@ class _HighRiskConfirmSheetState extends ConsumerState<_HighRiskConfirmSheet> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        SlideToConfirm(
-          onConfirmed: () => Navigator.of(context).pop(true),
-        ),
+        SlideToConfirm(onConfirmed: () => Navigator.of(context).pop(true)),
         const SizedBox(height: AppSpacing.xs),
         OutlinedButton.icon(
           key: const ValueKey<String>('high-risk-biometric-button'),
@@ -965,7 +979,9 @@ class _SlideToConfirmState extends State<SlideToConfirm> {
               decoration: BoxDecoration(
                 color: colors.danger.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(AppRadii.control),
-                border: Border.all(color: colors.danger.withValues(alpha: 0.45)),
+                border: Border.all(
+                  color: colors.danger.withValues(alpha: 0.45),
+                ),
               ),
               child: Stack(
                 alignment: Alignment.centerLeft,

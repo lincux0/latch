@@ -115,6 +115,21 @@
 
 ---
 
+## Step 7：移动端体验修复（截屏、采样设置、命令台与 OpenCode 会话）
+
+**目标目录**：`android/app/src/main/kotlin/`、`lib/core/settings/`、`lib/features/{settings,monitor,command_deck,agent_console}/`、`rust/src/agent/`
+
+- [x] 取消整个 App 截屏限制：`MainActivity.onCreate` 显式 `window.clearFlags(FLAG_SECURE)`；全库确认无其他 `FLAG_SECURE` / 防截屏逻辑。
+- [x] 监控页顶部主机状态卡重排：主机名 + 在线徽章首行；`user@host:port` 与运行时长左对齐分列下方，修复窄屏拥挤与错位。
+- [x] 设置页与持久化：新增 `AppSettings`（`latch.settings.v1`），支持 0.5–3.0 秒设备状态采样间隔；Rust 新增 `start_monitor_stream_ms` FFI（原秒接口保留兼容），监控页随设置变化自动重订阅；主页新增设置入口。
+- [x] 命令台输入体验：移除 `autocorrect: false` / `enableSuggestions: false` 恢复普通键盘；新增“回车键发送命令”设置开关（默认开启，开启时单行回车发送，关闭时多行回车换行）。
+- [x] 命令块输出体验：默认展开输出；输出区域限制为约 12 行高度并支持横向/纵向滚动（超长行数显示滚动条）；命令无输出时隐藏搜索框、输出框与折叠按钮。
+- [x] Agent 页 OpenCode 会话：tmux 会话之外新增 `opencode session list` 探测（JSON/TSV 兼容、按更新时间排序、`--all`/`--format json` 多级回退、8 秒超时与失败输出丢弃），Agent 页新增 `OpenCode N` 会话入口、搜索弹层与恢复附着（tmux `latch-oc-*`，工作目录失效回退 `$HOME`）；`PATH` 前置补充 `~/.opencode/bin`、`~/.bun/bin`、`/snap/bin`；vt100 摘要过滤 tmux 状态栏，避免状态栏文本污染辅助视图。
+- [x] 新增/更新测试：Rust 65 passed（OpenCode 会话解析/排序/恢复命令、tmux 状态栏过滤）；Flutter 49 passed（设置持久化与设置页、采样间隔重订阅、监控窄屏头部、命令块展开/空输出/限高滚动/普通键盘/回车发送、OpenCode 会话发现与选择）；`flutter analyze` 无问题。
+- [ ] **发布验收**：推送后等待完整 CI 自动发布新 Release 并补充版本与 Run 记录。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -130,6 +145,9 @@
 | Step 5 | `theme` | 默认主题由固定暗色改为 `ThemeMode.system`，跟随系统明暗；保留手动切换与 OLED 暗色/高对比亮色两套主题 | 按用户最新要求适配系统主题 |
 | Step 5 | `gateway` / `workspace` | 新增 `HostConsoleGateway` 适配层与主机工作台三页 `IndexedStack` 导航；仅监控 Tab 活跃时保持指标订阅 | 保持 FFI 可测试性、监控按需轮询与三页状态保留 |
 | Step 6 | CI / docs | GitHub Actions 采用 `test` + `build-android` 双 job；NDK 经 `sdkmanager` 固定安装 r28c（`28.2.13676358`），Rust 先经 `cargo-ndk --platform 24` 交叉编译，再由 Flutter/Cargokit 构建 arm64 release APK；成功后自动发布 `v1.0.0-build.<run_number>` GitHub Release | 满足云端 arm64 打包与持续 Release 分发要求，避免本地低配机拉起 Gradle |
+| Step 7 | `settings` / `monitor` / `api` | 新增 `start_monitor_stream_ms`（毫秒级间隔，clamp 100–60000ms）并保留旧 `start_monitor_stream`；新增 `AppSettings` 持久化采样间隔与回车发送开关；`watchMetrics` 改收 `intervalMs` | 支持 0.5–3.0 秒采样设置并即时生效 |
+| Step 7 | `agent` / `api` | 新增 `list_agent_sessions` / `ensure_opencode_tmux_session` FFI 与 `AgentSessionInfo`；新增 `serde_json` 解析 `opencode session list`；摘要分析跳过 tmux 状态栏行 | 解决 Agent 页只显示 tmux 会话、看不到 OpenCode 历史会话的问题 |
+| Step 7 | Android / command deck | `MainActivity` 清除 `FLAG_SECURE`；命令输入恢复普通键盘；命令输出默认展开、限高滚动、空输出隐藏 | 满足真机体验修复要求 |
 
 ---
 

@@ -7,7 +7,10 @@
 - **安全凭证**：凭证仅保存在 iOS Keychain / Android Keystore（`flutter_secure_storage`），连接读取前要求生物识别（`local_auth`）；`SecretAuth` 使用 `zeroize` 并在断开/替换时擦除。
 - **主机指纹 TOFU**：首次连接展示 SHA-256 指纹确认抽屉；已知指纹不一致时直接阻断连接。
 - **命令风控**：Rust 词法级预检，识别 `sudo`、管道/串联、子 Shell、命令替换与常见高危模式；只读直发、变更轻确认、高危红色毛玻璃抽屉需滑动确认或生物识别放行。
-- **双轨 Agent 输出**：`vt100` 无头终端解析提取摘要/Diff 与审批提示，同时以 24ms / 32KB 节流批次向 `xterm` 输出原始字节。
+- **双轨 Agent 输出**：`vt100` 无头终端解析提取摘要/Diff 与审批提示（自动过滤 tmux 状态栏），同时以 24ms / 32KB 节流批次向 `xterm` 输出原始字节。
+- **OpenCode 会话接入**：除 tmux 会话外，自动探测 VPS 上的 `opencode session list`（JSON/TSV 兼容），在 Agent 页以可搜索列表展示并点击后在 tmux 中恢复附着。
+- **可调采样与输入偏好**：设置页支持 0.5–3.0 秒监控采样间隔与“回车键发送命令”开关（持久化到安全存储）；命令台使用普通键盘联想，命令输出默认展开、限高滚动，无输出时不显示输出框。
+- **允许截屏**：Android `MainActivity` 显式清除 `FLAG_SECURE`，整个 App 内不限制截屏与录屏。
 
 ## 技术栈
 
@@ -32,13 +35,15 @@ lib/
 │   ├── gateway/                 # HostConsoleGateway：监控/命令/服务/Agent 适配层
 │   ├── lifecycle/               # AppLifecycleListener 前台恢复自动重连
 │   ├── security/                # SecureKeyValueStore / Biometric / CredentialVault
+│   ├── settings/                # AppSettings（采样间隔、回车发送）与持久化
 │   └── theme/                   # Design Tokens、暗/亮主题、主题 Provider
 ├── features/
 │   ├── hosts/                   # 主机 CRUD、凭证存储、TOFU 指纹抽屉、主机卡片
 │   ├── workspace/               # 主机工作台（监控 / 命令台 / Agent 三页导航）
 │   ├── monitor/                 # 2x2 Bento 监控卡片、服务胶囊、下钻抽屉
 │   ├── command_deck/            # 命令块、Action Deck、三级风控、转交 Agent
-│   └── agent_console/           # tmux 会话、辅助视图、xterm、审批条、输入坞
+│   ├── settings/                # 设置页（采样间隔、回车发送）
+│   └── agent_console/           # tmux + OpenCode 会话、辅助视图、xterm、审批条、输入坞
 └── widgets/                     # SurfaceCard / StatusPulseDot / BottomSheet 等
 
 rust/
@@ -121,8 +126,8 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
-| Rust `cargo test` | 61 | monitor `/proc` 解析与差值/回绕/Swap=0；security 复合绕过/高危规则/确认门禁；throttle 批处理与关闭 flush；ssh FSM/退避/去重/指纹/截断；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入 |
-| Flutter `flutter test` | 36 | 设计 Token/主题跟随系统；凭证访问与生物识别；主机 CRUD；TOFU 信任/拒绝；生命周期恢复；监控订阅与下钻；命令块风控/滑动与生物识别放行；Agent 审批/终端/输入坞；跨模块转交闭环 |
+| Rust `cargo test` | 65 | monitor `/proc` 解析与差值/回绕/Swap=0；security 复合绕过/高危规则/确认门禁；throttle 批处理与关闭 flush；ssh FSM/退避/去重/指纹/截断；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入/tmux 状态栏摘要过滤/OpenCode 会话 JSON 与 TSV 解析排序/分钟级监控间隔 |
+| Flutter `flutter test` | 49 | 设计 Token/主题跟随系统；凭证访问与生物识别；主机 CRUD；TOFU 信任/拒绝；生命周期恢复；设置持久化与设置页；监控订阅与采样间隔重订阅/窄屏头部；命令块默认展开/限高滚动/空输出隐藏/普通键盘/回车发送；Agent 审批/终端/输入坞/OpenCode 会话发现与恢复；跨模块转交闭环 |
 
 ## GitHub Actions 云端打包
 
@@ -162,7 +167,7 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 
 ### 获取构建产物
 
-1. **GitHub Releases**：打开 <https://github.com/lincux0/latch/releases>，选择最新 `v1.0.0-build.*` 下载 `app-release.apk` 与校验文件。
+1. **GitHub Releases**：打开 <https://github.com/lincux0/latch/releases>，选择最新版本（`v1.0.8` 起）下载 `app-release.apk` 与校验文件。
 2. **Actions Artifacts**：在 `Android ARM64 CI` → `build-android` Job → Artifacts 下载 `latch-android-arm64-release`。
 3. 当前 release APK 使用固定调试签名，便于内测覆盖安装；上架应用商店前请在 `android/app/build.gradle.kts` 配置私有正式 release keystore。
 4. 历史版本 `v1.0.0-build.4` ~ `v1.0.0-build.7` 为随机 debug 签名，需卸载一次后安装 `v1.0.8`；之后同一固定签名 + 递增 versionCode 可直接覆盖安装。
@@ -176,6 +181,9 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 - 高危命令未显式确认（`confirmed=true`）时 Backend 直接拒绝执行。
 - 单次命令输出最多保留 512KB，超出截断并标记 `truncated`。
 - 当前未做真实 VPS 端到端集成测试；移动端断线重连后需要上层重新附着 tmux 会话。
+- OpenCode 会话发现依赖目标主机可执行 `opencode session list`（支持 `--format json` 或 TSV 回退，上限 100 条）；若会话目录已不存在则回退到 `$HOME`。Claude Code / Codex 等其他 CLI Agent 若未运行在 tmux 会话中，暂不会出现在会话列表。
+- 监控采样间隔可设为 0.5–3.0 秒，较短的间隔会增加 SSH `exec` 频率与设备耗电。
+- 设置项与主机配置保存在系统安全存储（`latch.settings.v1`）；命令台“回车键发送命令”默认开启，关闭后回车换行并使用发送按钮。
 - `android/app/ci-debug.p12` 仅为固定 CI 调试签名密钥（密码 `android`），不是生产发布密钥；仓库公开或正式上架前必须替换为私有 release keystore。
 - Android CI 仅构建 arm64 release APK，iOS 构建与正式签名尚未纳入自动化。
 - xterm 入站原始字节按块宽松 UTF-8 解码，极端跨块中文可能产生替换字符。

@@ -2,8 +2,8 @@ use crate::frb_generated::StreamSink;
 use flutter_rust_bridge::frb;
 
 use super::types::{
-    AgentEnvironment, AgentUiEvent, AuthPayload, CommandBlockResult, ConnectionState, HostConfig,
-    RiskCheckResult, SystemMetrics, TmuxSessionInfo,
+    AgentEnvironment, AgentSessionInfo, AgentUiEvent, AuthPayload, CommandBlockResult,
+    ConnectionState, HostConfig, RiskCheckResult, SystemMetrics, TmuxSessionInfo,
 };
 
 pub async fn connect_host(
@@ -43,10 +43,23 @@ pub async fn start_monitor_stream(
     interval_secs: u64,
     metrics_sink: StreamSink<SystemMetrics>,
 ) -> anyhow::Result<()> {
+    start_monitor_stream_ms(
+        host_id,
+        interval_secs.saturating_mul(1000),
+        metrics_sink,
+    )
+    .await
+}
+
+pub async fn start_monitor_stream_ms(
+    host_id: String,
+    interval_ms: u64,
+    metrics_sink: StreamSink<SystemMetrics>,
+) -> anyhow::Result<()> {
     let handle = crate::ssh::global_registry()
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
-    handle.subscribe_monitor(interval_secs, metrics_sink).await
+    handle.subscribe_monitor(interval_ms, metrics_sink).await
 }
 
 #[frb(sync)]
@@ -112,6 +125,43 @@ pub async fn ensure_tmux_session(
             attached: false,
             windows: 1,
         }))
+}
+
+pub async fn list_agent_sessions(
+    host_id: String,
+    limit: u32,
+) -> anyhow::Result<Vec<AgentSessionInfo>> {
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    let command = crate::agent::build_list_agent_sessions_command(limit);
+    let output = handle.exec(command, 20).await?;
+    Ok(crate::agent::parse_agent_sessions(&output.stdout, limit))
+}
+
+pub async fn ensure_opencode_tmux_session(
+    host_id: String,
+    session_id: String,
+    directory: String,
+) -> anyhow::Result<TmuxSessionInfo> {
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    let session_name = crate::agent::opencode_tmux_session_name(&session_id);
+    let command =
+        crate::agent::build_ensure_opencode_session_command(&session_id, &directory);
+    let output = handle.exec(command, 15).await?;
+    if output.exit_code != 0 {
+        anyhow::bail!(
+            "failed to open opencode session in tmux: {}",
+            output.stderr.trim()
+        );
+    }
+    Ok(TmuxSessionInfo {
+        name: session_name,
+        attached: false,
+        windows: 1,
+    })
 }
 
 pub async fn probe_agent_environment(host_id: String) -> anyhow::Result<AgentEnvironment> {

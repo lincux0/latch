@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/core/gateway/gateway_providers.dart';
 import 'package:latch/core/gateway/host_console_gateway.dart';
+import 'package:latch/core/security/key_value_store.dart';
+import 'package:latch/core/security/security_providers.dart';
+import 'package:latch/core/settings/app_settings.dart';
 import 'package:latch/core/theme/app_theme.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
 import 'package:latch/features/monitor/presentation/monitor_page.dart';
@@ -50,7 +53,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [hostConsoleGatewayProvider.overrideWithValue(gateway)],
+        overrides: [
+          hostConsoleGatewayProvider.overrideWithValue(gateway),
+          secureKeyValueStoreProvider.overrideWithValue(
+            InMemorySecureKeyValueStore(),
+          ),
+        ],
         child: MaterialApp(
           theme: LatchTheme.dark(),
           home: Scaffold(
@@ -63,29 +71,74 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
-  testWidgets('renders bento metrics, uptime and service pills',
-      (tester) async {
+  testWidgets('renders bento metrics, uptime and service pills', (
+    tester,
+  ) async {
     await pumpMonitor(tester);
     gateway.emitMetrics(metrics);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('东京生产'), findsOneWidget);
+    expect(find.text('deploy@203.0.113.10:22'), findsOneWidget);
     expect(find.text('运行 1天 1小时'), findsOneWidget);
+    expect(gateway.lastMetricsIntervalMs, 3000);
     expect(find.text('25.0%'), findsOneWidget);
     expect(find.text('50.0%'), findsOneWidget);
     expect(find.text('32.0%'), findsOneWidget);
     expect(find.text('8.2 KB/s'), findsOneWidget);
     expect(find.text('systemd · running'), findsOneWidget);
     expect(find.text('docker · absent'), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('metric-card-cpu')), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('metric-card-memory')), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('metric-card-disk')), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('metric-card-network')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('metric-card-cpu')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('metric-card-memory')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('metric-card-disk')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('metric-card-network')),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('tapping a metric card opens process and port details drawer',
-      (tester) async {
+  testWidgets('narrow header keeps host, endpoint and uptime aligned', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    await pumpMonitor(tester);
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('东京生产'), findsOneWidget);
+    expect(find.text('deploy@203.0.113.10:22'), findsOneWidget);
+    expect(find.text('运行 1天 1小时'), findsOneWidget);
+  });
+
+  testWidgets('monitor resubscribes when sample interval setting changes', (
+    tester,
+  ) async {
+    await pumpMonitor(tester);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(gateway.lastMetricsIntervalMs, 3000);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MonitorPage)),
+    );
+    await container.read(appSettingsProvider.notifier).setSampleIntervalMs(500);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(gateway.lastMetricsIntervalMs, 500);
+    expect(gateway.metricsHasListener, isTrue);
+  });
+
+  testWidgets('tapping a metric card opens process and port details drawer', (
+    tester,
+  ) async {
     await pumpMonitor(tester);
     gateway.emitMetrics(metrics);
     await tester.pump();
@@ -103,8 +156,9 @@ void main() {
     expect(find.text('监听端口'), findsOneWidget);
   });
 
-  testWidgets('disposing monitor page cancels metrics subscription',
-      (tester) async {
+  testWidgets('disposing monitor page cancels metrics subscription', (
+    tester,
+  ) async {
     await pumpMonitor(tester);
     expect(gateway.metricsHasListener, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latch/bridge/api/types.dart' as frb_types;
 import 'package:latch/core/gateway/host_console_gateway.dart';
 
 void main() {
@@ -37,6 +38,22 @@ void main() {
     expect(ports, hasLength(2));
     expect(ports.first.label, contains('0.0.0.0:22'));
     expect(ports.last.label, contains('0.0.0.0:443'));
+  });
+
+  test('maps bridge agent sessions into view model', () {
+    const info = frb_types.AgentSessionInfo(
+      id: 'ses_abc',
+      title: '修复登录',
+      directory: '/srv/app',
+      updatedAtMs: 123456,
+      source: 'opencode',
+    );
+    final view = AgentSessionView.fromBridge(info);
+    expect(view.id, 'ses_abc');
+    expect(view.title, '修复登录');
+    expect(view.directory, '/srv/app');
+    expect(view.updatedAtMs, 123456);
+    expect(view.source, 'opencode');
   });
 
   test('command block combines output and reports failure', () {

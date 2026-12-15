@@ -83,10 +83,7 @@ class PortInfoView {
 }
 
 class MonitorDetailsView {
-  const MonitorDetailsView({
-    required this.processes,
-    required this.ports,
-  });
+  const MonitorDetailsView({required this.processes, required this.ports});
 
   final List<ProcessInfoView> processes;
   final List<PortInfoView> ports;
@@ -192,7 +189,38 @@ class AgentEnvironmentView {
   final String path;
 }
 
-enum AgentEventKind { rawPtyChunk, promptDetected, promptCleared, outputSummary }
+class AgentSessionView {
+  const AgentSessionView({
+    required this.id,
+    required this.title,
+    required this.directory,
+    required this.updatedAtMs,
+    required this.source,
+  });
+
+  factory AgentSessionView.fromBridge(frb_types.AgentSessionInfo info) {
+    return AgentSessionView(
+      id: info.id,
+      title: info.title,
+      directory: info.directory,
+      updatedAtMs: info.updatedAtMs.toInt(),
+      source: info.source,
+    );
+  }
+
+  final String id;
+  final String title;
+  final String directory;
+  final int updatedAtMs;
+  final String source;
+}
+
+enum AgentEventKind {
+  rawPtyChunk,
+  promptDetected,
+  promptCleared,
+  outputSummary,
+}
 
 class AgentEventView {
   const AgentEventView({
@@ -206,20 +234,21 @@ class AgentEventView {
   factory AgentEventView.fromBridge(frb_types.AgentUiEvent event) {
     return switch (event) {
       frb_types.AgentUiEvent_RawPtyChunk(:final field0) => AgentEventView(
-          kind: AgentEventKind.rawPtyChunk,
-          rawBytes: field0,
-        ),
+        kind: AgentEventKind.rawPtyChunk,
+        rawBytes: field0,
+      ),
       frb_types.AgentUiEvent_PromptDetected(
         :final promptType,
-        :final summary
+        :final summary,
       ) =>
         AgentEventView(
           kind: AgentEventKind.promptDetected,
           promptType: promptType,
           summary: summary,
         ),
-      frb_types.AgentUiEvent_PromptCleared() =>
-        const AgentEventView(kind: AgentEventKind.promptCleared),
+      frb_types.AgentUiEvent_PromptCleared() => const AgentEventView(
+        kind: AgentEventKind.promptCleared,
+      ),
       frb_types.AgentUiEvent_OutputSummary(:final summary, :final diff) =>
         AgentEventView(
           kind: AgentEventKind.outputSummary,
@@ -237,17 +266,17 @@ class AgentEventView {
 }
 
 class AgentPromptView {
-  const AgentPromptView({
-    required this.promptType,
-    required this.summary,
-  });
+  const AgentPromptView({required this.promptType, required this.summary});
 
   final String promptType;
   final String summary;
 }
 
 abstract interface class HostConsoleGateway {
-  Stream<SystemMetricsView> watchMetrics(String hostId, {int intervalSecs = 3});
+  Stream<SystemMetricsView> watchMetrics(
+    String hostId, {
+    int intervalMs = 3000,
+  });
 
   Future<int?> uptimeSeconds(String hostId);
 
@@ -274,6 +303,17 @@ abstract interface class HostConsoleGateway {
 
   Future<AgentEnvironmentView> probeAgentEnvironment(String hostId);
 
+  Future<List<AgentSessionView>> listAgentSessions(
+    String hostId, {
+    int limit = 100,
+  });
+
+  Future<TmuxSessionView> ensureOpencodeTmuxSession(
+    String hostId,
+    String sessionId, {
+    String directory = '',
+  });
+
   Stream<AgentEventView> attachAgentTmux(
     String hostId,
     String sessionName, {
@@ -299,12 +339,12 @@ class RustHostConsoleGateway implements HostConsoleGateway {
   @override
   Stream<SystemMetricsView> watchMetrics(
     String hostId, {
-    int intervalSecs = 3,
+    int intervalMs = 3000,
   }) {
     return frb_session
-        .startMonitorStream(
+        .startMonitorStreamMs(
           hostId: hostId,
-          intervalSecs: BigInt.from(intervalSecs),
+          intervalMs: BigInt.from(intervalMs),
         )
         .map(SystemMetricsView.fromBridge);
   }
@@ -406,6 +446,32 @@ class RustHostConsoleGateway implements HostConsoleGateway {
   }
 
   @override
+  Future<List<AgentSessionView>> listAgentSessions(
+    String hostId, {
+    int limit = 100,
+  }) async {
+    final sessions = await frb_session.listAgentSessions(
+      hostId: hostId,
+      limit: limit,
+    );
+    return sessions.map(AgentSessionView.fromBridge).toList(growable: false);
+  }
+
+  @override
+  Future<TmuxSessionView> ensureOpencodeTmuxSession(
+    String hostId,
+    String sessionId, {
+    String directory = '',
+  }) async {
+    final info = await frb_session.ensureOpencodeTmuxSession(
+      hostId: hostId,
+      sessionId: sessionId,
+      directory: directory,
+    );
+    return TmuxSessionView.fromBridge(info);
+  }
+
+  @override
   Stream<AgentEventView> attachAgentTmux(
     String hostId,
     String sessionName, {
@@ -437,11 +503,7 @@ class RustHostConsoleGateway implements HostConsoleGateway {
 
   @override
   Future<void> resizeAgentPty(String hostId, int cols, int rows) {
-    return frb_session.resizeAgentPty(
-      hostId: hostId,
-      cols: cols,
-      rows: rows,
-    );
+    return frb_session.resizeAgentPty(hostId: hostId, cols: cols, rows: rows);
   }
 }
 
@@ -487,9 +549,7 @@ List<ServiceStatusView> parseServiceStatuses(String output) {
           ? ServiceHealth.healthy
           : ServiceHealth.unknown;
     }
-    services.add(
-      ServiceStatusView(name: name, health: health, detail: state),
-    );
+    services.add(ServiceStatusView(name: name, health: health, detail: state));
   }
   return services;
 }

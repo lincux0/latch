@@ -62,6 +62,15 @@ pub struct TmuxSessionInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentSessionInfo {
+    pub id: String,
+    pub title: String,
+    pub directory: String,
+    pub updated_at_ms: i64,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentEnvironment {
     pub tmux_path: Option<String>,
     pub shell: String,

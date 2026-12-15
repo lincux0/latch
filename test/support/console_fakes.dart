@@ -9,16 +9,35 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
       StreamController<AgentEventView>.broadcast();
 
   bool get metricsHasListener => metricsController.hasListener;
+  int? lastMetricsIntervalMs;
 
   int? uptimeSecondsValue = 90061;
   List<ServiceStatusView> services = const <ServiceStatusView>[
-    ServiceStatusView(name: 'systemd', health: ServiceHealth.healthy, detail: 'running'),
-    ServiceStatusView(name: 'docker', health: ServiceHealth.warning, detail: 'absent'),
+    ServiceStatusView(
+      name: 'systemd',
+      health: ServiceHealth.healthy,
+      detail: 'running',
+    ),
+    ServiceStatusView(
+      name: 'docker',
+      health: ServiceHealth.warning,
+      detail: 'absent',
+    ),
   ];
   MonitorDetailsView details = const MonitorDetailsView(
     processes: <ProcessInfoView>[
-      ProcessInfoView(pid: '123', command: 'nginx', cpuPercent: 12.5, memPercent: 3.2),
-      ProcessInfoView(pid: '456', command: 'sshd', cpuPercent: 0.4, memPercent: 0.6),
+      ProcessInfoView(
+        pid: '123',
+        command: 'nginx',
+        cpuPercent: 12.5,
+        memPercent: 3.2,
+      ),
+      ProcessInfoView(
+        pid: '456',
+        command: 'sshd',
+        cpuPercent: 0.4,
+        memPercent: 0.6,
+      ),
     ],
     ports: <PortInfoView>[
       PortInfoView(label: 'tcp LISTEN 0.0.0.0:22 sshd'),
@@ -39,6 +58,9 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
     TmuxSessionView(name: 'agent-main', attached: true, windows: 1),
   ];
   final List<String> ensuredSessions = <String>[];
+  List<AgentSessionView> agentSessions = const <AgentSessionView>[];
+  final List<String> ensuredOpencodeSessions = <String>[];
+  final List<String> ensuredOpencodeDirectories = <String>[];
   CommandRiskView Function(String command)? riskEvaluator;
 
   void emitMetrics(SystemMetricsView metrics) {
@@ -57,8 +79,9 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
   @override
   Stream<SystemMetricsView> watchMetrics(
     String hostId, {
-    int intervalSecs = 3,
+    int intervalMs = 3000,
   }) {
+    lastMetricsIntervalMs = intervalMs;
     return metricsController.stream;
   }
 
@@ -141,6 +164,32 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
   }
 
   @override
+  Future<List<AgentSessionView>> listAgentSessions(
+    String hostId, {
+    int limit = 100,
+  }) async {
+    return agentSessions;
+  }
+
+  @override
+  Future<TmuxSessionView> ensureOpencodeTmuxSession(
+    String hostId,
+    String sessionId, {
+    String directory = '',
+  }) async {
+    ensuredOpencodeSessions.add(sessionId);
+    ensuredOpencodeDirectories.add(directory);
+    final suffix = sessionId.length > 12
+        ? sessionId.substring(sessionId.length - 12)
+        : sessionId;
+    return TmuxSessionView(
+      name: 'latch-oc-$suffix',
+      attached: true,
+      windows: 1,
+    );
+  }
+
+  @override
   Stream<AgentEventView> attachAgentTmux(
     String hostId,
     String sessionName, {
@@ -157,13 +206,11 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
     List<int> data, {
     required bool useBracketedPaste,
   }) async {
-    sentInputs.add(
-      (
-        hostId: hostId,
-        data: List<int>.unmodifiable(data),
-        bracketed: useBracketedPaste,
-      ),
-    );
+    sentInputs.add((
+      hostId: hostId,
+      data: List<int>.unmodifiable(data),
+      bracketed: useBracketedPaste,
+    ));
   }
 
   @override

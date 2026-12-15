@@ -63,10 +63,12 @@ void main() {
   }
 
   Future<void> seedHost({String? knownFingerprint}) async {
-    await HostRepository(store).saveHosts([
-      host.copyWith(knownFingerprint: knownFingerprint),
-    ]);
-    await CredentialVault(store, biometrics).saveCredential(host.id, credential);
+    await HostRepository(store)
+        .saveHosts([host.copyWith(knownFingerprint: knownFingerprint)]);
+    await CredentialVault(
+      store,
+      biometrics,
+    ).saveCredential(host.id, credential);
   }
 
   Future<void> pumpUntilFound(
@@ -83,8 +85,19 @@ void main() {
     fail('Timed out waiting for $finder');
   }
 
-  testWidgets('empty state adds a host through the bottom sheet form',
-      (tester) async {
+  testWidgets('settings button opens settings page', (tester) async {
+    await pumpLatchApp(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('设备状态采样间隔'), findsOneWidget);
+    expect(find.text('回车键发送命令'), findsOneWidget);
+  });
+
+  testWidgets('empty state adds a host through the bottom sheet form', (
+    tester,
+  ) async {
     await pumpLatchApp(tester);
     await tester.pumpAndSettle();
 
@@ -131,37 +144,42 @@ void main() {
     final hosts = await HostRepository(store).loadHosts();
     expect(hosts, hasLength(1));
     expect(hosts.single.port, 2222);
-    final saved = await CredentialVault(store, biometrics)
-        .readCredential(hosts.single.id);
+    final saved = await CredentialVault(
+      store,
+      biometrics,
+    ).readCredential(hosts.single.id);
     expect(saved?.secret, 'super-secret');
   });
 
-  testWidgets('first connection shows TOFU sheet and persists trusted fingerprint',
-      (tester) async {
-    await seedHost();
-    gateway.fingerprintValue = 'SHA256:tofu-demo';
-    await pumpLatchApp(tester);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'first connection shows TOFU sheet and persists trusted fingerprint',
+    (tester) async {
+      await seedHost();
+      gateway.fingerprintValue = 'SHA256:tofu-demo';
+      await pumpLatchApp(tester);
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
-    await pumpUntilFound(tester, find.text('首次连接信任确认'));
-    await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
+      await pumpUntilFound(tester, find.text('首次连接信任确认'));
+      await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('SHA256:tofu-demo'), findsOneWidget);
+      expect(find.text('SHA256:tofu-demo'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey<String>('tofu-trust-button')));
-    await pumpUntilFound(tester, find.text('指纹已固定'));
-    await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const ValueKey<String>('tofu-trust-button')));
+      await pumpUntilFound(tester, find.text('指纹已固定'));
+      await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('首次连接信任确认'), findsNothing);
-    final hosts = await HostRepository(store).loadHosts();
-    expect(hosts.single.knownFingerprint, 'SHA256:tofu-demo');
-    final rawHosts = jsonDecode(store.snapshot()['latch.hosts.v1']!) as List;
-    expect((rawHosts.single as Map)['knownFingerprint'], 'SHA256:tofu-demo');
-  });
+      expect(find.text('首次连接信任确认'), findsNothing);
+      final hosts = await HostRepository(store).loadHosts();
+      expect(hosts.single.knownFingerprint, 'SHA256:tofu-demo');
+      final rawHosts = jsonDecode(store.snapshot()['latch.hosts.v1']!) as List;
+      expect((rawHosts.single as Map)['knownFingerprint'], 'SHA256:tofu-demo');
+    },
+  );
 
-  testWidgets('rejecting TOFU disconnects and does not persist fingerprint',
-      (tester) async {
+  testWidgets('rejecting TOFU disconnects and does not persist fingerprint', (
+    tester,
+  ) async {
     await seedHost();
     gateway.fingerprintValue = 'SHA256:untrusted';
     await pumpLatchApp(tester);
@@ -181,54 +199,60 @@ void main() {
     expect(find.text('指纹已固定'), findsNothing);
   });
 
-  testWidgets('resume lifecycle probes active hosts and shows non-blocking banner',
-      (tester) async {
-    await seedHost(knownFingerprint: 'SHA256:known');
-    await pumpLatchApp(tester);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'resume lifecycle probes active hosts and shows non-blocking banner',
+    (tester) async {
+      await seedHost(knownFingerprint: 'SHA256:known');
+      await pumpLatchApp(tester);
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
-    await pumpUntilFound(
-      tester,
-      find.byKey(const ValueKey<String>('host-disconnect-h1')),
-    );
-    expect(find.text('在线'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
+      await pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey<String>('host-disconnect-h1')),
+      );
+      expect(find.text('在线'), findsOneWidget);
 
-    gateway.reconnectCompleter = Completer<HostConnectionStatus>();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    await tester.pump();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump();
+      gateway.reconnectCompleter = Completer<HostConnectionStatus>();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
 
-    await pumpUntilFound(
-      tester,
-      find.byKey(const ValueKey<String>('reconnect-banner')),
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey<String>('reconnect-banner')),
-        matching: find.textContaining('正在恢复连接'),
-      ),
-      findsOneWidget,
-    );
-    expect(gateway.reconnectCalls, ['h1']);
+      await pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey<String>('reconnect-banner')),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('reconnect-banner')),
+          matching: find.textContaining('正在恢复连接'),
+        ),
+        findsOneWidget,
+      );
+      expect(gateway.reconnectCalls, ['h1']);
 
-    gateway.reconnectCompleter!.complete(
-      const HostConnectionStatus.connected(),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byKey(const ValueKey<String>('reconnect-banner')), findsNothing);
-    expect(find.text('在线'), findsOneWidget);
-  });
+      gateway.reconnectCompleter!.complete(
+        const HostConnectionStatus.connected(),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.byKey(const ValueKey<String>('reconnect-banner')),
+        findsNothing,
+      );
+      expect(find.text('在线'), findsOneWidget);
+    },
+  );
 
-  testWidgets('theme follows dark system brightness by default',
-      (tester) async {
+  testWidgets('theme follows dark system brightness by default', (
+    tester,
+  ) async {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await pumpLatchApp(tester);
@@ -239,8 +263,9 @@ void main() {
     );
   });
 
-  testWidgets('theme defaults to system brightness and can be toggled',
-      (tester) async {
+  testWidgets('theme defaults to system brightness and can be toggled', (
+    tester,
+  ) async {
     await pumpLatchApp(tester);
     await tester.pumpAndSettle();
 
@@ -249,17 +274,13 @@ void main() {
       Theme.of(tester.element(scaffoldFinder)).brightness,
       Brightness.light,
     );
-    await tester.tap(
-      find.byKey(const ValueKey<String>('theme-toggle-button')),
-    );
+    await tester.tap(find.byKey(const ValueKey<String>('theme-toggle-button')));
     await tester.pumpAndSettle();
     expect(
       Theme.of(tester.element(scaffoldFinder)).brightness,
       Brightness.dark,
     );
-    await tester.tap(
-      find.byKey(const ValueKey<String>('theme-toggle-button')),
-    );
+    await tester.tap(find.byKey(const ValueKey<String>('theme-toggle-button')));
     await tester.pumpAndSettle();
     expect(
       Theme.of(tester.element(scaffoldFinder)).brightness,

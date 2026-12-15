@@ -46,10 +46,7 @@ void main() {
         child: MaterialApp(
           theme: LatchTheme.dark(),
           home: Scaffold(
-            body: AgentConsolePage(
-              host: host,
-              draftNotifier: draftNotifier,
-            ),
+            body: AgentConsolePage(host: host, draftNotifier: draftNotifier),
           ),
         ),
       ),
@@ -59,12 +56,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   }
 
-  testWidgets('bootstraps tmux session and renders summary/diff feed',
-      (tester) async {
+  testWidgets('bootstraps tmux session and renders summary/diff feed', (
+    tester,
+  ) async {
     await pumpAgent(tester);
 
     expect(gateway.attachedSessions, ['agent-main']);
-    expect(find.byKey(const ValueKey<String>('tmux-session-agent-main')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('tmux-session-agent-main')),
+      findsOneWidget,
+    );
     expect(gateway.resizes.last.cols, 90);
     expect(gateway.resizes.last.rows, 30);
 
@@ -84,8 +85,85 @@ void main() {
     expect(find.text('+ added'), findsOneWidget);
   });
 
-  testWidgets('approval prompt floats above input and sends approve key',
-      (tester) async {
+  testWidgets('lists and opens discovered OpenCode sessions', (tester) async {
+    gateway.agentSessions = const <AgentSessionView>[
+      AgentSessionView(
+        id: 'ses_abc123',
+        title: '修复登录流程',
+        directory: '/srv/app',
+        updatedAtMs: 1765796160000,
+        source: 'opencode',
+      ),
+      AgentSessionView(
+        id: 'ses_def456',
+        title: '重构监控页',
+        directory: '/srv/monitor',
+        updatedAtMs: 1765792560000,
+        source: 'opencode',
+      ),
+    ];
+    await pumpAgent(tester);
+
+    expect(find.text('OpenCode 2'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('agent-opencode-sessions-button')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('OpenCode 会话'), findsOneWidget);
+    expect(find.text('修复登录流程'), findsOneWidget);
+    expect(find.text('/srv/app'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('opencode-session-search')),
+      '监控',
+    );
+    await tester.pump();
+    expect(find.text('重构监控页'), findsOneWidget);
+    expect(find.text('修复登录流程'), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('opencode-session-ses_def456')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 100));
+    for (var i = 0; i < 10; i++) {
+      if (gateway.attachedSessions.last == 'latch-oc-ses_def456') {
+        break;
+      }
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(gateway.ensuredOpencodeSessions, ['ses_def456']);
+    expect(gateway.ensuredOpencodeDirectories, ['/srv/monitor']);
+    expect(gateway.attachedSessions.last, 'latch-oc-ses_def456');
+    expect(
+      find.byKey(const ValueKey<String>('tmux-session-latch-oc-ses_def456')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('shows guidance when no OpenCode sessions are detected', (
+    tester,
+  ) async {
+    await pumpAgent(tester);
+    expect(find.text('OpenCode 0'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('agent-opencode-sessions-button')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      find.byKey(const ValueKey<String>('opencode-sessions-empty')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('approval prompt floats above input and sends approve key', (
+    tester,
+  ) async {
     await pumpAgent(tester);
     gateway.emitAgentEvent(
       const AgentEventView(
@@ -97,78 +175,104 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(const ValueKey<String>('agent-approval-bar')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('agent-approval-bar')),
+      findsOneWidget,
+    );
     expect(find.textContaining('Allow this tool'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey<String>('agent-approve-button')));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('agent-approve-button')),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(gateway.sentInputs.last.data, utf8.encode('y\r'));
     expect(gateway.sentInputs.last.bracketed, isFalse);
-    expect(find.byKey(const ValueKey<String>('agent-approval-bar')), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('agent-approval-bar')),
+      findsNothing,
+    );
   });
 
-  testWidgets('terminal view shows xterm, shortcut bar and sends control keys',
-      (tester) async {
-    await pumpAgent(tester);
-    await tester.tap(find.byKey(const ValueKey<String>('agent-tab-terminal')));
-    await tester.pump();
+  testWidgets(
+    'terminal view shows xterm, shortcut bar and sends control keys',
+    (tester) async {
+      await pumpAgent(tester);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('agent-tab-terminal')),
+      );
+      await tester.pump();
 
-    expect(find.byType(TerminalView), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('shortcut-esc')), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('shortcut-ctrl-c')), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('shortcut-shift-tab')), findsOneWidget);
+      expect(find.byType(TerminalView), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('shortcut-esc')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('shortcut-ctrl-c')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('shortcut-shift-tab')),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.byKey(const ValueKey<String>('shortcut-ctrl-c')));
-    await tester.pump();
-    expect(gateway.sentInputs.last.data, [3]);
-    expect(gateway.sentInputs.last.bracketed, isFalse);
+      await tester.tap(find.byKey(const ValueKey<String>('shortcut-ctrl-c')));
+      await tester.pump();
+      expect(gateway.sentInputs.last.data, [3]);
+      expect(gateway.sentInputs.last.bracketed, isFalse);
 
-    await tester.tap(find.byKey(const ValueKey<String>('shortcut-up')));
-    await tester.pump();
-    expect(gateway.sentInputs.last.data, [27, 91, 65]);
+      await tester.tap(find.byKey(const ValueKey<String>('shortcut-up')));
+      await tester.pump();
+      expect(gateway.sentInputs.last.data, [27, 91, 65]);
 
-    await tester.tap(find.byKey(const ValueKey<String>('agent-tab-assist')));
-    await tester.pump();
-    expect(find.byType(TerminalView), findsNothing);
-  });
+      await tester.tap(find.byKey(const ValueKey<String>('agent-tab-assist')));
+      await tester.pump();
+      expect(find.byType(TerminalView), findsNothing);
+    },
+  );
 
-  testWidgets('input dock sends multiline UTF-8 via bracketed paste and clears',
-      (tester) async {
-    await pumpAgent(tester);
-    const message = '第一行\n中文指令';
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('agent-input-field')),
-      message,
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey<String>('agent-send-button')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+  testWidgets(
+    'input dock sends multiline UTF-8 via bracketed paste and clears',
+    (tester) async {
+      await pumpAgent(tester);
+      const message = '第一行\n中文指令';
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('agent-input-field')),
+        message,
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey<String>('agent-send-button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
-    expect(gateway.sentInputs.last.data, utf8.encode(message));
-    expect(gateway.sentInputs.last.bracketed, isTrue);
-    final field = tester.widget<TextField>(
-      find.byKey(const ValueKey<String>('agent-input-field')),
-    );
-    expect(field.controller!.text, isEmpty);
-    expect(find.text(message), findsWidgets);
+      expect(gateway.sentInputs.last.data, utf8.encode(message));
+      expect(gateway.sentInputs.last.bracketed, isTrue);
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey<String>('agent-input-field')),
+      );
+      expect(field.controller!.text, isEmpty);
+      expect(find.text(message), findsWidgets);
 
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('agent-input-field')),
-      '临时内容',
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey<String>('agent-clear-button')));
-    await tester.pump();
-    final cleared = tester.widget<TextField>(
-      find.byKey(const ValueKey<String>('agent-input-field')),
-    );
-    expect(cleared.controller!.text, isEmpty);
-  });
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('agent-input-field')),
+        '临时内容',
+      );
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('agent-clear-button')),
+      );
+      await tester.pump();
+      final cleared = tester.widget<TextField>(
+        find.byKey(const ValueKey<String>('agent-input-field')),
+      );
+      expect(cleared.controller!.text, isEmpty);
+    },
+  );
 
-  testWidgets('handoff draft pre-fills input and switches to assist view',
-      (tester) async {
+  testWidgets('handoff draft pre-fills input and switches to assist view', (
+    tester,
+  ) async {
     await pumpAgent(tester);
     await tester.tap(find.byKey(const ValueKey<String>('agent-tab-terminal')));
     await tester.pump();

@@ -103,7 +103,7 @@ pub(crate) enum SessionCommand {
         reply: oneshot::Sender<Result<CommandBlockResult>>,
     },
     SubscribeMonitor {
-        interval_secs: u64,
+        interval_ms: u64,
         sink: StreamSink<SystemMetrics>,
         reply: oneshot::Sender<Result<()>>,
     },
@@ -274,11 +274,11 @@ impl SessionActor {
                 let _ = reply.send(result);
             }
             SessionCommand::SubscribeMonitor {
-                interval_secs,
+                interval_ms,
                 sink,
                 reply,
             } => {
-                let result = self.subscribe_monitor(interval_secs, sink);
+                let result = self.subscribe_monitor(interval_ms, sink);
                 let _ = reply.send(result);
             }
             SessionCommand::AttachAgent {
@@ -446,13 +446,13 @@ impl SessionActor {
 
     fn subscribe_monitor(
         &mut self,
-        interval_secs: u64,
+        interval_ms: u64,
         sink: StreamSink<SystemMetrics>,
     ) -> Result<()> {
         if !matches!(self.fsm.state(), ConnectionState::Connected) {
             bail!("host is not connected");
         }
-        let interval = Duration::from_secs(interval_secs.clamp(1, 60));
+        let interval = Duration::from_millis(interval_ms.clamp(100, 60_000));
         let next_tick = Instant::now() + interval;
         if let Some(monitor) = self.monitor.as_mut() {
             monitor.interval = interval;
@@ -951,13 +951,13 @@ impl SessionHandle {
 
     pub async fn subscribe_monitor(
         &self,
-        interval_secs: u64,
+        interval_ms: u64,
         sink: StreamSink<SystemMetrics>,
     ) -> Result<()> {
         let (reply, response) = oneshot::channel();
         self.tx
             .send(SessionCommand::SubscribeMonitor {
-                interval_secs,
+                interval_ms,
                 sink,
                 reply,
             })

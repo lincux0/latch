@@ -10,6 +10,7 @@ import '../../../widgets/skeleton_block.dart';
 import '../models/host_connection.dart';
 import '../models/host_profile.dart';
 import '../state/host_controllers.dart';
+import '../../settings/presentation/settings_page.dart';
 import '../../workspace/presentation/host_workspace_page.dart';
 import 'host_card.dart';
 import 'host_form_sheet.dart';
@@ -47,6 +48,12 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         ),
         actions: <Widget>[
           IconButton(
+            key: const ValueKey<String>('settings-button'),
+            tooltip: '设置',
+            onPressed: () => _openSettings(),
+            icon: const Icon(Icons.settings_outlined),
+          ),
+          IconButton(
             key: const ValueKey<String>('theme-toggle-button'),
             tooltip: '切换浅色 / 深色主题',
             onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
@@ -83,9 +90,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                         key: ValueKey<String>('no-reconnect-banner'),
                       )
                     : ConnectionStatusBanner(
-                        key: ValueKey<String>(
-                          'banner-${reconnecting.$1.id}',
-                        ),
+                        key: ValueKey<String>('banner-${reconnecting.$1.id}'),
                         hostName: reconnecting.$1.name,
                         attempt: reconnecting.$2,
                       ),
@@ -109,9 +114,9 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         continue;
       }
       final host = hosts.cast<HostProfile?>().firstWhere(
-            (candidate) => candidate?.id == entry.key,
-            orElse: () => null,
-          );
+        (candidate) => candidate?.id == entry.key,
+        orElse: () => null,
+      );
       if (host != null) {
         final attempt = entry.value.status.attempt;
         return (host, attempt > 1 ? attempt : null);
@@ -155,8 +160,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
           itemBuilder: (context, index) {
             final host = hosts[index];
-            final runtime =
-                runtimes[host.id] ?? const HostRuntime();
+            final runtime = runtimes[host.id] ?? const HostRuntime();
             return HostCard(
               host: host,
               runtime: runtime,
@@ -173,11 +177,14 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     );
   }
 
+  void _openSettings() {
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+  }
+
   void _openWorkspace(HostProfile host) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => HostWorkspacePage(host: host),
-      ),
+      MaterialPageRoute<void>(builder: (_) => HostWorkspacePage(host: host)),
     );
   }
 
@@ -192,7 +199,9 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       return;
     }
     try {
-      await ref.read(hostListProvider.notifier).saveHost(
+      await ref
+          .read(hostListProvider.notifier)
+          .saveHost(
             profile: submission.profile,
             credential: submission.credential,
           );

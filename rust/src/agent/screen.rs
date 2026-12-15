@@ -49,12 +49,16 @@ impl ScreenAnalyzer {
 
     pub fn bottom_lines(&self, count: usize) -> Vec<String> {
         let (_, cols) = self.parser.screen().size();
-        let rows: Vec<String> = self
+        let mut rows: Vec<String> = self
             .parser
             .screen()
             .rows(0, cols.get())
             .map(|line| line.trim_end().to_owned())
             .collect();
+        // tmux draws its status bar on the last screen row; keep it out of summaries.
+        if rows.last().is_some_and(|line| is_tmux_status_line(line)) {
+            rows.pop();
+        }
         let end = rows
             .iter()
             .rposition(|line| !line.trim().is_empty())
@@ -83,6 +87,66 @@ impl ScreenAnalyzer {
         self.previous_summary = summary.clone();
         Some(ScreenSummary { summary, diff })
     }
+}
+
+fn is_tmux_status_line(line: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.len() < 8 {
+        return false;
+    }
+    let bytes = trimmed.as_bytes();
+    let has_clock = bytes.windows(5).any(|window| {
+        window[0].is_ascii_digit()
+            && window[1].is_ascii_digit()
+            && window[2] == b':'
+            && window[3].is_ascii_digit()
+            && window[4].is_ascii_digit()
+    });
+    let has_date = bytes.windows(7).any(|window| {
+        window[0] == b'-'
+            && window[1..4].iter().all(u8::is_ascii_alphabetic)
+            && window[4] == b'-'
+            && window[5].is_ascii_digit()
+            && window[6].is_ascii_digit()
+    });
+    let has_window = has_window_segment(bytes);
+    has_clock && (has_window || has_date)
+}
+
+fn has_window_segment(bytes: &[u8]) -> bool {
+    let mut index = 0;
+    while index < bytes.len() {
+        if !bytes[index].is_ascii_digit() {
+            index += 1;
+            continue;
+        }
+        let mut cursor = index;
+        while cursor < bytes.len() && bytes[cursor].is_ascii_digit() {
+            cursor += 1;
+        }
+        if cursor < bytes.len() && bytes[cursor] == b':' {
+            let start = cursor + 1;
+            let mut end = start;
+            while end < bytes.len() && !bytes[end].is_ascii_whitespace() {
+                end += 1;
+            }
+            if end > start {
+                let token = &bytes[start..end];
+                let flagged = token.iter().any(|byte| matches!(byte, b'*' | b'#' | b'-'));
+                let named = token
+                    .iter()
+                    .any(u8::is_ascii_alphabetic)
+                    && token.iter().all(|byte| {
+                        byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-' | b'*' | b'#')
+                    });
+                if flagged || named {
+                    return true;
+                }
+            }
+        }
+        index = cursor.max(index + 1);
+    }
+    false
 }
 
 fn clean_lines(lines: &[String]) -> Vec<String> {
@@ -295,6 +359,17 @@ mod tests {
         let mut spinner = ScreenAnalyzer::new(90, 24);
         spinner.process(b"|/-\r\n");
         assert!(spinner.summary_update().is_none());
+    }
+
+    #[test]
+    fn tmux_status_bar_is_excluded_from_summary() {
+        let mut analyzer = ScreenAnalyzer::new(90, 24);
+        analyzer.process(b"\x1b[20;1Hcompiler finished\r\n");
+        analyzer.process(b"\x1b[24;1H[latch-agent] 0:bash* \"dev-agent-01\" 10:56 15-Dec-26");
+        let update = analyzer.summary_update().expect("summary should update");
+        assert!(update.summary.contains("compiler finished"));
+        assert!(!update.summary.contains("bash*"));
+        assert!(!update.summary.contains("10:56"));
     }
 
     #[test]

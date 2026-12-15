@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/gateway/gateway_providers.dart';
 import '../../../core/gateway/host_console_gateway.dart';
+import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/metric_sparkline.dart';
@@ -17,11 +18,7 @@ import '../../hosts/models/host_profile.dart';
 import '../../hosts/state/host_controllers.dart';
 
 class MonitorPage extends ConsumerStatefulWidget {
-  const MonitorPage({
-    super.key,
-    required this.host,
-    required this.isActive,
-  });
+  const MonitorPage({super.key, required this.host, required this.isActive});
 
   final HostProfile host;
   final bool isActive;
@@ -86,28 +83,31 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
     }
     final gateway = ref.read(hostConsoleGatewayProvider);
     _metricsSubscription = gateway
-        .watchMetrics(widget.host.id)
+        .watchMetrics(
+          widget.host.id,
+          intervalMs: ref.read(appSettingsProvider).sampleIntervalMs,
+        )
         .listen(
-      (metrics) {
-        if (!mounted) {
-          return;
-        }
-        setState(() {
-          _latest = metrics;
-          _error = null;
-          _history.add(metrics);
-          if (_history.length > _maxPoints) {
-            _history.removeAt(0);
-          }
-        });
-      },
-      onError: (Object error) {
-        if (!mounted) {
-          return;
-        }
-        setState(() => _error = error.toString());
-      },
-    );
+          (metrics) {
+            if (!mounted) {
+              return;
+            }
+            setState(() {
+              _latest = metrics;
+              _error = null;
+              _history.add(metrics);
+              if (_history.length > _maxPoints) {
+                _history.removeAt(0);
+              }
+            });
+          },
+          onError: (Object error) {
+            if (!mounted) {
+              return;
+            }
+            setState(() => _error = error.toString());
+          },
+        );
   }
 
   void _stopMonitoring() {
@@ -141,8 +141,18 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
   Widget build(BuildContext context) {
     final colors = context.latchColors;
     final text = context.latchText;
+    ref.listen<int>(
+      appSettingsProvider.select((settings) => settings.sampleIntervalMs),
+      (previous, next) {
+        if (widget.isActive && previous != next) {
+          _stopMonitoring();
+          _startMonitoring();
+        }
+      },
+    );
     final runtime = ref.watch(hostConnectionProvider)[widget.host.id];
-    final online = runtime?.status.phase == HostConnectionPhase.connected ||
+    final online =
+        runtime?.status.phase == HostConnectionPhase.connected ||
         _latest != null;
     final latest = _latest;
     final history = _history;
@@ -161,27 +171,41 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
       ),
       children: <Widget>[
         SurfaceCard(
+          key: const ValueKey<String>('monitor-host-summary'),
           padding: const EdgeInsets.all(AppSpacing.sm),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              StatusPulseDot(
-                color: online ? colors.success : colors.textMuted,
-                active: online,
-                size: 9,
-                semanticLabel: online ? '在线' : '离线',
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
+              Row(
+                children: <Widget>[
+                  StatusPulseDot(
+                    color: online ? colors.success : colors.textMuted,
+                    active: online,
+                    size: 9,
+                    semanticLabel: online ? '在线' : '离线',
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
                       widget.host.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: text.titleMedium,
                     ),
-                    const SizedBox(height: 2),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  PillBadge(
+                    label: online ? '在线' : '离线',
+                    color: online ? colors.success : colors.textMuted,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(left: 15),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
                     Text(
                       '${widget.host.username}@${widget.host.endpoint}',
                       maxLines: 1,
@@ -191,25 +215,30 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                         color: colors.textSecondary,
                       ),
                     ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 13,
+                          color: colors.textMuted,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            _formatUptime(_uptimeSeconds),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.mono(
+                              size: 11.5,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: <Widget>[
-                  PillBadge(
-                    label: online ? '在线' : '离线',
-                    color: online ? colors.success : colors.textMuted,
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    _formatUptime(_uptimeSeconds),
-                    style: AppTextStyles.mono(
-                      size: 11,
-                      color: colors.textMuted,
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
@@ -422,18 +451,11 @@ class _MetricCard extends StatelessWidget {
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.mono(
-              size: 10.5,
-              color: colors.textMuted,
-            ),
+            style: AppTextStyles.mono(size: 10.5, color: colors.textMuted),
           ),
           const SizedBox(height: 6),
           Expanded(
-            child: MetricSparkline(
-              values: values,
-              color: color,
-              maxY: maxY,
-            ),
+            child: MetricSparkline(values: values, color: color, maxY: maxY),
           ),
         ],
       ),
@@ -471,10 +493,19 @@ class _ServicePills extends StatelessWidget {
         itemBuilder: (context, index) {
           final service = services[index];
           final (Color color, IconData icon) = switch (service.health) {
-            ServiceHealth.healthy => (colors.success, Icons.check_circle_rounded),
-            ServiceHealth.warning => (colors.warning, Icons.error_outline_rounded),
+            ServiceHealth.healthy => (
+              colors.success,
+              Icons.check_circle_rounded,
+            ),
+            ServiceHealth.warning => (
+              colors.warning,
+              Icons.error_outline_rounded,
+            ),
             ServiceHealth.critical => (colors.danger, Icons.cancel_rounded),
-            ServiceHealth.unknown => (colors.textMuted, Icons.help_outline_rounded),
+            ServiceHealth.unknown => (
+              colors.textMuted,
+              Icons.help_outline_rounded,
+            ),
           };
           return Center(
             child: PillBadge(
@@ -490,10 +521,7 @@ class _ServicePills extends StatelessWidget {
 }
 
 class _MonitorDetailsSheet extends StatefulWidget {
-  const _MonitorDetailsSheet({
-    required this.hostId,
-    required this.gateway,
-  });
+  const _MonitorDetailsSheet({required this.hostId, required this.gateway});
 
   final String hostId;
   final HostConsoleGateway gateway;
@@ -618,10 +646,7 @@ class _DetailRow extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.mono(
-                size: 12.5,
-                color: colors.textPrimary,
-              ),
+              style: AppTextStyles.mono(size: 12.5, color: colors.textPrimary),
             ),
           ),
           const SizedBox(width: AppSpacing.xs),

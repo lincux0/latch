@@ -36,6 +36,14 @@ Stream<SystemMetrics> startMonitorStream({
   intervalSecs: intervalSecs,
 );
 
+Stream<SystemMetrics> startMonitorStreamMs({
+  required String hostId,
+  required BigInt intervalMs,
+}) => RustLib.instance.api.crateApiSessionStartMonitorStreamMs(
+  hostId: hostId,
+  intervalMs: intervalMs,
+);
+
 RiskCheckResult evaluateCommandRisk({required String command}) =>
     RustLib.instance.api.crateApiSessionEvaluateCommandRisk(command: command);
 
@@ -65,6 +73,24 @@ Future<TmuxSessionInfo> ensureTmuxSession({
   hostId: hostId,
   sessionName: sessionName,
   workdir: workdir,
+);
+
+Future<List<AgentSessionInfo>> listAgentSessions({
+  required String hostId,
+  required int limit,
+}) => RustLib.instance.api.crateApiSessionListAgentSessions(
+  hostId: hostId,
+  limit: limit,
+);
+
+Future<TmuxSessionInfo> ensureOpencodeTmuxSession({
+  required String hostId,
+  required String sessionId,
+  required String directory,
+}) => RustLib.instance.api.crateApiSessionEnsureOpencodeTmuxSession(
+  hostId: hostId,
+  sessionId: sessionId,
+  directory: directory,
 );
 
 Future<AgentEnvironment> probeAgentEnvironment({required String hostId}) =>
