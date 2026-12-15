@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 3`（已完成，待 Step 4）
+- **当前所处阶段**：`Step 4`（已完成，待 Step 5）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -56,16 +56,16 @@
 
 **目标目录**：`lib/core/`、`lib/features/hosts/`
 
-- [ ] 前置检查：查阅本地 `flutter_riverpod 3.5.0`、`flutter_secure_storage 11.2.0`、`local_auth 3.0.3` 真实 API。
-- [ ] **建立统一设计系统（`lib/core/theme/`）**：
+- [x] 前置检查：查阅本地 `flutter_riverpod 3.5.0`、`flutter_secure_storage 11.2.0`、`local_auth 3.0.3` 真实 API。
+- [x] **建立统一设计系统（`lib/core/theme/`）**：完成 `app_tokens.dart` / `app_theme.dart` / `theme_provider.dart`。
   - 打造现代专业开发者工具美学（参考 Linear / Raycast / Warp），默认提供深邃 OLED 暗色主题（主背景 `#0B0F14`、卡片层级 `#121821` / `#18202C`、`1px` 极细半透明描边、柔和强调色与语义状态色）及高对比度亮色主题。
   - 统一规范圆角层级（卡片 `14–16dp`、按钮/输入框 `10–12dp`、胶囊徽章全圆角）、4/8pt 间距网格、数字等宽对齐（`tabularFigures`）与代码/终端等宽字体排版，**严禁直接套用默认紫色 Material 3 样板样式或廉价高饱和纯色渐变**。
   - 封装统一的基础组件（`SurfaceCard`、呼吸感连接状态灯 `StatusPulseDot`、优雅骨架屏/空状态页与底部安全区 BottomSheet）。
-- [ ] 实现本地凭证库（`flutter_secure_storage`）与生物识别鉴权封装（`local_auth`，支持测试 Mock 注入）。
-- [ ] 实现主机配置 CRUD（卡片化主机列表，一眼展示延迟/在线状态、系统标签与快捷连接按钮）、已知指纹持久化、TOFU 首次信任安全抽屉弹窗。
-- [ ] 实现 `AppLifecycleListener` 切回前台无感自动重连逻辑，断线重连期间以顶部非遮挡式细腻状态条提示（不打断当前页面布局）。
-- [ ] 编写 Riverpod 状态流转测试与主机/信任交互 Widget 测试。
-- [ ] **Step 4 门禁验收**：`cargo test` / `cargo check` / `flutter analyze` / `flutter test` 全绿通过。
+- [x] 实现本地凭证库（`flutter_secure_storage`）与生物识别鉴权封装（`local_auth`，支持测试 Mock 注入）；凭证按主机独立加密存储，读取前校验生物识别。
+- [x] 实现主机配置 CRUD（卡片化主机列表展示延迟/在线状态/系统标签/快捷连接）、已知指纹持久化、TOFU 首次信任安全抽屉弹窗（信任即写入，拒绝即断开且不落盘）。
+- [x] 实现 `AppLifecycleListener` 切回前台自动重连（并发调用合并），断线期间顶部非遮挡式状态条提示。
+- [x] 编写 Riverpod 状态流转测试（CRUD/连接/失败/生物识别拒绝/重连去重/状态映射）与主机/TOFU/生命周期/主题 Widget 测试（Flutter 测试 13 个）。
+- [x] **Step 4 门禁验收**：`cargo test`（60 passed）/ `cargo check` / `flutter analyze` / `flutter test`（13 passed）全绿通过。
 - [ ] **Git 检查点**：`feat(step-4): ...`（Commit: `待填写`）
 
 ---
@@ -117,6 +117,8 @@
 | Step 2 | `ssh` | `SecretAuth` 仅由 Actor 持有以支持静默重连，手动断开/替换/销毁时 ZeroizeOnDrop，全程无 clone | 兼顾弱网自动重连与凭证内存生命周期 |
 | Step 3 | `agent` / `api` | `AgentUiEvent` 增加 `OutputSummary { summary, diff }`；新增 tmux 列表/ensure 与环境探测 FFI | 为辅助视图提供结构化摘要与工作目录会话管理 |
 | Step 3 | `agent` | tmux 参数统一 `shell_quote`，PTY 宽度限制 80–100 列，原始轨复用 `throttle::ByteBatchBuffer` | 防止命令注入、保证窄屏可读性并限制 FFI 高频调用 |
+| Step 4 | `lib/core`, `lib/features/hosts` | 恢复 `material_ui 1.1.0` 直接依赖用于 Material 组件；建立 OLED 暗色/高对比亮色 Token 体系与通用组件 | 当前 Flutter 3.50 推荐 `material_ui` 且 UI 已实际使用 |
+| Step 4 | `hosts` | 主机配置与凭证分键存储；TOFU 指纹在首次握手后拉取展示，信任后持久化、拒绝即断开 | 在不改动 Step 2 FFI 的前提下完成首次信任交互 |
 
 ---
 

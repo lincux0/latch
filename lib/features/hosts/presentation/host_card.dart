@@ -1,0 +1,223 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/theme/app_tokens.dart';
+import '../../../widgets/pill_badge.dart';
+import '../../../widgets/status_pulse_dot.dart';
+import '../../../widgets/surface_card.dart';
+import '../models/host_connection.dart';
+import '../models/host_profile.dart';
+
+class HostCard extends StatelessWidget {
+  const HostCard({
+    super.key,
+    required this.host,
+    required this.runtime,
+    required this.onConnect,
+    required this.onDisconnect,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final HostProfile host;
+  final HostRuntime runtime;
+  final VoidCallback onConnect;
+  final VoidCallback onDisconnect;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    final status = runtime.status;
+    final (tone, label, pulse) = _statusVisual(status, colors);
+    final busy = status.isBusy;
+    final connected = status.phase == HostConnectionPhase.connected;
+
+    return SurfaceCard(
+      key: ValueKey<String>('host-card-${host.id}'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: StatusPulseDot(
+                  color: tone,
+                  active: pulse,
+                  semanticLabel: label,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xxs),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Flexible(
+                          child: Text(
+                            host.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.titleMedium,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Text(
+                          label,
+                          style: text.bodySmall?.copyWith(
+                            color: tone,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${host.username}@${host.endpoint}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.mono(
+                        size: 12.5,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                key: ValueKey<String>('host-menu-${host.id}'),
+                tooltip: '主机操作',
+                color: colors.surfaceRaised,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                  side: BorderSide(color: colors.border),
+                ),
+                onSelected: (value) {
+                  if (value == 'edit') {
+                    onEdit();
+                  } else if (value == 'delete') {
+                    onDelete();
+                  }
+                },
+                itemBuilder: (context) => <PopupMenuEntry<String>>[
+                  PopupMenuItem<String>(
+                    value: 'edit',
+                    child: Row(
+                      children: <Widget>[
+                        const Icon(Icons.edit_outlined, size: 18),
+                        const SizedBox(width: AppSpacing.xs),
+                        const Text('编辑主机'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'delete',
+                    child: Row(
+                      children: <Widget>[
+                        Icon(Icons.delete_outline_rounded, size: 18, color: colors.danger),
+                        const SizedBox(width: AppSpacing.xs),
+                        Text('删除主机', style: TextStyle(color: colors.danger)),
+                      ],
+                    ),
+                  ),
+                ],
+                icon: Icon(Icons.more_horiz_rounded, color: colors.textSecondary),
+              ),
+            ],
+          ),
+          if (status.phase == HostConnectionPhase.failed &&
+              status.reason != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              status.reason!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: text.bodySmall?.copyWith(color: colors.danger),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              PillBadge(
+                label: host.osTag,
+                color: colors.info,
+                icon: Icons.memory_rounded,
+              ),
+              if (host.knownFingerprint != null)
+                PillBadge(
+                  label: '指纹已固定',
+                  color: colors.success,
+                  icon: Icons.verified_user_outlined,
+                ),
+              PillBadge(
+                label: runtime.latencyMs == null ? '-- ms' : '${runtime.latencyMs} ms',
+                color: colors.textSecondary,
+                icon: Icons.speed_rounded,
+                monospace: true,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            width: double.infinity,
+            child: busy
+                ? OutlinedButton.icon(
+                    onPressed: null,
+                    icon: SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.8,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                    label: Text(
+                      status.phase == HostConnectionPhase.reconnecting
+                          ? '正在恢复连接'
+                          : '正在连接',
+                    ),
+                  )
+                : connected
+                    ? OutlinedButton.icon(
+                        key: ValueKey<String>('host-disconnect-${host.id}'),
+                        onPressed: onDisconnect,
+                        icon: const Icon(Icons.link_off_rounded, size: 18),
+                        label: const Text('断开连接'),
+                      )
+                    : FilledButton.icon(
+                        key: ValueKey<String>('host-connect-${host.id}'),
+                        onPressed: onConnect,
+                        icon: const Icon(Icons.bolt_rounded, size: 18),
+                        label: const Text('快捷连接'),
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  (Color, String, bool) _statusVisual(
+    HostConnectionStatus status,
+    LatchColors colors,
+  ) {
+    return switch (status.phase) {
+      HostConnectionPhase.disconnected => (colors.textMuted, '未连接', false),
+      HostConnectionPhase.connecting => (colors.warning, '连接中', true),
+      HostConnectionPhase.connected => (colors.success, '在线', true),
+      HostConnectionPhase.reconnecting => (
+          colors.warning,
+          '恢复中 #${status.attempt}',
+          true,
+        ),
+      HostConnectionPhase.failed => (colors.danger, '连接失败', false),
+    };
+  }
+}

@@ -1,0 +1,92 @@
+import 'dart:async';
+
+import 'package:latch/core/security/biometric_authenticator.dart';
+import 'package:latch/core/security/credential_vault.dart';
+import 'package:latch/features/hosts/data/host_session_gateway.dart';
+import 'package:latch/features/hosts/models/host_connection.dart';
+import 'package:latch/features/hosts/models/host_profile.dart';
+
+class FakeBiometricAuthenticator implements BiometricAuthenticator {
+  FakeBiometricAuthenticator({this.allowed = true});
+
+  bool allowed;
+  int authenticateCalls = 0;
+
+  @override
+  Future<bool> isAvailable() async => true;
+
+  @override
+  Future<bool> authenticate(String reason) async {
+    authenticateCalls++;
+    return allowed;
+  }
+}
+
+class FakeHostSessionGateway implements HostSessionGateway {
+  List<HostConnectionStatus> connectStates = <HostConnectionStatus>[
+    const HostConnectionStatus.connecting(),
+    const HostConnectionStatus.connected(),
+  ];
+  String? fingerprintValue = 'SHA256:test-fingerprint';
+  HostConnectionStatus reconnectStatus = const HostConnectionStatus.connected();
+  Completer<HostConnectionStatus>? reconnectCompleter;
+
+  final List<String> connectCalls = <String>[];
+  final List<String> disconnectCalls = <String>[];
+  final List<String> reconnectCalls = <String>[];
+  final List<String> fingerprintCalls = <String>[];
+  final Map<String, StreamController<HostConnectionStatus>> _controllers =
+      <String, StreamController<HostConnectionStatus>>{};
+
+  @override
+  Stream<HostConnectionStatus> connect({
+    required HostProfile host,
+    required HostCredential credential,
+  }) {
+    connectCalls.add(host.id);
+    final controller = StreamController<HostConnectionStatus>.broadcast();
+    _controllers[host.id] = controller;
+    scheduleMicrotask(() {
+      if (controller.isClosed) {
+        return;
+      }
+      for (final state in connectStates) {
+        controller.add(state);
+      }
+    });
+    return controller.stream;
+  }
+
+  void emit(String hostId, HostConnectionStatus status) {
+    final controller = _controllers[hostId];
+    if (controller != null && !controller.isClosed) {
+      controller.add(status);
+    }
+  }
+
+  @override
+  Future<void> disconnect(String hostId) async {
+    disconnectCalls.add(hostId);
+    final controller = _controllers.remove(hostId);
+    if (controller != null && !controller.isClosed) {
+      controller.add(const HostConnectionStatus.disconnected());
+      unawaited(controller.close());
+    }
+  }
+
+  @override
+  Future<String?> hostFingerprint(String hostId) async {
+    fingerprintCalls.add(hostId);
+    return fingerprintValue;
+  }
+
+  @override
+  Future<HostConnectionStatus> reconnect(String hostId) async {
+    reconnectCalls.add(hostId);
+    final completer = reconnectCompleter;
+    if (completer != null) {
+      return completer.future;
+    }
+    return reconnectStatus;
+  }
+}

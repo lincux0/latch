@@ -1,0 +1,334 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/security/credential_vault.dart';
+import '../../../core/security/security_providers.dart';
+import '../data/host_repository.dart';
+import '../data/host_session_gateway.dart';
+import '../models/host_connection.dart';
+import '../models/host_profile.dart';
+
+final hostRepositoryProvider = Provider<HostRepository>(
+  (ref) => HostRepository(ref.watch(secureKeyValueStoreProvider)),
+);
+
+final hostSessionGatewayProvider = Provider<HostSessionGateway>(
+  (ref) => RustHostSessionGateway(),
+);
+
+final hostListProvider =
+    AsyncNotifierProvider<HostListController, List<HostProfile>>(
+  HostListController.new,
+);
+
+class HostListController extends AsyncNotifier<List<HostProfile>> {
+  @override
+  Future<List<HostProfile>> build() {
+    return ref.read(hostRepositoryProvider).loadHosts();
+  }
+
+  List<HostProfile> _currentHosts() =>
+      state.value ?? const <HostProfile>[];
+
+  Future<void> saveHost({
+    required HostProfile profile,
+    HostCredential? credential,
+  }) async {
+    final repository = ref.read(hostRepositoryProvider);
+    if (credential != null) {
+      await ref.read(credentialVaultProvider).saveCredential(
+            profile.id,
+            credential,
+          );
+    }
+    final hosts = [..._currentHosts()];
+    final index = hosts.indexWhere((host) => host.id == profile.id);
+    if (index >= 0) {
+      hosts[index] = profile;
+    } else {
+      hosts.add(profile);
+    }
+    await repository.saveHosts(hosts);
+    if (ref.mounted) {
+      state = AsyncData(hosts);
+    }
+  }
+
+  Future<void> deleteHost(String hostId) async {
+    await ref.read(credentialVaultProvider).deleteCredential(hostId);
+    final hosts = _currentHosts()
+        .where((host) => host.id != hostId)
+        .toList(growable: false);
+    await ref.read(hostRepositoryProvider).saveHosts(hosts);
+    if (ref.mounted) {
+      state = AsyncData(hosts);
+    }
+  }
+
+  Future<void> trustFingerprint(String hostId, String fingerprint) async {
+    final hosts = [..._currentHosts()];
+    final index = hosts.indexWhere((host) => host.id == hostId);
+    if (index < 0) {
+      return;
+    }
+    hosts[index] = hosts[index].copyWith(knownFingerprint: fingerprint);
+    await ref.read(hostRepositoryProvider).saveHosts(hosts);
+    if (ref.mounted) {
+      state = AsyncData(hosts);
+    }
+  }
+}
+
+final hostConnectionProvider =
+    NotifierProvider<HostConnectionController, Map<String, HostRuntime>>(
+  HostConnectionController.new,
+);
+
+class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
+  final Map<String, StreamSubscription<HostConnectionStatus>> _subscriptions =
+      <String, StreamSubscription<HostConnectionStatus>>{};
+  Future<void>? _reconnectTask;
+
+  @override
+  Map<String, HostRuntime> build() {
+    ref.onDispose(() {
+      for (final subscription in _subscriptions.values) {
+        subscription.cancel();
+      }
+      _subscriptions.clear();
+    });
+    return const <String, HostRuntime>{};
+  }
+
+  HostRuntime runtimeFor(String hostId) {
+    return state[hostId] ?? const HostRuntime();
+  }
+
+  void _setRuntime(String hostId, HostRuntime runtime) {
+    if (!ref.mounted) {
+      return;
+    }
+    state = <String, HostRuntime>{...state, hostId: runtime};
+  }
+
+  Future<HostConnectionResult> connect(HostProfile host) async {
+    final existing = runtimeFor(host.id);
+    if (existing.status.phase == HostConnectionPhase.connecting ||
+        existing.status.phase == HostConnectionPhase.reconnecting) {
+      return HostConnectionResult(
+        status: existing.status,
+        fingerprint: existing.fingerprint,
+      );
+    }
+    if (existing.status.phase == HostConnectionPhase.connected) {
+      return HostConnectionResult(
+        status: existing.status,
+        fingerprint: existing.fingerprint,
+      );
+    }
+
+    _setRuntime(
+      host.id,
+      existing.copyWith(status: const HostConnectionStatus.connecting()),
+    );
+
+    final HostCredential? credential;
+    try {
+      credential = await ref.read(credentialVaultProvider).readCredential(
+            host.id,
+            reason: '验证身份以连接 ${host.name}',
+          );
+    } catch (error) {
+      if (!ref.mounted) {
+        const status = HostConnectionStatus.failed(reason: '连接已取消');
+        return const HostConnectionResult(status: status, error: '连接已取消');
+      }
+      final status = HostConnectionStatus.failed(reason: error.toString());
+      _setRuntime(host.id, existing.copyWith(status: status));
+      return HostConnectionResult(status: status, error: error.toString());
+    }
+    if (!ref.mounted) {
+      const status = HostConnectionStatus.failed(reason: '连接已取消');
+      return const HostConnectionResult(status: status, error: '连接已取消');
+    }
+    if (credential == null) {
+      const message = '未找到该主机的凭证，请重新编辑主机并保存凭证';
+      const status = HostConnectionStatus.failed(reason: message);
+      _setRuntime(host.id, existing.copyWith(status: status));
+      return const HostConnectionResult(
+        status: status,
+        error: message,
+      );
+    }
+
+    await _subscriptions.remove(host.id)?.cancel();
+    final gateway = ref.read(hostSessionGatewayProvider);
+    final startedAt = DateTime.now();
+    final completer = Completer<HostConnectionResult>();
+    var connectedSeen = false;
+
+    final subscription = gateway
+        .connect(host: host, credential: credential)
+        .listen(
+      (status) {
+        if (!ref.mounted) {
+          return;
+        }
+        final current = runtimeFor(host.id);
+        final latency = status.phase == HostConnectionPhase.connected
+            ? DateTime.now().difference(startedAt).inMilliseconds
+            : current.latencyMs;
+        _setRuntime(
+          host.id,
+          current.copyWith(status: status, latencyMs: latency),
+        );
+        if (status.phase == HostConnectionPhase.connected) {
+          connectedSeen = true;
+          gateway.hostFingerprint(host.id).then((fingerprint) {
+            if (!ref.mounted) {
+              return;
+            }
+            final latest = runtimeFor(host.id);
+            _setRuntime(
+              host.id,
+              latest.copyWith(fingerprint: fingerprint ?? latest.fingerprint),
+            );
+            if (!completer.isCompleted) {
+              completer.complete(
+                HostConnectionResult(
+                  status: latest.status,
+                  fingerprint: fingerprint ?? latest.fingerprint,
+                ),
+              );
+            }
+          }).catchError((Object _) {
+            if (!completer.isCompleted) {
+              completer.complete(
+                HostConnectionResult(
+                  status: status,
+                  fingerprint: current.fingerprint,
+                ),
+              );
+            }
+          });
+        } else if (status.phase == HostConnectionPhase.failed &&
+            !completer.isCompleted) {
+          completer.complete(
+            HostConnectionResult(status: status, error: status.reason),
+          );
+        }
+      },
+      onError: (Object error) {
+        if (!ref.mounted) {
+          return;
+        }
+        final latest = runtimeFor(host.id);
+        final status = HostConnectionStatus.failed(reason: error.toString());
+        _setRuntime(host.id, latest.copyWith(status: status));
+        if (!completer.isCompleted) {
+          completer.complete(
+            HostConnectionResult(status: status, error: error.toString()),
+          );
+        }
+      },
+      onDone: () {
+        if (!ref.mounted) {
+          return;
+        }
+        if (!completer.isCompleted && !connectedSeen) {
+          const status = HostConnectionStatus.failed(reason: '连接意外中断');
+          final latest = runtimeFor(host.id);
+          _setRuntime(host.id, latest.copyWith(status: status));
+          completer.complete(
+            const HostConnectionResult(
+              status: status,
+              error: '连接意外中断',
+            ),
+          );
+        }
+      },
+    );
+    _subscriptions[host.id] = subscription;
+    return completer.future;
+  }
+
+  Future<void> disconnect(String hostId) async {
+    try {
+      await ref.read(hostSessionGatewayProvider).disconnect(hostId);
+    } catch (_) {
+      // Local state still has to reflect a disconnected host.
+    }
+    await _subscriptions.remove(hostId)?.cancel();
+    if (!ref.mounted) {
+      return;
+    }
+    final current = runtimeFor(hostId);
+    _setRuntime(
+      hostId,
+      current.copyWith(status: const HostConnectionStatus.disconnected()),
+    );
+  }
+
+  /// Foreground resume hook: probe and reconnect every active host immediately.
+  Future<void> reconnectActiveHosts() {
+    final existing = _reconnectTask;
+    if (existing != null) {
+      return existing;
+    }
+    late final Future<void> wrapped;
+    wrapped = _reconnectActiveHosts().whenComplete(() {
+      if (identical(_reconnectTask, wrapped)) {
+        _reconnectTask = null;
+      }
+    });
+    _reconnectTask = wrapped;
+    return wrapped;
+  }
+
+  Future<void> _reconnectActiveHosts() async {
+    final gateway = ref.read(hostSessionGatewayProvider);
+    final activeIds = state.entries
+        .where(
+          (entry) =>
+              entry.value.status.phase == HostConnectionPhase.connected ||
+              entry.value.status.phase == HostConnectionPhase.connecting ||
+              entry.value.status.phase == HostConnectionPhase.reconnecting,
+        )
+        .map((entry) => entry.key)
+        .toList(growable: false);
+
+    for (final hostId in activeIds) {
+      if (!ref.mounted) {
+        return;
+      }
+      final current = runtimeFor(hostId);
+      final attempt = current.status.attempt > 0 ? current.status.attempt : 1;
+      _setRuntime(
+        hostId,
+        current.copyWith(
+          status: HostConnectionStatus.reconnecting(attempt: attempt),
+        ),
+      );
+      try {
+        final status = await gateway.reconnect(hostId);
+        if (!ref.mounted) {
+          return;
+        }
+        final latest = runtimeFor(hostId);
+        _setRuntime(hostId, latest.copyWith(status: status));
+      } catch (error) {
+        if (!ref.mounted) {
+          return;
+        }
+        final latest = runtimeFor(hostId);
+        _setRuntime(
+          hostId,
+          latest.copyWith(
+            status: HostConnectionStatus.failed(reason: error.toString()),
+          ),
+        );
+      }
+    }
+  }
+}
