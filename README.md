@@ -140,9 +140,9 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
    - 安装 Rust stable，运行 `cargo test --locked` 与 `cargo check --locked`
    - 安装 Flutter 3.50.3，执行 `flutter pub get`、`flutter analyze`、`flutter test`
 2. **`build-android`（needs: test）**
-   - 安装 JDK 17、Android SDK、NDK r28c（`28.2.13676358`，链接进 Android SDK）
+   - 安装 JDK 17、Android SDK，并通过 `sdkmanager` 安装 NDK r28c（`28.2.13676358`）
    - 安装 Rust `aarch64-linux-android` target 与 `cargo-ndk`
-   - `cargo ndk -t arm64-v8a -p 24 build --release --locked` 交叉编译 Rust 核心
+   - `cargo ndk --target arm64-v8a --platform 24 build --release --locked` 交叉编译 Rust 核心
    - `flutter build apk --release --target-platform android-arm64` 构建 APK
    - 上传 Artifact：`latch-android-arm64-release`（`build/app/outputs/flutter-apk/app-release.apk`，保留 14 天）
 
@@ -151,6 +151,7 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 1. 打开 GitHub 仓库的 **Actions** 页面，选择最新一次 `Android ARM64 CI` 运行。
 2. 进入 `build-android` Job，在 **Artifacts** 区域下载 `latch-android-arm64-release`。
 3. 当前 release APK 使用 debug 签名，便于内测安装；上架应用商店前请在 `android/app/build.gradle.kts` 配置正式 release keystore。
+4. 云端构建已实测通过（Run `49506825127`），产物包含 `arm64-v8a` 的 `liblatch_core.so` / `libapp.so` / `libflutter.so`。
 
 ## 安全边界与已知限制
 

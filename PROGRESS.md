@@ -105,6 +105,8 @@
 - [x] 编写完整 `README.md`（项目架构图、技术栈、目录结构、本地开发命令、测试矩阵、GitHub Actions 云端打包与 Artifact 下载说明、安全边界与已知限制）。
 - [x] 全库扫描清理遗留待办注释 / 占位桩代码（仅保留 frb 生成文件内部生成逻辑与 iOS storyboard 系统 placeholder）；执行全量门禁回归验证。
 - [x] **Git 检查点**：`feat(step-6): GitHub Actions Android build and project documentation`（Commit: `ebcc420`）
+- [x] **云端构建验收**：GitHub Actions Run `49506825127`（HEAD `bbd40dc`）全绿通过（test 1m36s / build-android 12m25s）；Artifact `latch-android-arm64-release` 已下载验证，含 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`（APK 约 22MB，SHA-256 `9fb67215070da2b254f1edefcbf9c98f4c64af3a27315e2e582789fd40a1a9d2`）。
+- [x] **CI 修复记录**：`bf360fc`（cargo-ndk 在 rust/ 目录执行）、`1fe006d`（cargo-ndk 4.x `--platform` 参数）、`bbd40dc`（sdkmanager 安装 NDK r28c 到标准 SDK 路径）
 
 ---
 
@@ -122,7 +124,7 @@
 | Step 4 | Git | 仓库迁移为 SHA-256 对象格式（GitHub 远端要求 `object-format=sha256`） | 解决推送到远端时的哈希算法不兼容 |
 | Step 5 | `theme` | 默认主题由固定暗色改为 `ThemeMode.system`，跟随系统明暗；保留手动切换与 OLED 暗色/高对比亮色两套主题 | 按用户最新要求适配系统主题 |
 | Step 5 | `gateway` / `workspace` | 新增 `HostConsoleGateway` 适配层与主机工作台三页 `IndexedStack` 导航；仅监控 Tab 活跃时保持指标订阅 | 保持 FFI 可测试性、监控按需轮询与三页状态保留 |
-| Step 6 | CI / docs | GitHub Actions 采用 `test` + `build-android` 双 job；NDK 固定 r28c（`28.2.13676358`），Rust 先经 `cargo-ndk` 交叉编译，再由 Flutter/Cargokit 构建 arm64 release APK | 满足云端 arm64 打包要求，避免本地低配机拉起 Gradle |
+| Step 6 | CI / docs | GitHub Actions 采用 `test` + `build-android` 双 job；NDK 经 `sdkmanager` 固定安装 r28c（`28.2.13676358`），Rust 先经 `cargo-ndk --platform 24` 交叉编译，再由 Flutter/Cargokit 构建 arm64 release APK | 满足云端 arm64 打包要求，避免本地低配机拉起 Gradle |
 
 ---
 
