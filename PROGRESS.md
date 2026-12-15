@@ -66,7 +66,7 @@
 - [x] 实现 `AppLifecycleListener` 切回前台自动重连（并发调用合并），断线期间顶部非遮挡式状态条提示。
 - [x] 编写 Riverpod 状态流转测试（CRUD/连接/失败/生物识别拒绝/重连去重/状态映射）与主机/TOFU/生命周期/主题 Widget 测试（Flutter 测试 13 个）。
 - [x] **Step 4 门禁验收**：`cargo test`（60 passed）/ `cargo check` / `flutter analyze` / `flutter test`（13 passed）全绿通过。
-- [ ] **Git 检查点**：`feat(step-4): ...`（Commit: `待填写`）
+- [x] **Git 检查点**：`feat(step-4): Flutter host management, design system and secure credentials`（Commit: `9c6f999`）
 
 ---
 
