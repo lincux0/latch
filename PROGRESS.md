@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 9`（进行中，目标发布 `v1.1.1`）
+- **当前所处阶段**：`Step 9`（已完成，最新发布 `v1.1.1`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -159,7 +159,7 @@
 - [x] Agent 页对话式界面：新增 Rust FFI `load_agent_conversation`（读取 `opencode.db` 的 `session_message` / `session_part`，支持 user/assistant 文本与工具调用，旧消息回退 `data.content`，过滤已完成工具调用保持整洁）；新增 `AgentConversationMessage`/`AgentToolCall` 类型并重新生成 FFI；Flutter 端为 OpenCode 会话渲染用户气泡、助手 Markdown 卡片（标题/列表/引用/行内代码/代码块/粗体/链接）与工具状态标签，随 PTY 摘要事件防抖自动刷新并在发送消息后刷新，非 OpenCode tmux 会话保留原有摘要视图。
 - [x] 测试：Rust 67 passed（新增对话命令构建/解析测试）；Flutter 60 passed（首页批量连接、设置页主题切换、监控间距、sing-box installed、对话渲染与自动刷新等）；`flutter analyze` 无问题；真实 `opencode.db` 验证对话命令可读取 20 条消息。
 - [x] CI 版本：`APP_VERSION_NAME` 更新为 `1.1.1`（下次 run #11，versionCode 1011，Tag `v1.1.1`）。
-- [ ] **发布验收**：推送后等待完整 CI 自动发布 `v1.1.1` 并补充 Run 与 SHA-256 记录。
+- [x] **发布验收**：Run `49544270039`（run #11）全绿（test 2m5s / build-android 8m3s），自动发布 `v1.1.1`（commit `a27310c`，versionCode 1011）；下载 APK 校验 SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1` 通过，签名证书 SHA-256 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F` 与 v1.1.0 一致；APK 含 versionName `1.1.1`、`INTERNET`、`USE_BIOMETRIC` 与 `lib/arm64-v8a/liblatch_core.so`，可直接覆盖安装。
 
 ---
 
