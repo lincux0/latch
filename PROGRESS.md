@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 8`（已完成，最新发布 `v1.1.0`）
+- **当前所处阶段**：`Step 9`（进行中，目标发布 `v1.1.1`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -147,6 +147,22 @@
 
 ---
 
+## Step 9：布局优化、批量连接与对话式 Agent 页面
+
+**目标目录**：`lib/features/{hosts,monitor,settings,agent_console}/`、`lib/core/{gateway,security}/`、`rust/src/{agent,api}/`、`.github/workflows/`
+
+- [x] 首页 VPS 卡片排版：压缩右上角菜单按钮为 32×32，移除名称下方多余高度，缩小徽章与操作按钮间距，减少卡片空白。
+- [x] 主题切换移入设置页（外观主题卡片，保留主题切换按钮与状态文案）；首页右上角原位置改为仅图标的“连接全部 VPS”按钮。
+- [x] 批量连接：`CredentialVault.readCredentials` 支持一次生物识别读取多台主机凭证；`HostConnectionController.connectAll` 并发连接所有未连接主机（已在连接/连接中主机跳过），单次生物验证失败时全部拒绝；首页对首次连接主机逐个弹出 TOFU 指纹确认并显示结果汇总。
+- [x] 监控页顶部状态卡：主机名与运行时间改为紧凑 Column 排布（间距 2px），右侧在线徽章，修复名称与“运行时间”间距过大。
+- [x] sing-box 探测增强：systemd 支持 `sing-box`/`singbox`/`sing-box-server`/`singbox-server`，未托管时检测运行进程（`ps comm`）和常见二进制路径，显示 `active` 或 `installed`；解析 `installed` 为 warning 状态。
+- [x] Agent 页对话式界面：新增 Rust FFI `load_agent_conversation`（读取 `opencode.db` 的 `session_message` / `session_part`，支持 user/assistant 文本与工具调用，旧消息回退 `data.content`，过滤已完成工具调用保持整洁）；新增 `AgentConversationMessage`/`AgentToolCall` 类型并重新生成 FFI；Flutter 端为 OpenCode 会话渲染用户气泡、助手 Markdown 卡片（标题/列表/引用/行内代码/代码块/粗体/链接）与工具状态标签，随 PTY 摘要事件防抖自动刷新并在发送消息后刷新，非 OpenCode tmux 会话保留原有摘要视图。
+- [x] 测试：Rust 67 passed（新增对话命令构建/解析测试）；Flutter 60 passed（首页批量连接、设置页主题切换、监控间距、sing-box installed、对话渲染与自动刷新等）；`flutter analyze` 无问题；真实 `opencode.db` 验证对话命令可读取 20 条消息。
+- [x] CI 版本：`APP_VERSION_NAME` 更新为 `1.1.1`（下次 run #11，versionCode 1011，Tag `v1.1.1`）。
+- [ ] **发布验收**：推送后等待完整 CI 自动发布 `v1.1.1` 并补充 Run 与 SHA-256 记录。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -168,6 +184,8 @@
 | Step 8 | `agent` | OpenCode 会话探测改为只读查询 `opencode.db`（`session_v2`/`session`，跨项目顶层会话），Python/sqlite3/CLI 多级回退 | `opencode session list` 仅返回当前项目，导致会话检测不全 |
 | Step 8 | `settings` / UI | 服务探测新增常用 VPS 服务并过滤未检测项；设置加入快捷动作与变更免确认开关；移除主页/监控页连接信息与首页指纹徽章；内存卡片 Swap 换行；Agent 分段按钮独占一行 | 1.1.0 体验修复 |
 | Step 8 | CI / docs | 版本号改为 `APP_VERSION_NAME = 1.1.0` + `versionCode = 1000 + run_number`，Tag 使用 `v${APP_VERSION_NAME}` | 发布 1.1.0 并保持覆盖安装 versionCode 递增 |
+| Step 9 | `agent` / `api` | 新增 `load_agent_conversation` FFI 与 `AgentConversationMessage`/`AgentToolCall` 类型，读取 `opencode.db` 结构化消息；Flutter 渲染对话式聊天界面 | 替代抽象的 vt100 摘要，提供接近 OpenCode App 的对话体验 |
+| Step 9 | `hosts` / `settings` / `monitor` | 新增 `CredentialVault.readCredentials` 与 `HostConnectionController.connectAll` 单次生物识别并发连接；主题切换移入设置页；首页卡片与监控顶部间距压缩；sing-box 进程/二进制探测 | 满足布局、批量连接与 sing-box 显示需求 |
 
 ---
 

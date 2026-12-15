@@ -46,10 +46,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AgentConversationMessage dco_decode_agent_conversation_message(dynamic raw);
+
+  @protected
   AgentEnvironment dco_decode_agent_environment(dynamic raw);
 
   @protected
   AgentSessionInfo dco_decode_agent_session_info(dynamic raw);
+
+  @protected
+  AgentToolCall dco_decode_agent_tool_call(dynamic raw);
 
   @protected
   AgentUiEvent dco_decode_agent_ui_event(dynamic raw);
@@ -85,7 +91,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  List<AgentConversationMessage> dco_decode_list_agent_conversation_message(
+    dynamic raw,
+  );
+
+  @protected
   List<AgentSessionInfo> dco_decode_list_agent_session_info(dynamic raw);
+
+  @protected
+  List<AgentToolCall> dco_decode_list_agent_tool_call(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -148,10 +162,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AgentConversationMessage sse_decode_agent_conversation_message(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AgentEnvironment sse_decode_agent_environment(SseDeserializer deserializer);
 
   @protected
   AgentSessionInfo sse_decode_agent_session_info(SseDeserializer deserializer);
+
+  @protected
+  AgentToolCall sse_decode_agent_tool_call(SseDeserializer deserializer);
 
   @protected
   AgentUiEvent sse_decode_agent_ui_event(SseDeserializer deserializer);
@@ -189,7 +211,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  List<AgentConversationMessage> sse_decode_list_agent_conversation_message(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<AgentSessionInfo> sse_decode_list_agent_session_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<AgentToolCall> sse_decode_list_agent_tool_call(
     SseDeserializer deserializer,
   );
 
@@ -262,6 +294,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_agent_conversation_message(
+    AgentConversationMessage self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_agent_environment(
     AgentEnvironment self,
     SseSerializer serializer,
@@ -272,6 +310,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     AgentSessionInfo self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_agent_tool_call(AgentToolCall self, SseSerializer serializer);
 
   @protected
   void sse_encode_agent_ui_event(AgentUiEvent self, SseSerializer serializer);
@@ -319,8 +360,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_agent_conversation_message(
+    List<AgentConversationMessage> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_agent_session_info(
     List<AgentSessionInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_agent_tool_call(
+    List<AgentToolCall> self,
     SseSerializer serializer,
   );
 

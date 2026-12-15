@@ -17,10 +17,10 @@ class HostCredential {
   final String? passphrase;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'authMethod': authMethod.name,
-        'secret': secret,
-        'passphrase': passphrase,
-      };
+    'authMethod': authMethod.name,
+    'secret': secret,
+    'passphrase': passphrase,
+  };
 
   factory HostCredential.fromJson(Map<String, dynamic> json) {
     final method = HostAuthMethod.values.firstWhere(
@@ -79,6 +79,37 @@ class CredentialVault {
       return null;
     }
     return HostCredential.fromJson(decoded);
+  }
+
+  Future<Map<String, HostCredential>> readCredentials(
+    Iterable<String> hostIds, {
+    String reason = '验证身份以读取主机凭证',
+  }) async {
+    final rawByHost = <String, String>{};
+    for (final hostId in hostIds) {
+      final raw = await _storage.read(_key(hostId));
+      if (raw != null) {
+        rawByHost[hostId] = raw;
+      }
+    }
+    if (rawByHost.isEmpty) {
+      return const <String, HostCredential>{};
+    }
+    if (requireBiometric && !await _biometrics.authenticate(reason)) {
+      throw const CredentialAccessDeniedException('生物识别或锁屏密码验证未通过，已拒绝读取凭证');
+    }
+    final credentials = <String, HostCredential>{};
+    for (final entry in rawByHost.entries) {
+      try {
+        final decoded = jsonDecode(entry.value);
+        if (decoded is Map<String, dynamic>) {
+          credentials[entry.key] = HostCredential.fromJson(decoded);
+        }
+      } catch (_) {
+        // Skip corrupt credential entries; other hosts can still connect.
+      }
+    }
+    return credentials;
   }
 
   Future<void> deleteCredential(String hostId) => _storage.delete(_key(hostId));

@@ -64,10 +64,17 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   late final TerminalController _terminalController;
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _feedScrollController = ScrollController();
+  final ScrollController _conversationScrollController = ScrollController();
 
   StreamSubscription<AgentEventView>? _agentSubscription;
   List<TmuxSessionView> _sessions = const <TmuxSessionView>[];
   List<AgentSessionView> _agentSessions = const <AgentSessionView>[];
+  List<AgentConversationMessageView> _conversation =
+      const <AgentConversationMessageView>[];
+  AgentSessionView? _activeAgentSession;
+  Timer? _conversationRefreshTimer;
+  bool _loadingConversation = false;
+  String? _conversationError;
   String? _selectedSession;
   bool _loadingSessions = true;
   bool _loadingAgentSessions = true;
@@ -106,7 +113,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     widget.draftNotifier.removeListener(_applyDraft);
     _inputController.removeListener(_onInputChanged);
     _inputController.dispose();
+    _conversationRefreshTimer?.cancel();
     _feedScrollController.dispose();
+    _conversationScrollController.dispose();
     _terminalController.dispose();
     _cancelAgentSubscription();
     super.dispose();
@@ -155,6 +164,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
 
   Future<void> _bootstrap() async {
     _cancelAgentSubscription();
+    _conversationRefreshTimer?.cancel();
     if (mounted) {
       setState(() {
         _loadingSessions = true;
@@ -163,6 +173,10 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         _error = null;
         _agentSessionsError = null;
         _selectedSession = null;
+        _activeAgentSession = null;
+        _conversation = const <AgentConversationMessageView>[];
+        _loadingConversation = false;
+        _conversationError = null;
       });
     }
     final gateway = ref.read(hostConsoleGatewayProvider);
@@ -262,11 +276,34 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     }
   }
 
+  static String opencodeTmuxSessionName(String sessionId) {
+    final cleaned = sessionId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
+    final suffix = cleaned.length > 12
+        ? cleaned.substring(cleaned.length - 12)
+        : cleaned;
+    return suffix.isEmpty ? 'latch-opencode' : 'latch-oc-$suffix';
+  }
+
+  AgentSessionView? _agentSessionForTmux(String sessionName) {
+    for (final session in _agentSessions) {
+      if (opencodeTmuxSessionName(session.id) == sessionName) {
+        return session;
+      }
+    }
+    return null;
+  }
+
   Future<void> _attachSession(String sessionName) async {
     _cancelAgentSubscription();
+    _conversationRefreshTimer?.cancel();
+    final activeAgentSession = _agentSessionForTmux(sessionName);
     if (mounted) {
       setState(() {
         _selectedSession = sessionName;
+        _activeAgentSession = activeAgentSession;
+        _conversation = const <AgentConversationMessageView>[];
+        _conversationError = null;
+        _loadingConversation = activeAgentSession != null;
         _attaching = true;
         _error = null;
         _prompt = null;
@@ -306,6 +343,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             .resizeAgentPty(widget.host.id, _virtualCols, _virtualRows)
             .catchError((Object _) {}),
       );
+      if (activeAgentSession != null) {
+        unawaited(_loadConversation(activeAgentSession));
+      }
     } catch (error) {
       if (!mounted) {
         return;
@@ -315,6 +355,73 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         _error = error.toString();
       });
     }
+  }
+
+  Future<void> _loadConversation(
+    AgentSessionView session, {
+    bool silent = false,
+  }) async {
+    final gateway = ref.read(hostConsoleGatewayProvider);
+    if (!silent && mounted) {
+      setState(() {
+        _loadingConversation = true;
+        _conversationError = null;
+      });
+    }
+    try {
+      final messages = await gateway.loadAgentConversation(
+        widget.host.id,
+        session.id,
+      );
+      if (!mounted || _activeAgentSession?.id != session.id) {
+        return;
+      }
+      setState(() {
+        _conversation = messages;
+        _loadingConversation = false;
+        _conversationError = null;
+      });
+      _scrollConversationToBottom();
+    } catch (error) {
+      if (!mounted || _activeAgentSession?.id != session.id) {
+        return;
+      }
+      setState(() {
+        _loadingConversation = false;
+        _conversationError = error.toString();
+      });
+    }
+  }
+
+  void _scheduleConversationRefresh({
+    Duration delay = const Duration(milliseconds: 450),
+  }) {
+    final session = _activeAgentSession;
+    if (session == null) {
+      return;
+    }
+    _conversationRefreshTimer?.cancel();
+    _conversationRefreshTimer = Timer(delay, () {
+      if (!mounted) {
+        return;
+      }
+      final current = _activeAgentSession;
+      if (current == null || current.id != session.id) {
+        return;
+      }
+      unawaited(_loadConversation(current, silent: true));
+    });
+  }
+
+  void _scrollConversationToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_conversationScrollController.hasClients) {
+        return;
+      }
+      _conversationScrollController.jumpTo(
+        _conversationScrollController.position.maxScrollExtent,
+      );
+    });
   }
 
   void _onAgentEvent(AgentEventView event) {
@@ -337,6 +444,10 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         setState(() => _prompt = null);
         break;
       case AgentEventKind.outputSummary:
+        if (_activeAgentSession != null) {
+          _scheduleConversationRefresh();
+          break;
+        }
         final summary = event.summary ?? '';
         final diff = event.diff ?? '';
         setState(() {
@@ -551,6 +662,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   }
 
   Widget _buildAssistView(BuildContext context) {
+    if (_activeAgentSession != null) {
+      return _buildConversationView(context);
+    }
     if (_feed.isEmpty) {
       return EmptyState(
         icon: Icons.smart_toy_outlined,
@@ -577,6 +691,70 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             diff: item.diff,
           ),
         };
+      },
+    );
+  }
+
+  Widget _buildConversationView(BuildContext context) {
+    if (_loadingConversation && _conversation.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.2),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text('正在加载会话消息…', style: context.latchText.bodySmall),
+          ],
+        ),
+      );
+    }
+    if (_conversationError != null && _conversation.isEmpty) {
+      return EmptyState(
+        icon: Icons.cloud_off_rounded,
+        title: '加载对话失败',
+        message: _conversationError!,
+        actionLabel: '重试',
+        onAction: () {
+          final active = _activeAgentSession;
+          if (active != null) {
+            unawaited(_loadConversation(active));
+          }
+        },
+      );
+    }
+    if (_conversation.isEmpty) {
+      return const EmptyState(
+        icon: Icons.forum_outlined,
+        title: '暂无对话消息',
+        message: '在下方输入指令开始对话。',
+      );
+    }
+    return ListView.separated(
+      key: const ValueKey<String>('agent-conversation-list'),
+      controller: _conversationScrollController,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
+      itemCount: _conversation.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+      itemBuilder: (context, index) {
+        final message = _conversation[index];
+        return message.isUser
+            ? _UserBubble(
+                key: ValueKey<String>('agent-user-${message.id}'),
+                text: message.text,
+              )
+            : _AssistantMessageCard(
+                key: ValueKey<String>('agent-assistant-${message.id}'),
+                message: message,
+              );
       },
     );
   }
@@ -917,8 +1095,11 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       return;
     }
     final gateway = ref.read(hostConsoleGatewayProvider);
+    final chatting = _activeAgentSession != null;
     setState(() {
-      _feed.add(_AgentFeedItem.user(text));
+      if (!chatting) {
+        _feed.add(_AgentFeedItem.user(text));
+      }
       _inputController.clear();
     });
     try {
@@ -927,6 +1108,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         utf8.encode(text),
         useBracketedPaste: true,
       );
+      if (chatting) {
+        _scheduleConversationRefresh(delay: const Duration(milliseconds: 600));
+      }
     } catch (error) {
       _showError('发送失败：$error');
     }
@@ -1100,6 +1284,413 @@ class _OpencodeSessionSheetState extends State<_OpencodeSessionSheet> {
   }
 }
 
+class _AssistantMessageCard extends StatelessWidget {
+  const _AssistantMessageCard({super.key, required this.message});
+
+  final AgentConversationMessageView message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    final textTheme = context.latchText;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Icon(Icons.auto_awesome_rounded, size: 15, color: colors.accent),
+            const SizedBox(width: 6),
+            Text(
+              'OpenCode',
+              style: textTheme.bodySmall?.copyWith(
+                color: colors.accent,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        SurfaceCard(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (message.text.isNotEmpty)
+                _ChatMarkdown(
+                  key: ValueKey<String>('agent-markdown-${message.id}'),
+                  text: message.text,
+                ),
+              if (message.toolCalls.isNotEmpty) ...<Widget>[
+                if (message.text.isNotEmpty)
+                  const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xxs,
+                  children: <Widget>[
+                    for (
+                      var index = 0;
+                      index < message.toolCalls.length;
+                      index++
+                    )
+                      _ToolCallBadge(
+                        key: ValueKey<String>(
+                          'agent-tool-${message.id}-$index',
+                        ),
+                        tool: message.toolCalls[index],
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ToolCallBadge extends StatelessWidget {
+  const _ToolCallBadge({super.key, required this.tool});
+
+  final AgentToolCallView tool;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    final status = tool.status.toLowerCase();
+    final (Color color, String label) = switch (status) {
+      'completed' ||
+      'success' ||
+      'done' ||
+      'succeeded' => (colors.success, '已完成'),
+      'running' ||
+      'pending' ||
+      'in_progress' ||
+      'queued' => (colors.warning, '运行中'),
+      'error' || 'failed' || 'cancelled' => (colors.danger, '失败'),
+      _ => (colors.textMuted, tool.status.isEmpty ? '未知' : tool.status),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(Icons.build_circle_outlined, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            '${tool.name} · $label',
+            style: AppTextStyles.mono(
+              size: 10.5,
+              color: color,
+              weight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChatMarkdown extends StatelessWidget {
+  const _ChatMarkdown({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    final textTheme = context.latchText;
+    final baseStyle =
+        textTheme.bodyMedium?.copyWith(
+          color: colors.textPrimary,
+          height: 1.5,
+        ) ??
+        const TextStyle(height: 1.5);
+    final blocks = <Widget>[];
+    final lines = text.replaceAll('\r\n', '\n').split('\n');
+    final paragraph = <String>[];
+
+    void flushParagraph() {
+      if (paragraph.isEmpty) {
+        return;
+      }
+      blocks.add(_ChatInlineText(text: paragraph.join('\n'), style: baseStyle));
+      paragraph.clear();
+    }
+
+    var index = 0;
+    while (index < lines.length) {
+      final line = lines[index];
+      final trimmedRight = line.trimRight();
+      final trimmed = trimmedRight.trimLeft();
+      if (trimmed.startsWith('```')) {
+        flushParagraph();
+        final code = <String>[];
+        index++;
+        while (index < lines.length &&
+            !lines[index].trimLeft().startsWith('```')) {
+          code.add(lines[index]);
+          index++;
+        }
+        if (index < lines.length) {
+          index++;
+        }
+        blocks.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: _CodeBlock(code: code.join('\n')),
+          ),
+        );
+        continue;
+      }
+      if (trimmed.isEmpty) {
+        flushParagraph();
+        if (blocks.isNotEmpty) {
+          blocks.add(const SizedBox(height: 6));
+        }
+        index++;
+        continue;
+      }
+      if (RegExp(r'^(-{3,}|\*{3,})$').hasMatch(trimmed)) {
+        flushParagraph();
+        blocks.add(const Divider(height: 16));
+        index++;
+        continue;
+      }
+      final heading = RegExp(r'^(#{1,6})\s+(.*)$').firstMatch(trimmed);
+      if (heading != null) {
+        flushParagraph();
+        final level = heading.group(1)!.length;
+        final style =
+            (level <= 2 ? textTheme.titleMedium : textTheme.bodyLarge)
+                ?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
+                  height: 1.35,
+                ) ??
+            baseStyle;
+        blocks.add(
+          Padding(
+            padding: EdgeInsets.only(top: blocks.isEmpty ? 0 : 4, bottom: 2),
+            child: _ChatInlineText(text: heading.group(2)!, style: style),
+          ),
+        );
+        index++;
+        continue;
+      }
+      final bullet = RegExp(r'^(\s*)[-*+]\s+(.*)$').firstMatch(trimmedRight);
+      if (bullet != null) {
+        flushParagraph();
+        final indent = bullet.group(1)!.length;
+        blocks.add(
+          Padding(
+            padding: EdgeInsets.only(left: indent * 4.0 + 2, top: 1, bottom: 1),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  '•',
+                  style: baseStyle.copyWith(
+                    color: colors.accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _ChatInlineText(
+                    text: bullet.group(2)!,
+                    style: baseStyle,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        index++;
+        continue;
+      }
+      final numbered = RegExp(r'^(\s*)(\d+)\.\s+(.*)$')
+          .firstMatch(trimmedRight);
+      if (numbered != null) {
+        flushParagraph();
+        final indent = numbered.group(1)!.length;
+        blocks.add(
+          Padding(
+            padding: EdgeInsets.only(left: indent * 4.0 + 2, top: 1, bottom: 1),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SizedBox(
+                  width: 22,
+                  child: Text(
+                    '${numbered.group(2)}.',
+                    style: baseStyle.copyWith(
+                      color: colors.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: _ChatInlineText(
+                    text: numbered.group(3)!,
+                    style: baseStyle,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        index++;
+        continue;
+      }
+      final quote = RegExp(r'^>\s?(.*)$').firstMatch(trimmed);
+      if (quote != null) {
+        flushParagraph();
+        blocks.add(
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.only(left: 10),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: colors.accent.withValues(alpha: 0.5),
+                  width: 3,
+                ),
+              ),
+            ),
+            child: _ChatInlineText(
+              text: quote.group(1)!,
+              style: baseStyle.copyWith(color: colors.textSecondary),
+            ),
+          ),
+        );
+        index++;
+        continue;
+      }
+      paragraph.add(trimmedRight);
+      index++;
+    }
+    flushParagraph();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: blocks,
+    );
+  }
+}
+
+class _ChatInlineText extends StatelessWidget {
+  const _ChatInlineText({required this.text, required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    return SelectableText.rich(
+      TextSpan(style: style, children: _parseInlineSpans(text, style, colors)),
+    );
+  }
+}
+
+List<InlineSpan> _parseInlineSpans(
+  String text,
+  TextStyle base,
+  LatchColors colors,
+) {
+  final pattern = RegExp(
+    r'`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\n]+)\*|\[([^\]]+)\]\([^)]+\)',
+  );
+  final spans = <InlineSpan>[];
+  var cursor = 0;
+  for (final match in pattern.allMatches(text)) {
+    if (match.start > cursor) {
+      spans.add(TextSpan(text: text.substring(cursor, match.start)));
+    }
+    if (match.group(1) != null) {
+      spans.add(
+        TextSpan(
+          text: ' ${match.group(1)} ',
+          style: AppTextStyles.mono(
+            size: 12,
+            weight: FontWeight.w500,
+            color: colors.accent,
+          ).copyWith(backgroundColor: colors.accentSoft),
+        ),
+      );
+    } else if (match.group(2) != null) {
+      spans.add(
+        TextSpan(
+          text: match.group(2),
+          style: base.copyWith(
+            fontWeight: FontWeight.w700,
+            color: colors.textPrimary,
+          ),
+        ),
+      );
+    } else if (match.group(3) != null) {
+      spans.add(
+        TextSpan(
+          text: match.group(3),
+          style: base.copyWith(fontStyle: FontStyle.italic),
+        ),
+      );
+    } else if (match.group(4) != null) {
+      spans.add(
+        TextSpan(
+          text: match.group(4),
+          style: base.copyWith(
+            color: colors.accent,
+            decoration: TextDecoration.underline,
+          ),
+        ),
+      );
+    }
+    cursor = match.end;
+  }
+  if (cursor < text.length) {
+    spans.add(TextSpan(text: text.substring(cursor)));
+  }
+  return spans;
+}
+
+class _CodeBlock extends StatelessWidget {
+  const _CodeBlock({required this.code});
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.xs),
+      decoration: BoxDecoration(
+        color: colors.codeBackground,
+        borderRadius: BorderRadius.circular(AppRadii.control),
+        border: Border.all(color: colors.border),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SelectableText(
+          code,
+          style: AppTextStyles.mono(
+            size: 11.5,
+            color: colors.textSecondary,
+            height: 1.45,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 TerminalStyle _terminalTextStyle() {
   return const TerminalStyle(
     fontSize: 12,
@@ -1124,7 +1715,7 @@ class _AgentFeedItem {
 }
 
 class _UserBubble extends StatelessWidget {
-  const _UserBubble({required this.text});
+  const _UserBubble({super.key, required this.text});
 
   final String text;
 

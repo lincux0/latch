@@ -71,6 +71,21 @@ pub struct AgentSessionInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentToolCall {
+    pub name: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentConversationMessage {
+    pub id: String,
+    pub role: String,
+    pub text: String,
+    pub tool_calls: Vec<AgentToolCall>,
+    pub timestamp_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentEnvironment {
     pub tmux_path: Option<String>,
     pub shell: String,

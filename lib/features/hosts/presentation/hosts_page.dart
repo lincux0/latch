@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
-import '../../../core/theme/theme_provider.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/connection_status_banner.dart';
 import '../../../widgets/empty_state.dart';
@@ -24,6 +23,8 @@ class HostsPage extends ConsumerStatefulWidget {
 }
 
 class _HostsPageState extends ConsumerState<HostsPage> {
+  bool _connectingAll = false;
+
   @override
   Widget build(BuildContext context) {
     final hostsAsync = ref.watch(hostListProvider);
@@ -54,14 +55,18 @@ class _HostsPageState extends ConsumerState<HostsPage> {
             icon: const Icon(Icons.settings_outlined),
           ),
           IconButton(
-            key: const ValueKey<String>('theme-toggle-button'),
-            tooltip: '切换浅色 / 深色主题',
-            onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
-            icon: Icon(
-              Theme.of(context).brightness == Brightness.dark
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-            ),
+            key: const ValueKey<String>('connect-all-hosts-button'),
+            tooltip: '连接全部 VPS',
+            onPressed: _connectingAll || hosts == null || hosts.isEmpty
+                ? null
+                : _connectAll,
+            icon: _connectingAll
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.hub_rounded),
           ),
           const SizedBox(width: AppSpacing.xs),
         ],
@@ -186,6 +191,77 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => HostWorkspacePage(host: host)),
     );
+  }
+
+  Future<void> _connectAll() async {
+    final hosts = ref.read(hostListProvider).value ?? const <HostProfile>[];
+    if (hosts.isEmpty || _connectingAll) {
+      return;
+    }
+    setState(() => _connectingAll = true);
+    try {
+      final result = await ref
+          .read(hostConnectionProvider.notifier)
+          .connectAll(hosts);
+      if (!mounted) {
+        return;
+      }
+      if (result.error != null) {
+        _showError(result.error!);
+        return;
+      }
+      for (final attempt in result.attempts) {
+        if (!mounted) {
+          return;
+        }
+        final fingerprint = attempt.result.fingerprint;
+        if (!attempt.result.isConnected ||
+            attempt.host.knownFingerprint != null ||
+            fingerprint == null ||
+            fingerprint.isEmpty) {
+          continue;
+        }
+        final trusted = await showTofuTrustSheet(
+          context,
+          host: attempt.host,
+          fingerprint: fingerprint,
+        );
+        if (!mounted) {
+          return;
+        }
+        if (trusted == true) {
+          await ref
+              .read(hostListProvider.notifier)
+              .trustFingerprint(attempt.host.id, fingerprint);
+        } else {
+          await ref
+              .read(hostConnectionProvider.notifier)
+              .disconnect(attempt.host.id);
+        }
+      }
+      if (!mounted) {
+        return;
+      }
+      if (result.attempts.isEmpty) {
+        _showMessage(result.alreadyConnected > 0 ? '所有 VPS 已连接' : '没有可连接的主机');
+      } else {
+        final buffer = StringBuffer('已连接 ${result.connectedCount} 台');
+        if (result.failedCount > 0) {
+          buffer.write('，${result.failedCount} 台失败');
+        }
+        _showMessage(buffer.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _connectingAll = false);
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _openForm({HostProfile? host}) async {

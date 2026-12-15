@@ -173,57 +173,56 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
         SurfaceCard(
           key: const ValueKey<String>('monitor-host-summary'),
           padding: const EdgeInsets.all(AppSpacing.sm),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Row(
-                children: <Widget>[
-                  StatusPulseDot(
-                    color: online ? colors.success : colors.textMuted,
-                    active: online,
-                    size: 9,
-                    semanticLabel: online ? '在线' : '离线',
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
+              StatusPulseDot(
+                color: online ? colors.success : colors.textMuted,
+                active: online,
+                size: 9,
+                semanticLabel: online ? '在线' : '离线',
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
                       widget.host.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: text.titleMedium,
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  PillBadge(
-                    label: online ? '在线' : '离线',
-                    color: online ? colors.success : colors.textMuted,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Padding(
-                padding: const EdgeInsets.only(left: 15),
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.schedule_rounded,
-                      size: 13,
-                      color: colors.textMuted,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        _formatUptime(_uptimeSeconds),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.mono(
-                          size: 11.5,
+                    const SizedBox(height: 2),
+                    Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 13,
                           color: colors.textMuted,
                         ),
-                      ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            _formatUptime(_uptimeSeconds),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.mono(
+                              size: 11.5,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              PillBadge(
+                label: online ? '在线' : '离线',
+                color: online ? colors.success : colors.textMuted,
               ),
             ],
           ),

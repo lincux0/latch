@@ -38,45 +38,38 @@ class HostCard extends StatelessWidget {
 
     return SurfaceCard(
       key: ValueKey<String>('host-card-${host.id}'),
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.xs,
+        AppSpacing.sm,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: StatusPulseDot(
-                  color: tone,
-                  active: pulse,
-                  semanticLabel: label,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xxs),
+              StatusPulseDot(color: tone, active: pulse, semanticLabel: label),
+              const SizedBox(width: AppSpacing.xs),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            host.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.titleMedium,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(
-                          label,
-                          style: text.bodySmall?.copyWith(
-                            color: tone,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+                    Flexible(
+                      child: Text(
+                        host.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.titleMedium,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      label,
+                      style: text.bodySmall?.copyWith(
+                        color: tone,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -85,6 +78,14 @@ class HostCard extends StatelessWidget {
                 key: ValueKey<String>('host-menu-${host.id}'),
                 tooltip: '主机操作',
                 color: colors.surfaceRaised,
+                padding: EdgeInsets.zero,
+                iconSize: 20,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(32, 32),
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadii.control),
                   side: BorderSide(color: colors.border),
@@ -139,7 +140,7 @@ class HostCard extends StatelessWidget {
               style: text.bodySmall?.copyWith(color: colors.danger),
             ),
           ],
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.xs),
           Wrap(
             spacing: AppSpacing.xs,
             runSpacing: AppSpacing.xs,
@@ -160,7 +161,7 @@ class HostCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm),
           SizedBox(
             width: double.infinity,
             child: busy

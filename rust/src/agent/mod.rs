@@ -11,6 +11,7 @@ pub use screen::{PromptMatch, ScreenAnalyzer, ScreenSummary};
 pub use tmux::{
     build_attach_command, build_ensure_opencode_session_command, build_ensure_session_command,
     build_list_agent_sessions_command, build_list_sessions_command,
-    build_probe_environment_command, opencode_tmux_session_name, parse_agent_sessions,
-    parse_environment, parse_list_sessions, shell_quote,
+    build_load_conversation_command, build_probe_environment_command,
+    opencode_tmux_session_name, parse_agent_conversation, parse_agent_sessions, parse_environment,
+    parse_list_sessions, shell_quote,
 };

@@ -11,6 +11,7 @@ import 'package:latch/features/hosts/data/host_repository.dart';
 import 'package:latch/features/hosts/models/host_connection.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
 import 'package:latch/features/hosts/state/host_controllers.dart';
+import 'package:latch/features/settings/presentation/settings_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fakes.dart';
@@ -88,9 +89,21 @@ void main() {
   testWidgets('settings button opens settings page', (tester) async {
     await pumpLatchApp(tester);
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('connect-all-hosts-button')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('theme-toggle-button')),
+      findsNothing,
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('settings-button')));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('theme-toggle-button')),
+      findsOneWidget,
+    );
     expect(find.text('设备状态采样间隔'), findsOneWidget);
     expect(find.text('回车键发送命令'), findsOneWidget);
     expect(find.text('快捷动作'), findsOneWidget);
@@ -199,6 +212,45 @@ void main() {
     expect(find.text('deploy@203.0.113.10:22'), findsNothing);
   });
 
+  testWidgets(
+    'connect all button connects every host with one biometric check',
+    (tester) async {
+      const secondHost = HostProfile(
+        id: 'h2',
+        name: '欧洲节点',
+        host: '203.0.113.20',
+        port: 22,
+        username: 'deploy',
+        osTag: 'Debian 12',
+      );
+      await HostRepository(store).saveHosts(<HostProfile>[
+        host.copyWith(knownFingerprint: 'SHA256:known-1'),
+        secondHost.copyWith(knownFingerprint: 'SHA256:known-2'),
+      ]);
+      final vault = CredentialVault(store, biometrics);
+      await vault.saveCredential(host.id, credential);
+      await vault.saveCredential(secondHost.id, credential);
+      await pumpLatchApp(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('connect-all-hosts-button')),
+      );
+      await pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey<String>('host-disconnect-h1')),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        find.byKey(const ValueKey<String>('host-disconnect-h2')),
+        findsOneWidget,
+      );
+      expect(biometrics.authenticateCalls, 1);
+      expect(gateway.connectCalls.toSet(), <String>{'h1', 'h2'});
+      await pumpUntilFound(tester, find.text('已连接 2 台'));
+    },
+  );
+
   testWidgets('rejecting TOFU disconnects and does not persist fingerprint', (
     tester,
   ) async {
@@ -285,27 +337,33 @@ void main() {
     );
   });
 
-  testWidgets('theme defaults to system brightness and can be toggled', (
+  testWidgets('theme defaults to system brightness and toggles in settings', (
     tester,
   ) async {
     await pumpLatchApp(tester);
     await tester.pumpAndSettle();
 
-    final scaffoldFinder = find.byType(Scaffold);
     expect(
-      Theme.of(tester.element(scaffoldFinder)).brightness,
+      Theme.of(tester.element(find.byType(Scaffold).first)).brightness,
+      Brightness.light,
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('settings-button')));
+    await tester.pumpAndSettle();
+    final settingsFinder = find.byType(SettingsPage);
+    expect(
+      Theme.of(tester.element(settingsFinder)).brightness,
       Brightness.light,
     );
     await tester.tap(find.byKey(const ValueKey<String>('theme-toggle-button')));
     await tester.pumpAndSettle();
     expect(
-      Theme.of(tester.element(scaffoldFinder)).brightness,
+      Theme.of(tester.element(settingsFinder)).brightness,
       Brightness.dark,
     );
     await tester.tap(find.byKey(const ValueKey<String>('theme-toggle-button')));
     await tester.pumpAndSettle();
     expect(
-      Theme.of(tester.element(scaffoldFinder)).brightness,
+      Theme.of(tester.element(settingsFinder)).brightness,
       Brightness.light,
     );
   });

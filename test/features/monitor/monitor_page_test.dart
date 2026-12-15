@@ -81,6 +81,9 @@ void main() {
 
     expect(find.text('东京生产'), findsOneWidget);
     expect(find.text('deploy@203.0.113.10:22'), findsNothing);
+    final nameRect = tester.getRect(find.text('东京生产'));
+    final uptimeRect = tester.getRect(find.text('运行 1天 1小时'));
+    expect(uptimeRect.top - nameRect.bottom, lessThan(10));
     expect(find.text('运行 1天 1小时'), findsOneWidget);
     expect(gateway.lastMetricsIntervalMs, 3000);
     expect(find.text('25.0%'), findsOneWidget);

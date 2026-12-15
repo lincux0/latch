@@ -177,6 +177,49 @@ class TmuxSessionView {
   final int windows;
 }
 
+class AgentToolCallView {
+  const AgentToolCallView({required this.name, required this.status});
+
+  factory AgentToolCallView.fromBridge(frb_types.AgentToolCall call) {
+    return AgentToolCallView(name: call.name, status: call.status);
+  }
+
+  final String name;
+  final String status;
+}
+
+class AgentConversationMessageView {
+  const AgentConversationMessageView({
+    required this.id,
+    required this.role,
+    required this.text,
+    required this.toolCalls,
+    required this.timestampMs,
+  });
+
+  factory AgentConversationMessageView.fromBridge(
+    frb_types.AgentConversationMessage message,
+  ) {
+    return AgentConversationMessageView(
+      id: message.id,
+      role: message.role,
+      text: message.text,
+      toolCalls: message.toolCalls
+          .map(AgentToolCallView.fromBridge)
+          .toList(growable: false),
+      timestampMs: message.timestampMs.toInt(),
+    );
+  }
+
+  final String id;
+  final String role;
+  final String text;
+  final List<AgentToolCallView> toolCalls;
+  final int timestampMs;
+
+  bool get isUser => role == 'user';
+}
+
 class AgentEnvironmentView {
   const AgentEnvironmentView({
     required this.tmuxPath,
@@ -308,6 +351,12 @@ abstract interface class HostConsoleGateway {
     int limit = 200,
   });
 
+  Future<List<AgentConversationMessageView>> loadAgentConversation(
+    String hostId,
+    String sessionId, {
+    int limit = 60,
+  });
+
   Future<TmuxSessionView> ensureOpencodeTmuxSession(
     String hostId,
     String sessionId, {
@@ -344,9 +393,29 @@ probe_unit() {
     fi
   done
 }
+probe_singbox() {
+  for name in sing-box singbox sing-box-server singbox-server; do
+    load=$(systemctl show -p LoadState --value "$name" 2>/dev/null || true)
+    if [ -n "$load" ] && [ "$load" != "not-found" ]; then
+      state=$(systemctl is-active "$name" 2>/dev/null || true)
+      [ -z "$state" ] && state="$load"
+      printf '%s\t%s\n' "$name" "$state"
+      return
+    fi
+  done
+  if ps -eo comm= 2>/dev/null | grep -Eq '^sing-?box'; then
+    printf 'sing-box\tactive\n'
+    return
+  fi
+  for bin in sing-box singbox /usr/local/bin/sing-box /usr/bin/sing-box /usr/local/sbin/sing-box /opt/sing-box/sing-box "$HOME/.local/bin/sing-box"; do
+    if command -v "$bin" >/dev/null 2>&1 || [ -x "$bin" ]; then
+      printf 'sing-box\tinstalled\n'
+      return
+    fi
+  done
+}
 if command -v systemctl >/dev/null 2>&1; then
   probe_unit "xray"
-  probe_unit "sing-box singbox"
   probe_unit "nginx"
   probe_unit "caddy"
   probe_unit "sshd ssh"
@@ -356,6 +425,7 @@ if command -v systemctl >/dev/null 2>&1; then
   probe_unit "hysteria-server hysteria"
   probe_unit "mihomo clash"
 fi
+probe_singbox
 ''';
 
 class RustHostConsoleGateway implements HostConsoleGateway {
@@ -481,6 +551,22 @@ class RustHostConsoleGateway implements HostConsoleGateway {
   }
 
   @override
+  Future<List<AgentConversationMessageView>> loadAgentConversation(
+    String hostId,
+    String sessionId, {
+    int limit = 60,
+  }) async {
+    final messages = await frb_session.loadAgentConversation(
+      hostId: hostId,
+      sessionId: sessionId,
+      limit: limit,
+    );
+    return messages
+        .map(AgentConversationMessageView.fromBridge)
+        .toList(growable: false);
+  }
+
+  @override
   Future<TmuxSessionView> ensureOpencodeTmuxSession(
     String hostId,
     String sessionId, {
@@ -596,6 +682,8 @@ List<ServiceStatusView> parseServiceStatuses(String output) {
           lower.contains('stopped') ||
           lower.contains('dead')) {
         health = ServiceHealth.critical;
+      } else if (lower == 'installed') {
+        health = ServiceHealth.warning;
       } else {
         health = ServiceHealth.unknown;
       }

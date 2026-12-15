@@ -35,6 +35,11 @@ void main() {
       ),
       isEmpty,
     );
+    final installed = parseServiceStatuses('sing-box\tinstalled');
+    expect(installed.single.name, 'sing-box');
+    expect(installed.single.health, ServiceHealth.warning);
+    final running = parseServiceStatuses('sing-box\tactive');
+    expect(running.single.health, ServiceHealth.healthy);
   });
 
   test('parses process rows and skips malformed lines', () {
@@ -58,6 +63,26 @@ void main() {
     expect(ports, hasLength(2));
     expect(ports.first.label, contains('0.0.0.0:22'));
     expect(ports.last.label, contains('0.0.0.0:443'));
+  });
+
+  test('maps bridge conversation messages and tool calls', () {
+    const message = frb_types.AgentConversationMessage(
+      id: 'm1',
+      role: 'assistant',
+      text: '完成',
+      toolCalls: <frb_types.AgentToolCall>[
+        frb_types.AgentToolCall(name: 'shell', status: 'completed'),
+      ],
+      timestampMs: 1234,
+    );
+    final view = AgentConversationMessageView.fromBridge(message);
+    expect(view.id, 'm1');
+    expect(view.role, 'assistant');
+    expect(view.isUser, isFalse);
+    expect(view.text, '完成');
+    expect(view.toolCalls.single.name, 'shell');
+    expect(view.toolCalls.single.status, 'completed');
+    expect(view.timestampMs, 1234);
   });
 
   test('maps bridge agent sessions into view model', () {

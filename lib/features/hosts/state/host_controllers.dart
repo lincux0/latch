@@ -19,8 +19,8 @@ final hostSessionGatewayProvider = Provider<HostSessionGateway>(
 
 final hostListProvider =
     AsyncNotifierProvider<HostListController, List<HostProfile>>(
-  HostListController.new,
-);
+      HostListController.new,
+    );
 
 class HostListController extends AsyncNotifier<List<HostProfile>> {
   @override
@@ -28,8 +28,7 @@ class HostListController extends AsyncNotifier<List<HostProfile>> {
     return ref.read(hostRepositoryProvider).loadHosts();
   }
 
-  List<HostProfile> _currentHosts() =>
-      state.value ?? const <HostProfile>[];
+  List<HostProfile> _currentHosts() => state.value ?? const <HostProfile>[];
 
   Future<void> saveHost({
     required HostProfile profile,
@@ -37,10 +36,9 @@ class HostListController extends AsyncNotifier<List<HostProfile>> {
   }) async {
     final repository = ref.read(hostRepositoryProvider);
     if (credential != null) {
-      await ref.read(credentialVaultProvider).saveCredential(
-            profile.id,
-            credential,
-          );
+      await ref
+          .read(credentialVaultProvider)
+          .saveCredential(profile.id, credential);
     }
     final hosts = [..._currentHosts()];
     final index = hosts.indexWhere((host) => host.id == profile.id);
@@ -80,10 +78,34 @@ class HostListController extends AsyncNotifier<List<HostProfile>> {
   }
 }
 
+class HostConnectAttempt {
+  const HostConnectAttempt({required this.host, required this.result});
+
+  final HostProfile host;
+  final HostConnectionResult result;
+}
+
+class HostBulkConnectResult {
+  const HostBulkConnectResult({
+    required this.attempts,
+    required this.alreadyConnected,
+    this.error,
+  });
+
+  final List<HostConnectAttempt> attempts;
+  final int alreadyConnected;
+  final String? error;
+
+  int get connectedCount =>
+      attempts.where((attempt) => attempt.result.isConnected).length;
+
+  int get failedCount => attempts.length - connectedCount;
+}
+
 final hostConnectionProvider =
     NotifierProvider<HostConnectionController, Map<String, HostRuntime>>(
-  HostConnectionController.new,
-);
+      HostConnectionController.new,
+    );
 
 class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
   final Map<String, StreamSubscription<HostConnectionStatus>> _subscriptions =
@@ -135,10 +157,9 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
 
     final HostCredential? credential;
     try {
-      credential = await ref.read(credentialVaultProvider).readCredential(
-            host.id,
-            reason: '验证身份以连接 ${host.name}',
-          );
+      credential = await ref
+          .read(credentialVaultProvider)
+          .readCredential(host.id, reason: '验证身份以连接 ${host.name}');
     } catch (error) {
       if (!ref.mounted) {
         const status = HostConnectionStatus.failed(reason: '连接已取消');
@@ -156,12 +177,98 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
       const message = '未找到该主机的凭证，请重新编辑主机并保存凭证';
       const status = HostConnectionStatus.failed(reason: message);
       _setRuntime(host.id, existing.copyWith(status: status));
-      return const HostConnectionResult(
-        status: status,
-        error: message,
+      return const HostConnectionResult(status: status, error: message);
+    }
+    return _connectWithCredential(host, credential);
+  }
+
+  Future<HostBulkConnectResult> connectAll(List<HostProfile> hosts) async {
+    final pending = <HostProfile>[];
+    var alreadyConnected = 0;
+    for (final host in hosts) {
+      final phase = runtimeFor(host.id).status.phase;
+      if (phase == HostConnectionPhase.connected) {
+        alreadyConnected++;
+      } else if (phase == HostConnectionPhase.connecting ||
+          phase == HostConnectionPhase.reconnecting) {
+        continue;
+      } else {
+        pending.add(host);
+      }
+    }
+    if (pending.isEmpty) {
+      return HostBulkConnectResult(
+        attempts: const <HostConnectAttempt>[],
+        alreadyConnected: alreadyConnected,
       );
     }
 
+    final Map<String, HostCredential> credentials;
+    try {
+      credentials = await ref
+          .read(credentialVaultProvider)
+          .readCredentials(
+            pending.map((host) => host.id),
+            reason: '验证身份以连接全部 VPS',
+          );
+    } catch (error) {
+      return HostBulkConnectResult(
+        attempts: const <HostConnectAttempt>[],
+        alreadyConnected: alreadyConnected,
+        error: error.toString(),
+      );
+    }
+    if (!ref.mounted) {
+      return HostBulkConnectResult(
+        attempts: const <HostConnectAttempt>[],
+        alreadyConnected: alreadyConnected,
+      );
+    }
+
+    final futures = <Future<HostConnectAttempt>>[];
+    for (final host in pending) {
+      final credential = credentials[host.id];
+      if (credential == null) {
+        const message = '未找到该主机的凭证，请重新编辑主机并保存凭证';
+        const status = HostConnectionStatus.failed(reason: message);
+        final current = runtimeFor(host.id);
+        _setRuntime(host.id, current.copyWith(status: status));
+        futures.add(
+          Future<HostConnectAttempt>.value(
+            HostConnectAttempt(
+              host: host,
+              result: const HostConnectionResult(
+                status: status,
+                error: message,
+              ),
+            ),
+          ),
+        );
+        continue;
+      }
+      final current = runtimeFor(host.id);
+      _setRuntime(
+        host.id,
+        current.copyWith(status: const HostConnectionStatus.connecting()),
+      );
+      futures.add(
+        _connectWithCredential(
+          host,
+          credential,
+        ).then((result) => HostConnectAttempt(host: host, result: result)),
+      );
+    }
+    final attempts = await Future.wait(futures);
+    return HostBulkConnectResult(
+      attempts: attempts,
+      alreadyConnected: alreadyConnected,
+    );
+  }
+
+  Future<HostConnectionResult> _connectWithCredential(
+    HostProfile host,
+    HostCredential credential,
+  ) async {
     await _subscriptions.remove(host.id)?.cancel();
     final gateway = ref.read(hostSessionGatewayProvider);
     final startedAt = DateTime.now();
@@ -171,84 +278,88 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
     final subscription = gateway
         .connect(host: host, credential: credential)
         .listen(
-      (status) {
-        if (!ref.mounted) {
-          return;
-        }
-        final current = runtimeFor(host.id);
-        final latency = status.phase == HostConnectionPhase.connected
-            ? DateTime.now().difference(startedAt).inMilliseconds
-            : current.latencyMs;
-        _setRuntime(
-          host.id,
-          current.copyWith(status: status, latencyMs: latency),
-        );
-        if (status.phase == HostConnectionPhase.connected) {
-          connectedSeen = true;
-          gateway.hostFingerprint(host.id).then((fingerprint) {
+          (status) {
+            if (!ref.mounted) {
+              return;
+            }
+            final current = runtimeFor(host.id);
+            final latency = status.phase == HostConnectionPhase.connected
+                ? DateTime.now().difference(startedAt).inMilliseconds
+                : current.latencyMs;
+            _setRuntime(
+              host.id,
+              current.copyWith(status: status, latencyMs: latency),
+            );
+            if (status.phase == HostConnectionPhase.connected) {
+              connectedSeen = true;
+              gateway
+                  .hostFingerprint(host.id)
+                  .then((fingerprint) {
+                    if (!ref.mounted) {
+                      return;
+                    }
+                    final latest = runtimeFor(host.id);
+                    _setRuntime(
+                      host.id,
+                      latest.copyWith(
+                        fingerprint: fingerprint ?? latest.fingerprint,
+                      ),
+                    );
+                    if (!completer.isCompleted) {
+                      completer.complete(
+                        HostConnectionResult(
+                          status: latest.status,
+                          fingerprint: fingerprint ?? latest.fingerprint,
+                        ),
+                      );
+                    }
+                  })
+                  .catchError((Object _) {
+                    if (!completer.isCompleted) {
+                      completer.complete(
+                        HostConnectionResult(
+                          status: status,
+                          fingerprint: current.fingerprint,
+                        ),
+                      );
+                    }
+                  });
+            } else if (status.phase == HostConnectionPhase.failed &&
+                !completer.isCompleted) {
+              completer.complete(
+                HostConnectionResult(status: status, error: status.reason),
+              );
+            }
+          },
+          onError: (Object error) {
             if (!ref.mounted) {
               return;
             }
             final latest = runtimeFor(host.id);
-            _setRuntime(
-              host.id,
-              latest.copyWith(fingerprint: fingerprint ?? latest.fingerprint),
+            final status = HostConnectionStatus.failed(
+              reason: error.toString(),
             );
+            _setRuntime(host.id, latest.copyWith(status: status));
             if (!completer.isCompleted) {
               completer.complete(
-                HostConnectionResult(
-                  status: latest.status,
-                  fingerprint: fingerprint ?? latest.fingerprint,
-                ),
+                HostConnectionResult(status: status, error: error.toString()),
               );
             }
-          }).catchError((Object _) {
-            if (!completer.isCompleted) {
+          },
+          onDone: () {
+            if (!ref.mounted) {
+              return;
+            }
+            if (!completer.isCompleted && !connectedSeen) {
+              const status = HostConnectionStatus.failed(reason: '连接意外中断');
+              final latest = runtimeFor(host.id);
+              _setRuntime(host.id, latest.copyWith(status: status));
               completer.complete(
-                HostConnectionResult(
-                  status: status,
-                  fingerprint: current.fingerprint,
-                ),
+                const HostConnectionResult(status: status, error: '连接意外中断'),
               );
             }
-          });
-        } else if (status.phase == HostConnectionPhase.failed &&
-            !completer.isCompleted) {
-          completer.complete(
-            HostConnectionResult(status: status, error: status.reason),
-          );
-        }
-      },
-      onError: (Object error) {
-        if (!ref.mounted) {
-          return;
-        }
-        final latest = runtimeFor(host.id);
-        final status = HostConnectionStatus.failed(reason: error.toString());
-        _setRuntime(host.id, latest.copyWith(status: status));
-        if (!completer.isCompleted) {
-          completer.complete(
-            HostConnectionResult(status: status, error: error.toString()),
-          );
-        }
-      },
-      onDone: () {
-        if (!ref.mounted) {
-          return;
-        }
-        if (!completer.isCompleted && !connectedSeen) {
-          const status = HostConnectionStatus.failed(reason: '连接意外中断');
-          final latest = runtimeFor(host.id);
-          _setRuntime(host.id, latest.copyWith(status: status));
-          completer.complete(
-            const HostConnectionResult(
-              status: status,
-              error: '连接意外中断',
-            ),
-          );
-        }
-      },
-    );
+          },
+        );
     _subscriptions[host.id] = subscription;
     return completer.future;
   }

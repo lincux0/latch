@@ -83,6 +83,16 @@ Future<List<AgentSessionInfo>> listAgentSessions({
   limit: limit,
 );
 
+Future<List<AgentConversationMessage>> loadAgentConversation({
+  required String hostId,
+  required String sessionId,
+  required int limit,
+}) => RustLib.instance.api.crateApiSessionLoadAgentConversation(
+  hostId: hostId,
+  sessionId: sessionId,
+  limit: limit,
+);
+
 Future<TmuxSessionInfo> ensureOpencodeTmuxSession({
   required String hostId,
   required String sessionId,

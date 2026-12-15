@@ -9,7 +9,42 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `zeroize`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `zeroize`
+
+class AgentConversationMessage {
+  final String id;
+  final String role;
+  final String text;
+  final List<AgentToolCall> toolCalls;
+  final PlatformInt64 timestampMs;
+
+  const AgentConversationMessage({
+    required this.id,
+    required this.role,
+    required this.text,
+    required this.toolCalls,
+    required this.timestampMs,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      role.hashCode ^
+      text.hashCode ^
+      toolCalls.hashCode ^
+      timestampMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AgentConversationMessage &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          role == other.role &&
+          text == other.text &&
+          toolCalls == other.toolCalls &&
+          timestampMs == other.timestampMs;
+}
 
 class AgentEnvironment {
   final String? tmuxPath;
@@ -68,6 +103,24 @@ class AgentSessionInfo {
           directory == other.directory &&
           updatedAtMs == other.updatedAtMs &&
           source == other.source;
+}
+
+class AgentToolCall {
+  final String name;
+  final String status;
+
+  const AgentToolCall({required this.name, required this.status});
+
+  @override
+  int get hashCode => name.hashCode ^ status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AgentToolCall &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          status == other.status;
 }
 
 @freezed

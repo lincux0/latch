@@ -1,4 +1,6 @@
-use crate::api::types::{AgentEnvironment, AgentSessionInfo, TmuxSessionInfo};
+use crate::api::types::{
+    AgentConversationMessage, AgentEnvironment, AgentSessionInfo, AgentToolCall, TmuxSessionInfo,
+};
 
 /// Non-login exec shells do not source ~/.bashrc; always prepend user tool paths.
 pub const AGENT_PATH_PRELUDE: &str = r#"export PATH="$HOME/.opencode/bin:$HOME/.bun/bin:$HOME/.local/bin:$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin:/snap/bin:$PATH";"#;
@@ -130,6 +132,214 @@ printf '@@LATCH_OPENCODE_END@@\n'
         "{AGENT_PATH_PRELUDE}\n{}",
         body.replace("__LIMIT__", &limit.to_string())
     )
+}
+
+const CONVERSATION_START: &str = "@@LATCH_CONVERSATION@@";
+const CONVERSATION_END: &str = "@@LATCH_CONVERSATION_END@@";
+
+pub fn build_load_conversation_command(session_id: &str, limit: u32) -> String {
+    let limit = limit.clamp(1, 200);
+    let body = r#"cd "$HOME" 2>/dev/null || true
+printf '@@LATCH_CONVERSATION@@\n'
+CONVERSATION_OUT=""
+DB=""
+for candidate in "${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db" "$HOME/.local/share/opencode/opencode.db" "$HOME/.opencode/opencode.db"; do
+  if [ -f "$candidate" ]; then
+    DB="$candidate"
+    break
+  fi
+done
+if command -v python3 >/dev/null 2>&1 && [ -n "$DB" ]; then
+  CONVERSATION_OUT=$(timeout 10 python3 - "$DB" __SESSION_ID__ __LIMIT__ 2>/dev/null <<'LATCH_PY'
+import json
+import sqlite3
+import sys
+
+def parse_json(raw):
+    try:
+        value = json.loads(raw or "{}")
+        return value if isinstance(value, dict) else {}
+    except Exception:
+        return {}
+
+try:
+    db = sys.argv[1]
+    sid = sys.argv[2]
+    limit = int(sys.argv[3])
+    con = sqlite3.connect(db, timeout=3)
+    con.execute("PRAGMA busy_timeout = 2000")
+    cur = con.cursor()
+    tables = {row[0] for row in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "session_message" in tables:
+        columns = {row[1] for row in cur.execute("PRAGMA table_info(session_message)")}
+        time_col = "time_created" if "time_created" in columns else "0"
+        order = ("seq DESC, " if "seq" in columns else "") + time_col + " DESC"
+        rows = cur.execute(
+            "SELECT id, type, data, " + time_col + " FROM session_message "
+            "WHERE session_id = ? AND type IN ('user', 'assistant') "
+            "ORDER BY " + order + " LIMIT ?",
+            (sid, limit),
+        ).fetchall()
+        rows.reverse()
+        has_parts = "session_part" in tables
+        messages = []
+        for mid, mtype, raw, created in rows:
+            data = parse_json(raw)
+            timestamp = int(created or 0)
+            time_obj = data.get("time")
+            if isinstance(time_obj, dict) and isinstance(time_obj.get("created"), (int, float)):
+                timestamp = int(time_obj["created"])
+            if mtype == "user":
+                text = str(data.get("text") or "").strip()
+                if not text:
+                    continue
+                messages.append({"id": str(mid), "role": "user", "text": text, "tools": [], "time": timestamp})
+            elif mtype == "assistant":
+                texts = []
+                tools = []
+                if has_parts:
+                    parts = cur.execute(
+                        "SELECT type, data FROM session_part WHERE message_id = ? ORDER BY ordinal",
+                        (mid,),
+                    ).fetchall()
+                    for ptype, praw in parts:
+                        pdata = parse_json(praw)
+                        if ptype == "text":
+                            piece = str(pdata.get("text") or "").strip()
+                            if piece:
+                                texts.append(piece)
+                        elif ptype == "tool":
+                            state = pdata.get("state")
+                            status = state.get("status") if isinstance(state, dict) else ""
+                            tools.append({
+                                "name": str(pdata.get("name") or "tool"),
+                                "status": str(status or "unknown"),
+                            })
+                if not texts:
+                    for item in data.get("content") or []:
+                        if isinstance(item, dict) and item.get("type") == "text":
+                            piece = str(item.get("text") or "").strip()
+                            if piece:
+                                texts.append(piece)
+                text = "\n\n".join(texts).strip()
+                active_tools = [
+                    tool for tool in tools
+                    if str(tool.get("status") or "").lower()
+                    not in ("completed", "success", "done", "succeeded")
+                ]
+                if text or active_tools:
+                    messages.append({
+                        "id": str(mid),
+                        "role": "assistant",
+                        "text": text,
+                        "tools": active_tools,
+                        "time": timestamp,
+                    })
+        json.dump(messages, sys.stdout, ensure_ascii=False)
+except Exception:
+    pass
+LATCH_PY
+)
+fi
+printf '%s\n' "$CONVERSATION_OUT"
+printf '@@LATCH_CONVERSATION_END@@\n'
+"#;
+    format!(
+        "{AGENT_PATH_PRELUDE}\n{}",
+        body
+            .replace("__SESSION_ID__", &shell_quote(session_id))
+            .replace("__LIMIT__", &limit.to_string())
+    )
+}
+
+#[derive(serde::Deserialize)]
+struct OpenCodeConversationJson {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    role: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    tools: Vec<OpenCodeToolJson>,
+    #[serde(default)]
+    time: Option<serde_json::Value>,
+}
+
+#[derive(serde::Deserialize)]
+struct OpenCodeToolJson {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    status: String,
+}
+
+pub fn parse_agent_conversation(output: &str, limit: u32) -> Vec<AgentConversationMessage> {
+    let limit = limit.clamp(1, 200) as usize;
+    let Some(start) = output.find(CONVERSATION_START) else {
+        return Vec::new();
+    };
+    let rest = &output[start + CONVERSATION_START.len()..];
+    let Some(end) = rest.find(CONVERSATION_END) else {
+        return Vec::new();
+    };
+    let body = rest[..end].trim();
+    if body.is_empty() {
+        return Vec::new();
+    }
+    let json_text = match (body.find('['), body.rfind(']')) {
+        (Some(left), Some(right)) if right > left => &body[left..=right],
+        _ => body,
+    };
+    let Ok(parsed) = serde_json::from_str::<Vec<OpenCodeConversationJson>>(json_text) else {
+        return Vec::new();
+    };
+    let mut messages = Vec::new();
+    for item in parsed {
+        let id = item.id.trim();
+        if id.is_empty() {
+            continue;
+        }
+        let role = item.role.trim().to_ascii_lowercase();
+        if role != "user" && role != "assistant" {
+            continue;
+        }
+        let text = item.text.trim().to_owned();
+        let tool_calls = item
+            .tools
+            .into_iter()
+            .filter_map(|tool| {
+                let name = tool.name.trim();
+                if name.is_empty() {
+                    return None;
+                }
+                let status = if tool.status.trim().is_empty() {
+                    "unknown".to_owned()
+                } else {
+                    tool.status.trim().to_owned()
+                };
+                Some(AgentToolCall {
+                    name: name.to_owned(),
+                    status,
+                })
+            })
+            .collect::<Vec<_>>();
+        if text.is_empty() && tool_calls.is_empty() {
+            continue;
+        }
+        messages.push(AgentConversationMessage {
+            id: id.to_owned(),
+            role,
+            text,
+            tool_calls,
+            timestamp_ms: timestamp_value(item.time.as_ref()),
+        });
+    }
+    if messages.len() > limit {
+        let skip = messages.len() - limit;
+        messages.drain(0..skip);
+    }
+    messages
 }
 
 #[derive(serde::Deserialize)]
@@ -382,6 +592,32 @@ mod tests {
         assert!(command.contains("@@LATCH_OPENCODE@@"));
         assert!(command.contains("@@LATCH_OPENCODE_END@@"));
         assert!(!command.contains("--all"));
+    }
+
+    #[test]
+    fn loads_and_parses_opencode_conversation_messages() {
+        let command = build_load_conversation_command("ses_abc'; rm -rf /", 40);
+        assert!(command.contains("session_message"));
+        assert!(command.contains("session_part"));
+        assert!(command.contains("@@LATCH_CONVERSATION@@"));
+        assert!(command.contains("@@LATCH_CONVERSATION_END@@"));
+        assert!(command.contains("40"));
+        assert!(command.contains(r"'ses_abc'\''; rm -rf /'"));
+        assert!(!command.contains("__SESSION_ID__"));
+        assert!(!command.contains("__LIMIT__"));
+
+        let output = "@@LATCH_CONVERSATION@@\n[{\"id\":\"m1\",\"role\":\"user\",\"text\":\"你好\",\"tools\":[],\"time\":100},{\"id\":\"m2\",\"role\":\"assistant\",\"text\":\"## 结果\\n完成\",\"tools\":[{\"name\":\"shell\",\"status\":\"completed\"}],\"time\":200},{\"id\":\"m3\",\"role\":\"system\",\"text\":\"skip\"}]\n@@LATCH_CONVERSATION_END@@";
+        let messages = parse_agent_conversation(output, 20);
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].role, "user");
+        assert_eq!(messages[0].text, "你好");
+        assert_eq!(messages[0].timestamp_ms, 100);
+        assert_eq!(messages[1].role, "assistant");
+        assert!(messages[1].text.contains("完成"));
+        assert_eq!(messages[1].tool_calls.len(), 1);
+        assert_eq!(messages[1].tool_calls[0].name, "shell");
+        assert_eq!(messages[1].tool_calls[0].status, "completed");
+        assert_eq!(parse_agent_conversation("no markers", 20).len(), 0);
     }
 
     #[test]

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/settings/app_settings.dart';
+import '../../../core/theme/theme_provider.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/surface_card.dart';
 
@@ -13,8 +14,18 @@ class SettingsPage extends ConsumerWidget {
     final colors = context.latchColors;
     final text = context.latchText;
     final settings = ref.watch(appSettingsProvider);
+    final themeMode = ref.watch(themeModeProvider);
     final controller = ref.read(appSettingsProvider.notifier);
     final seconds = settings.sampleIntervalSeconds;
+    final darkActive =
+        themeMode == ThemeMode.dark ||
+        (themeMode == ThemeMode.system &&
+            Theme.of(context).brightness == Brightness.dark);
+    final themeLabel = switch (themeMode) {
+      ThemeMode.system => '跟随系统明暗',
+      ThemeMode.light => '浅色模式',
+      ThemeMode.dark => '深色模式',
+    };
 
     return Scaffold(
       appBar: AppBar(
@@ -143,6 +154,32 @@ class SettingsPage extends ConsumerWidget {
               value: settings.skipMutatingConfirmation,
               onChanged: (value) =>
                   controller.setSkipMutatingConfirmation(value),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              leading: Icon(
+                Icons.palette_outlined,
+                color: colors.textSecondary,
+              ),
+              title: Text('外观主题', style: text.titleMedium),
+              subtitle: Text(themeLabel, style: text.bodySmall),
+              trailing: IconButton(
+                key: const ValueKey<String>('theme-toggle-button'),
+                tooltip: '切换浅色 / 深色主题',
+                onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+                icon: Icon(
+                  darkActive
+                      ? Icons.light_mode_outlined
+                      : Icons.dark_mode_outlined,
+                ),
+              ),
             ),
           ),
         ],

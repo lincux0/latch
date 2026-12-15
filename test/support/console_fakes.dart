@@ -61,6 +61,10 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
   List<AgentSessionView> agentSessions = const <AgentSessionView>[];
   final List<String> ensuredOpencodeSessions = <String>[];
   final List<String> ensuredOpencodeDirectories = <String>[];
+  List<AgentConversationMessageView> conversationMessages =
+      const <AgentConversationMessageView>[];
+  final List<({String hostId, String sessionId})> conversationRequests =
+      <({String hostId, String sessionId})>[];
   CommandRiskView Function(String command)? riskEvaluator;
 
   void emitMetrics(SystemMetricsView metrics) {
@@ -169,6 +173,16 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
     int limit = 200,
   }) async {
     return agentSessions;
+  }
+
+  @override
+  Future<List<AgentConversationMessageView>> loadAgentConversation(
+    String hostId,
+    String sessionId, {
+    int limit = 60,
+  }) async {
+    conversationRequests.add((hostId: hostId, sessionId: sessionId));
+    return conversationMessages;
   }
 
   @override

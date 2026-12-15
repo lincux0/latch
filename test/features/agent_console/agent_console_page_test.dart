@@ -167,6 +167,124 @@ void main() {
     );
   });
 
+  testWidgets('renders structured OpenCode chat and refreshes on summary', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[
+      AgentSessionView(
+        id: 'ses_chat123',
+        title: '对话测试',
+        directory: '/srv/app',
+        updatedAtMs: 1765796160000,
+        source: 'opencode',
+      ),
+    ];
+    gateway.conversationMessages = const <AgentConversationMessageView>[
+      AgentConversationMessageView(
+        id: 'm1',
+        role: 'user',
+        text: '帮我检查构建',
+        toolCalls: <AgentToolCallView>[],
+        timestampMs: 100,
+      ),
+      AgentConversationMessageView(
+        id: 'm2',
+        role: 'assistant',
+        text:
+            '## 检查结果\n- 修复 `build.gradle`\n- 已通过测试\n```dart\nprint("ok");\n```',
+        toolCalls: <AgentToolCallView>[
+          AgentToolCallView(name: 'shell', status: 'completed'),
+        ],
+        timestampMs: 200,
+      ),
+    ];
+    await pumpAgent(tester);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('agent-opencode-sessions-button')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('opencode-session-ses_chat123')),
+    );
+    for (var i = 0; i < 15; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find
+          .byKey(const ValueKey<String>('agent-conversation-list'))
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
+    }
+
+    expect(
+      find.byKey(const ValueKey<String>('agent-conversation-list')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey<String>('agent-user-m1')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('agent-assistant-m2')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('agent-markdown-m2')),
+      findsOneWidget,
+    );
+    expect(find.text('帮我检查构建'), findsOneWidget);
+    expect(find.text('shell · 已完成'), findsOneWidget);
+    final renderedText = tester
+        .widgetList<SelectableText>(find.byType(SelectableText))
+        .map((widget) => widget.data ?? widget.textSpan?.toPlainText() ?? '')
+        .join('\n');
+    expect(renderedText, contains('检查结果'));
+    expect(renderedText, contains('build.gradle'));
+    expect(renderedText, contains('print("ok")'));
+    expect(gateway.conversationRequests.last.sessionId, 'ses_chat123');
+
+    final requestCount = gateway.conversationRequests.length;
+    gateway.conversationMessages = const <AgentConversationMessageView>[
+      ...<AgentConversationMessageView>[
+        AgentConversationMessageView(
+          id: 'm1',
+          role: 'user',
+          text: '帮我检查构建',
+          toolCalls: <AgentToolCallView>[],
+          timestampMs: 100,
+        ),
+        AgentConversationMessageView(
+          id: 'm2',
+          role: 'assistant',
+          text: '完成',
+          toolCalls: <AgentToolCallView>[],
+          timestampMs: 200,
+        ),
+        AgentConversationMessageView(
+          id: 'm3',
+          role: 'assistant',
+          text: '新的回复',
+          toolCalls: <AgentToolCallView>[],
+          timestampMs: 300,
+        ),
+      ],
+    ];
+    gateway.emitAgentEvent(
+      const AgentEventView(
+        kind: AgentEventKind.outputSummary,
+        summary: '更新',
+        diff: '',
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(gateway.conversationRequests.length, greaterThan(requestCount));
+    expect(
+      find.byKey(const ValueKey<String>('agent-assistant-m3')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('shows guidance when no OpenCode sessions are detected', (
     tester,
   ) async {

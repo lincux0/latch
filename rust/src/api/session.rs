@@ -2,8 +2,9 @@ use crate::frb_generated::StreamSink;
 use flutter_rust_bridge::frb;
 
 use super::types::{
-    AgentEnvironment, AgentSessionInfo, AgentUiEvent, AuthPayload, CommandBlockResult,
-    ConnectionState, HostConfig, RiskCheckResult, SystemMetrics, TmuxSessionInfo,
+    AgentConversationMessage, AgentEnvironment, AgentSessionInfo, AgentUiEvent, AuthPayload,
+    CommandBlockResult, ConnectionState, HostConfig, RiskCheckResult, SystemMetrics,
+    TmuxSessionInfo,
 };
 
 pub async fn connect_host(
@@ -137,6 +138,19 @@ pub async fn list_agent_sessions(
     let command = crate::agent::build_list_agent_sessions_command(limit);
     let output = handle.exec(command, 35).await?;
     Ok(crate::agent::parse_agent_sessions(&output.stdout, limit))
+}
+
+pub async fn load_agent_conversation(
+    host_id: String,
+    session_id: String,
+    limit: u32,
+) -> anyhow::Result<Vec<AgentConversationMessage>> {
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    let command = crate::agent::build_load_conversation_command(&session_id, limit);
+    let output = handle.exec(command, 25).await?;
+    Ok(crate::agent::parse_agent_conversation(&output.stdout, limit))
 }
 
 pub async fn ensure_opencode_tmux_session(
