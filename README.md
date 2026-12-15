@@ -1,17 +1,163 @@
-# latch
+# Latch
 
-A new Flutter project.
+移动端 VPS 运维与 CLI Agent 控制台：基于 **Flutter + Rust（`flutter_rust_bridge` v2）** 的原生移动应用，聚焦「轻量性能监控 + 安全命令台 + CLI Agent 移动控制台」三大场景。
 
-## Getting Started
+- **单 SSH 连接多路复用**：每个主机由独立 `SessionActor` 持有 `russh` 连接，通过 `mpsc` 驱动，统一承载监控 `exec`、命令块 `exec` 与 tmux PTY 通道。
+- **纯 Rust SSH 栈**：`russh 0.66.1` + `ring` 后端，不依赖 OpenSSL / libssh2。
+- **安全凭证**：凭证仅保存在 iOS Keychain / Android Keystore（`flutter_secure_storage`），连接读取前要求生物识别（`local_auth`）；`SecretAuth` 使用 `zeroize` 并在断开/替换时擦除。
+- **主机指纹 TOFU**：首次连接展示 SHA-256 指纹确认抽屉；已知指纹不一致时直接阻断连接。
+- **命令风控**：Rust 词法级预检，识别 `sudo`、管道/串联、子 Shell、命令替换与常见高危模式；只读直发、变更轻确认、高危红色毛玻璃抽屉需滑动确认或生物识别放行。
+- **双轨 Agent 输出**：`vt100` 无头终端解析提取摘要/Diff 与审批提示，同时以 24ms / 32KB 节流批次向 `xterm` 输出原始字节。
 
-This project is a starting point for a Flutter application.
+## 技术栈
 
-A few resources to get you started if this is your first Flutter project:
+| 层 | 版本 / 选型 |
+|---|---|
+| Flutter / Dart | 3.50.3 / 3.14.3 |
+| 状态与界面 | `flutter_riverpod 3.5.0`、`material_ui 1.1.0`、`xterm 4.0.0`、`fl_chart 1.3.2` |
+| 安全与系统 | `flutter_secure_storage 11.2.0`、`local_auth 3.0.3` |
+| FFI | `flutter_rust_bridge 2.13.0`（codegen 同版本） |
+| Rust 核心 | Rust stable（本机 1.100.0）、`tokio 1.54.2`、`russh 0.66.1`、`vt100 0.18.1`、`zeroize 1.9.2`、`dashmap 6.2.1` |
+| Android 构建 | AGP 9.3.1、Gradle 9.5.0、Kotlin 2.4.20、JDK 17、compile/target SDK 36、minSdk 24、NDK r28c（`28.2.13676358`） |
+| 主题 | 默认跟随系统明暗；提供 OLED 深色（`#0B0F14`）与高对比亮色两套主题 |
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## 项目架构
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```text
+lib/
+├── main.dart                    # 初始化 RustLib + ProviderScope
+├── app.dart                     # MaterialApp / 系统主题 / 生命周期重连 Scope
+├── bridge/                      # frb 自动生成 Dart 绑定（禁止手改）
+├── core/
+│   ├── gateway/                 # HostConsoleGateway：监控/命令/服务/Agent 适配层
+│   ├── lifecycle/               # AppLifecycleListener 前台恢复自动重连
+│   ├── security/                # SecureKeyValueStore / Biometric / CredentialVault
+│   └── theme/                   # Design Tokens、暗/亮主题、主题 Provider
+├── features/
+│   ├── hosts/                   # 主机 CRUD、凭证存储、TOFU 指纹抽屉、主机卡片
+│   ├── workspace/               # 主机工作台（监控 / 命令台 / Agent 三页导航）
+│   ├── monitor/                 # 2x2 Bento 监控卡片、服务胶囊、下钻抽屉
+│   ├── command_deck/            # 命令块、Action Deck、三级风控、转交 Agent
+│   └── agent_console/           # tmux 会话、辅助视图、xterm、审批条、输入坞
+└── widgets/                     # SurfaceCard / StatusPulseDot / BottomSheet 等
+
+rust/
+├── Cargo.toml / Cargo.lock      # 纯 Rust SSH/解析/风控/节流核心
+└── src/
+    ├── api/                     # 暴露给 Dart 的 FFI 接口与类型（session.rs / types.rs）
+    ├── ssh/                     # SessionRegistry / SessionActor / FSM / 指纹 / exec
+    ├── monitor/                 # POSIX 聚合脚本、/proc 解析、差值状态机
+    ├── security/                # 词法风控引擎、SecretAuth、执行门禁
+    ├── agent/                   # tmux 管理、PTY 任务、vt100 解析、审批识别、粘贴转义
+    ├── throttle/                # 16–33ms 字节背压合并器
+    └── frb_generated.rs         # frb 自动生成 Rust 绑定（禁止手改）
+
+rust_builder/                    # Cargokit 构建粘合层（frb 生成）
+.github/workflows/build_android.yml
+```
+
+### 数据流
+
+```text
+Flutter UI / Riverpod
+        │  strong-typed FFI (flutter_rust_bridge v2 Async + StreamSink)
+        ▼
+HostConsoleGateway / HostSessionGateway
+        │
+        ▼
+Global SessionRegistry (DashMap<HostId, SessionHandle>)
+        │  mpsc commands (无跨 .await std::sync::Mutex)
+        ▼
+Per-host SessionActor (tokio::spawn)
+  ├── Monitor: 单次 exec 聚合脚本 → /proc 解析 → Stream<SystemMetrics>
+  ├── Command: security 预检 → 复用 exec 通道 → 512KB 截断
+  └── Agent: tmux PTY → throttle 原始字节轨 + vt100 语义轨（摘要/Diff/审批）
+        │
+        ▼
+Single SSHv2 connection (russh 0.66.1 + ring)
+```
+
+## 本地开发指南
+
+### 前置工具
+
+- Flutter **3.50.3**（Dart 3.14.3）
+- Rust stable（建议 1.100.0）+ `cargo` / `rustup`
+- `flutter_rust_bridge_codegen` **2.13.0**：`cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked`
+- Android 构建另需：JDK 17、Android SDK（platform 36 / build-tools）、NDK `28.2.13676358`、`cargo-ndk`、Rust target `aarch64-linux-android`
+
+> 本地开发机如为低配虚拟机，请优先依赖测试与 `analyze`，将 Gradle/APK 构建交给 GitHub Actions（见下文）。
+
+### 常用命令
+
+```bash
+# Flutter 依赖与静态检查
+flutter pub get
+flutter analyze
+flutter test
+
+# Rust 纯逻辑核心测试与检查（无需 Android 工具链）
+cargo test --manifest-path rust/Cargo.toml
+cargo check --manifest-path rust/Cargo.toml
+
+# 重新生成 FFI 绑定（仅修改 rust/src/api/ 签名后执行；禁止手改生成文件）
+flutter_rust_bridge_codegen generate
+```
+
+`lib/bridge/` 与 `rust/src/frb_generated.rs` 均由 `flutter_rust_bridge_codegen` 生成，不要手工编辑。
+
+### 真机 / 模拟器运行（需 Android 环境）
+
+```bash
+# 需要本机已配置 Android SDK、NDK 28.2.13676358、JDK 17
+flutter run
+# 仅构建 arm64 release APK
+flutter build apk --release --target-platform android-arm64
+```
+
+Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `liblatch_core.so`。
+
+## 测试覆盖
+
+| 套件 | 数量 | 覆盖重点 |
+|---|---:|---|
+| Rust `cargo test` | 60 | monitor `/proc` 解析与差值/回绕/Swap=0；security 复合绕过/高危规则/确认门禁；throttle 批处理与关闭 flush；ssh FSM/退避/去重/指纹/截断；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入 |
+| Flutter `flutter test` | 35 | 设计 Token/主题跟随系统；凭证访问与生物识别；主机 CRUD；TOFU 信任/拒绝；生命周期恢复；监控订阅与下钻；命令块风控/滑动与生物识别放行；Agent 审批/终端/输入坞；跨模块转交闭环 |
+
+## GitHub Actions 云端打包
+
+工作流：`.github/workflows/build_android.yml`
+
+触发条件：
+
+- `push` 到 `master` / `main`
+- 指向 `master` / `main` 的 Pull Request
+- 手动 `workflow_dispatch`
+
+任务流程：
+
+1. **`test`（Rust + Flutter tests）**
+   - 安装 Rust stable，运行 `cargo test --locked` 与 `cargo check --locked`
+   - 安装 Flutter 3.50.3，执行 `flutter pub get`、`flutter analyze`、`flutter test`
+2. **`build-android`（needs: test）**
+   - 安装 JDK 17、Android SDK、NDK r28c（`28.2.13676358`，链接进 Android SDK）
+   - 安装 Rust `aarch64-linux-android` target 与 `cargo-ndk`
+   - `cargo ndk -t arm64-v8a -p 24 build --release --locked` 交叉编译 Rust 核心
+   - `flutter build apk --release --target-platform android-arm64` 构建 APK
+   - 上传 Artifact：`latch-android-arm64-release`（`build/app/outputs/flutter-apk/app-release.apk`，保留 14 天）
+
+### 获取构建产物
+
+1. 打开 GitHub 仓库的 **Actions** 页面，选择最新一次 `Android ARM64 CI` 运行。
+2. 进入 `build-android` Job，在 **Artifacts** 区域下载 `latch-android-arm64-release`。
+3. 当前 release APK 使用 debug 签名，便于内测安装；上架应用商店前请在 `android/app/build.gradle.kts` 配置正式 release keystore。
+
+## 安全边界与已知限制
+
+- 凭证不落盘明文：仅通过系统安全存储保存；Rust 侧 `SecretAuth` 实现 `ZeroizeOnDrop`，不打印凭证日志。
+- 首次连接采用 TOFU（握手后展示指纹，拒绝会立即断开且不持久化指纹）；已知主机指纹变更直接阻断。
+- 高危命令未显式确认（`confirmed=true`）时 Backend 直接拒绝执行。
+- 单次命令输出最多保留 512KB，超出截断并标记 `truncated`。
+- 当前未做真实 VPS 端到端集成测试；移动端断线重连后需要上层重新附着 tmux 会话。
+- Android CI 仅构建 arm64 release APK，iOS 构建与正式签名尚未纳入自动化。
+- xterm 入站原始字节按块宽松 UTF-8 解码，极端跨块中文可能产生替换字符。

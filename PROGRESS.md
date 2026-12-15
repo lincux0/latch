@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 5`（已完成，待 Step 6）
+- **当前所处阶段**：`Step 6`（已完成，交付收尾）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -101,9 +101,9 @@
 
 **目标目录**：`.github/workflows/`、`README.md`
 
-- [ ] 编写 `.github/workflows/build_android.yml`（Ubuntu Runner 跑 Rust 单测 + Android NDK/`cargo-ndk`/Flutter 编译 `android-arm64` APK + 上传 Artifact）。
-- [ ] 编写完整 `README.md`（项目架构、本地开发指南、GitHub Actions 云端打包说明）。
-- [ ] 全库扫描清理遗留 `TODO` / 占位桩代码，执行全量门禁回归验证。
+- [x] 编写 `.github/workflows/build_android.yml`：`test` job 跑 Rust test/check + Flutter analyze/test；`build-android` job 配置 JDK 17、Flutter 3.50.3、NDK r28c、`cargo-ndk` 交叉编译 arm64，并构建上传 `android-arm64` release APK Artifact。
+- [x] 编写完整 `README.md`（项目架构图、技术栈、目录结构、本地开发命令、测试矩阵、GitHub Actions 云端打包与 Artifact 下载说明、安全边界与已知限制）。
+- [x] 全库扫描清理遗留待办注释 / 占位桩代码（仅保留 frb 生成文件内部生成逻辑与 iOS storyboard 系统 placeholder）；执行全量门禁回归验证。
 - [ ] **Git 检查点**：`feat(step-6): ...`（Commit: `待填写`）
 
 ---
@@ -122,6 +122,7 @@
 | Step 4 | Git | 仓库迁移为 SHA-256 对象格式（GitHub 远端要求 `object-format=sha256`） | 解决推送到远端时的哈希算法不兼容 |
 | Step 5 | `theme` | 默认主题由固定暗色改为 `ThemeMode.system`，跟随系统明暗；保留手动切换与 OLED 暗色/高对比亮色两套主题 | 按用户最新要求适配系统主题 |
 | Step 5 | `gateway` / `workspace` | 新增 `HostConsoleGateway` 适配层与主机工作台三页 `IndexedStack` 导航；仅监控 Tab 活跃时保持指标订阅 | 保持 FFI 可测试性、监控按需轮询与三页状态保留 |
+| Step 6 | CI / docs | GitHub Actions 采用 `test` + `build-android` 双 job；NDK 固定 r28c（`28.2.13676358`），Rust 先经 `cargo-ndk` 交叉编译，再由 Flutter/Cargokit 构建 arm64 release APK | 满足云端 arm64 打包要求，避免本地低配机拉起 Gradle |
 
 ---
 
