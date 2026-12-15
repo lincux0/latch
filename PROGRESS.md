@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 11`（进行中，目标发布 `v1.1.3`）
+- **当前所处阶段**：`Step 11`（已完成，最新发布 `v1.1.3`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -190,7 +190,7 @@
 - [x] Agent 工具调用合并：OpenCode 对话解析按用户轮次聚合连续助手消息，将连续多个工具调用合并进同一助手消息/同一“工作过程”块（Claude/Codex/Antigravity 已按轮次聚合）；补充多工具调用单块展示测试。
 - [x] CI：`APP_VERSION_NAME` 更新为 `1.1.3`，构建参数新增 `--dart-define=APP_VERSION="$VERSION_NAME"`（下次 run #13，versionCode 1013，Tag `v1.1.3`）。
 - [x] 测试：Rust 67 passed；Flutter 66 passed；`flutter analyze` 无问题；真实 OpenCode 会话验证连续工具调用聚合（单轮 19 个工具调用合并到一条助手消息）。
-- [ ] **发布验收**：推送后等待完整 CI 自动发布 `v1.1.3` 并补充 Run 与 SHA-256 记录。
+- [x] **发布验收**：Run `49565080061`（run #13）全绿（test 2m15s / build-android 9m36s），自动发布 `v1.1.3`（commit `525e465`，versionCode 1013）；下载 APK 校验 SHA-256 `c94b902b7e7a87e6562864bc2fa6e19425047798da17b9a4e1d398284645eec6` 通过，签名证书 SHA-256 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F` 与 v1.1.2 一致；APK 含 versionName `1.1.3`、应用图标 `assets/branding/app_icon.png`、`INTERNET`、`USE_BIOMETRIC` 与 `lib/arm64-v8a/liblatch_core.so`，可直接覆盖安装。
 
 ---
 

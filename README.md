@@ -177,8 +177,8 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 3. 当前 release APK 使用固定调试签名，便于内测覆盖安装；上架应用商店前请在 `android/app/build.gradle.kts` 配置私有正式 release keystore。
 4. 历史版本 `v1.0.0-build.4` ~ `v1.0.0-build.7` 为随机 debug 签名，需卸载一次后安装 `v1.0.8`；之后同一固定签名 + 递增 versionCode 可直接覆盖安装。
 5. 云端构建已实测通过（Run `49506825127`），产物包含 `arm64-v8a` 的 `liblatch_core.so` / `libapp.so` / `libflutter.so`。
-6. 最新 `v1.1.2`（Run `49554307515`，versionCode 1012）APK SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8`，固定签名证书 SHA-256 与 `v1.0.8` 一致，可直接覆盖安装。
-7. 历史 `v1.1.1`（Run `49544270039`）APK SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1`；`v1.1.0`（Run `49535782703`）APK SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a`；`v1.0.9`（Run `49530858510`）APK SHA-256 `0e6bf48cc66a4f5135d8ea2746b34fca5238898b7495b9dd97a4be008ca09e61`。
+6. 最新 `v1.1.3`（Run `49565080061`，versionCode 1013）APK SHA-256 `c94b902b7e7a87e6562864bc2fa6e19425047798da17b9a4e1d398284645eec6`，固定签名证书 SHA-256 与 `v1.0.8` 一致，可直接覆盖安装。
+7. 历史 `v1.1.2`（Run `49554307515`）APK SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8`；`v1.1.1`（Run `49544270039`）APK SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1`；`v1.1.0`（Run `49535782703`）APK SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a`。
 
 ## 安全边界与已知限制
 
