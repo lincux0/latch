@@ -17,7 +17,7 @@
 
 - [x] **Step 0**：Flutter + `flutter_rust_bridge v2` + Rust 工程骨架初始化、纯 Rust 依赖锁定、空壳 FFI 绑定生成、`cargo check` & `flutter analyze` 通过。
 - [x] **Step 1**：清理 `material_ui`、确认 `AuthPayload -> SecretAuth` 纯 move 无明文残留；完成 `monitor`、`security`、`throttle` 纯逻辑模块与 27 个单元测试全绿通过。
-- [x] **Git 基线提交**：已初始化 Git 仓库并提交 Step 0–1 基线（Commit: `3d561fb`）。
+- [x] **Git 基线提交**：已初始化 Git 仓库并提交 Step 0–1 基线（Commit: `e4b5db6`）。
 
 ---
 
@@ -33,7 +33,7 @@
 - [x] 打通 FFI：`connect` / `disconnect` / `reconnect`、按需订阅式性能监控流、带 `security` 前置拦截的安全命令执行接口（新增 `confirmed` 参数与 `host_fingerprint`）。
 - [x] 编写单元测试：状态机流转、并发重连去重、指纹变更阻断、`HighRisk` 未确认直接拦截（新增 16 个，总计 43 个）。
 - [x] **Step 2 门禁验收**：`cargo test`（43 passed）/ `cargo check` / `flutter analyze` 全绿通过。
-- [x] **Git 检查点**：`feat(step-2): SSH session actor, host key trust and secure exec wiring`（Commit: `264187e`）
+- [x] **Git 检查点**：`feat(step-2): SSH session actor, host key trust and secure exec wiring`（Commit: `a3b4b7d`）
 
 ---
 
@@ -48,7 +48,7 @@
 - [x] 接入 `throttle` 模块实现双轨输出流：24ms/32KB 原始字节合并发给 `xterm`，同步输出结构化审批/摘要事件，FFI 已暴露。
 - [x] 编写单元测试：Bracketed Paste/中文、ANSI 去噪、spinner 过滤、典型审批提示、`Permission denied` 反例、tmux 防注入、会话/环境解析、批处理上限（新增 17 个，总计 60 个）。
 - [x] **Step 3 门禁验收**：`cargo test`（60 passed）/ `cargo check` / `flutter analyze` 全绿通过。
-- [x] **Git 检查点**：`feat(step-3): tmux agent engine, PTY dual-track stream and prompt detection`（Commit: `dc64936`）
+- [x] **Git 检查点**：`feat(step-3): tmux agent engine, PTY dual-track stream and prompt detection`（Commit: `ff6e702`）
 
 ---
 
@@ -66,7 +66,7 @@
 - [x] 实现 `AppLifecycleListener` 切回前台自动重连（并发调用合并），断线期间顶部非遮挡式状态条提示。
 - [x] 编写 Riverpod 状态流转测试（CRUD/连接/失败/生物识别拒绝/重连去重/状态映射）与主机/TOFU/生命周期/主题 Widget 测试（Flutter 测试 13 个）。
 - [x] **Step 4 门禁验收**：`cargo test`（60 passed）/ `cargo check` / `flutter analyze` / `flutter test`（13 passed）全绿通过。
-- [x] **Git 检查点**：`feat(step-4): Flutter host management, design system and secure credentials`（Commit: `9c6f999`）
+- [x] **Git 检查点**：`feat(step-4): Flutter host management, design system and secure credentials`（Commit: `ef3982e`）
 
 ---
 
@@ -119,6 +119,7 @@
 | Step 3 | `agent` | tmux 参数统一 `shell_quote`，PTY 宽度限制 80–100 列，原始轨复用 `throttle::ByteBatchBuffer` | 防止命令注入、保证窄屏可读性并限制 FFI 高频调用 |
 | Step 4 | `lib/core`, `lib/features/hosts` | 恢复 `material_ui 1.1.0` 直接依赖用于 Material 组件；建立 OLED 暗色/高对比亮色 Token 体系与通用组件 | 当前 Flutter 3.50 推荐 `material_ui` 且 UI 已实际使用 |
 | Step 4 | `hosts` | 主机配置与凭证分键存储；TOFU 指纹在首次握手后拉取展示，信任后持久化、拒绝即断开 | 在不改动 Step 2 FFI 的前提下完成首次信任交互 |
+| Step 4 | Git | 仓库迁移为 SHA-256 对象格式（GitHub 远端要求 `object-format=sha256`） | 解决推送到远端时的哈希算法不兼容 |
 
 ---
 
