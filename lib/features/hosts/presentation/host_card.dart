@@ -14,6 +14,7 @@ class HostCard extends StatelessWidget {
     required this.runtime,
     required this.onConnect,
     required this.onDisconnect,
+    required this.onOpen,
     required this.onEdit,
     required this.onDelete,
   });
@@ -22,6 +23,7 @@ class HostCard extends StatelessWidget {
   final HostRuntime runtime;
   final VoidCallback onConnect;
   final VoidCallback onDisconnect;
+  final VoidCallback onOpen;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -186,11 +188,31 @@ class HostCard extends StatelessWidget {
                     ),
                   )
                 : connected
-                    ? OutlinedButton.icon(
-                        key: ValueKey<String>('host-disconnect-${host.id}'),
-                        onPressed: onDisconnect,
-                        icon: const Icon(Icons.link_off_rounded, size: 18),
-                        label: const Text('断开连接'),
+                    ? Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: FilledButton.icon(
+                              key: ValueKey<String>('host-open-${host.id}'),
+                              onPressed: onOpen,
+                              icon: const Icon(
+                                Icons.dashboard_customize_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('进入控制台'),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              key: ValueKey<String>(
+                                'host-disconnect-${host.id}',
+                              ),
+                              onPressed: onDisconnect,
+                              icon: const Icon(Icons.link_off_rounded, size: 18),
+                              label: const Text('断开连接'),
+                            ),
+                          ),
+                        ],
                       )
                     : FilledButton.icon(
                         key: ValueKey<String>('host-connect-${host.id}'),

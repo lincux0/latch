@@ -1,0 +1,536 @@
+import '../../../bridge/api/session.dart' as frb_session;
+import '../../../bridge/api/types.dart' as frb_types;
+
+class SystemMetricsView {
+  const SystemMetricsView({
+    required this.timestamp,
+    required this.cpuUsagePercent,
+    required this.loadAvg1m,
+    required this.memUsedMb,
+    required this.memTotalMb,
+    required this.swapUsedMb,
+    required this.diskRootPercent,
+    required this.netRxKbps,
+    required this.netTxKbps,
+  });
+
+  factory SystemMetricsView.fromBridge(frb_types.SystemMetrics metrics) {
+    return SystemMetricsView(
+      timestamp: DateTime.now(),
+      cpuUsagePercent: metrics.cpuUsagePercent,
+      loadAvg1m: metrics.loadAvg1M,
+      memUsedMb: metrics.memUsedMb.toInt(),
+      memTotalMb: metrics.memTotalMb.toInt(),
+      swapUsedMb: metrics.swapUsedMb.toInt(),
+      diskRootPercent: metrics.diskRootPercent,
+      netRxKbps: metrics.netRxKbps,
+      netTxKbps: metrics.netTxKbps,
+    );
+  }
+
+  final DateTime timestamp;
+  final double cpuUsagePercent;
+  final double loadAvg1m;
+  final int memUsedMb;
+  final int memTotalMb;
+  final int swapUsedMb;
+  final double diskRootPercent;
+  final double netRxKbps;
+  final double netTxKbps;
+
+  double get memoryPercent {
+    if (memTotalMb <= 0) {
+      return 0;
+    }
+    return (memUsedMb / memTotalMb * 100).clamp(0, 100).toDouble();
+  }
+
+  double get networkKbps => netRxKbps + netTxKbps;
+}
+
+enum ServiceHealth { healthy, warning, critical, unknown }
+
+class ServiceStatusView {
+  const ServiceStatusView({
+    required this.name,
+    required this.health,
+    required this.detail,
+  });
+
+  final String name;
+  final ServiceHealth health;
+  final String detail;
+}
+
+class ProcessInfoView {
+  const ProcessInfoView({
+    required this.pid,
+    required this.command,
+    required this.cpuPercent,
+    required this.memPercent,
+  });
+
+  final String pid;
+  final String command;
+  final double cpuPercent;
+  final double memPercent;
+}
+
+class PortInfoView {
+  const PortInfoView({required this.label});
+
+  final String label;
+}
+
+class MonitorDetailsView {
+  const MonitorDetailsView({
+    required this.processes,
+    required this.ports,
+  });
+
+  final List<ProcessInfoView> processes;
+  final List<PortInfoView> ports;
+}
+
+enum CommandRiskLevel { safe, mutating, highRisk }
+
+class CommandRiskView {
+  const CommandRiskView({
+    required this.level,
+    required this.reason,
+    this.matchedRule,
+  });
+
+  factory CommandRiskView.fromBridge(frb_types.RiskCheckResult result) {
+    final level = switch (result.level) {
+      frb_types.RiskLevel.safeReadOnly => CommandRiskLevel.safe,
+      frb_types.RiskLevel.stateMutating => CommandRiskLevel.mutating,
+      frb_types.RiskLevel.highDanger => CommandRiskLevel.highRisk,
+    };
+    return CommandRiskView(
+      level: level,
+      reason: result.reason,
+      matchedRule: result.matchedRule,
+    );
+  }
+
+  final CommandRiskLevel level;
+  final String reason;
+  final String? matchedRule;
+}
+
+class CommandBlockView {
+  const CommandBlockView({
+    required this.command,
+    required this.exitCode,
+    required this.stdout,
+    required this.stderr,
+    required this.durationMs,
+    required this.truncated,
+  });
+
+  factory CommandBlockView.fromBridge(frb_types.CommandBlockResult result) {
+    return CommandBlockView(
+      command: result.command,
+      exitCode: result.exitCode,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      durationMs: result.durationMs.toInt(),
+      truncated: result.truncated,
+    );
+  }
+
+  final String command;
+  final int exitCode;
+  final String stdout;
+  final String stderr;
+  final int durationMs;
+  final bool truncated;
+
+  bool get failed => exitCode != 0;
+
+  String get combinedOutput {
+    if (stdout.isEmpty) {
+      return stderr;
+    }
+    if (stderr.isEmpty) {
+      return stdout;
+    }
+    return '$stdout\n$stderr';
+  }
+}
+
+class TmuxSessionView {
+  const TmuxSessionView({
+    required this.name,
+    required this.attached,
+    required this.windows,
+  });
+
+  factory TmuxSessionView.fromBridge(frb_types.TmuxSessionInfo info) {
+    return TmuxSessionView(
+      name: info.name,
+      attached: info.attached,
+      windows: info.windows,
+    );
+  }
+
+  final String name;
+  final bool attached;
+  final int windows;
+}
+
+class AgentEnvironmentView {
+  const AgentEnvironmentView({
+    required this.tmuxPath,
+    required this.shell,
+    required this.path,
+  });
+
+  final String? tmuxPath;
+  final String shell;
+  final String path;
+}
+
+enum AgentEventKind { rawPtyChunk, promptDetected, promptCleared, outputSummary }
+
+class AgentEventView {
+  const AgentEventView({
+    required this.kind,
+    this.rawBytes = const <int>[],
+    this.promptType,
+    this.summary,
+    this.diff,
+  });
+
+  factory AgentEventView.fromBridge(frb_types.AgentUiEvent event) {
+    return switch (event) {
+      frb_types.AgentUiEvent_RawPtyChunk(:final field0) => AgentEventView(
+          kind: AgentEventKind.rawPtyChunk,
+          rawBytes: field0,
+        ),
+      frb_types.AgentUiEvent_PromptDetected(
+        :final promptType,
+        :final summary
+      ) =>
+        AgentEventView(
+          kind: AgentEventKind.promptDetected,
+          promptType: promptType,
+          summary: summary,
+        ),
+      frb_types.AgentUiEvent_PromptCleared() =>
+        const AgentEventView(kind: AgentEventKind.promptCleared),
+      frb_types.AgentUiEvent_OutputSummary(:final summary, :final diff) =>
+        AgentEventView(
+          kind: AgentEventKind.outputSummary,
+          summary: summary,
+          diff: diff,
+        ),
+    };
+  }
+
+  final AgentEventKind kind;
+  final List<int> rawBytes;
+  final String? promptType;
+  final String? summary;
+  final String? diff;
+}
+
+class AgentPromptView {
+  const AgentPromptView({
+    required this.promptType,
+    required this.summary,
+  });
+
+  final String promptType;
+  final String summary;
+}
+
+abstract interface class HostConsoleGateway {
+  Stream<SystemMetricsView> watchMetrics(String hostId, {int intervalSecs = 3});
+
+  Future<int?> uptimeSeconds(String hostId);
+
+  Future<List<ServiceStatusView>> loadServices(String hostId);
+
+  Future<MonitorDetailsView> loadMonitorDetails(String hostId);
+
+  CommandRiskView evaluateCommandRisk(String command);
+
+  Future<CommandBlockView> executeCommand(
+    String hostId,
+    String command, {
+    int timeoutSecs = 30,
+    bool confirmed = false,
+  });
+
+  Future<List<TmuxSessionView>> listTmuxSessions(String hostId);
+
+  Future<TmuxSessionView> ensureTmuxSession(
+    String hostId,
+    String sessionName,
+    String workdir,
+  );
+
+  Future<AgentEnvironmentView> probeAgentEnvironment(String hostId);
+
+  Stream<AgentEventView> attachAgentTmux(
+    String hostId,
+    String sessionName, {
+    int cols = 90,
+    int rows = 24,
+  });
+
+  Future<void> sendAgentInput(
+    String hostId,
+    List<int> data, {
+    required bool useBracketedPaste,
+  });
+
+  Future<void> resizeAgentPty(String hostId, int cols, int rows);
+}
+
+const String serviceProbeCommand = '''
+printf 'systemd\\t'; systemctl is-system-running 2>/dev/null || true
+printf 'docker\\t'; if command -v docker >/dev/null 2>&1; then if docker info >/dev/null 2>&1; then echo running; else echo stopped; fi; else echo absent; fi
+''';
+
+class RustHostConsoleGateway implements HostConsoleGateway {
+  @override
+  Stream<SystemMetricsView> watchMetrics(
+    String hostId, {
+    int intervalSecs = 3,
+  }) {
+    return frb_session
+        .startMonitorStream(
+          hostId: hostId,
+          intervalSecs: BigInt.from(intervalSecs),
+        )
+        .map(SystemMetricsView.fromBridge);
+  }
+
+  @override
+  Future<int?> uptimeSeconds(String hostId) async {
+    final result = await executeCommand(
+      hostId,
+      "cut -d' ' -f1 /proc/uptime",
+      timeoutSecs: 10,
+      confirmed: true,
+    );
+    final seconds = double.tryParse(result.stdout.trim());
+    return seconds?.round();
+  }
+
+  @override
+  Future<List<ServiceStatusView>> loadServices(String hostId) async {
+    final result = await executeCommand(
+      hostId,
+      serviceProbeCommand,
+      timeoutSecs: 10,
+      confirmed: true,
+    );
+    return parseServiceStatuses(result.stdout);
+  }
+
+  @override
+  Future<MonitorDetailsView> loadMonitorDetails(String hostId) async {
+    final processes = await executeCommand(
+      hostId,
+      'ps -eo pid=,comm=,pcpu=,pmem= 2>/dev/null | sort -k3 -nr | head -n 6',
+      timeoutSecs: 10,
+      confirmed: true,
+    );
+    final ports = await executeCommand(
+      hostId,
+      '(ss -ltnp 2>/dev/null || netstat -ltn 2>/dev/null) | head -n 8',
+      timeoutSecs: 10,
+      confirmed: true,
+    );
+    return MonitorDetailsView(
+      processes: parseProcesses(processes.stdout),
+      ports: parsePorts(ports.stdout),
+    );
+  }
+
+  @override
+  CommandRiskView evaluateCommandRisk(String command) {
+    return CommandRiskView.fromBridge(
+      frb_session.evaluateCommandRisk(command: command),
+    );
+  }
+
+  @override
+  Future<CommandBlockView> executeCommand(
+    String hostId,
+    String command, {
+    int timeoutSecs = 30,
+    bool confirmed = false,
+  }) async {
+    final result = await frb_session.executeCommandBlock(
+      hostId: hostId,
+      command: command,
+      timeoutSecs: BigInt.from(timeoutSecs),
+      confirmed: confirmed,
+    );
+    return CommandBlockView.fromBridge(result);
+  }
+
+  @override
+  Future<List<TmuxSessionView>> listTmuxSessions(String hostId) async {
+    final sessions = await frb_session.listTmuxSessions(hostId: hostId);
+    return sessions.map(TmuxSessionView.fromBridge).toList(growable: false);
+  }
+
+  @override
+  Future<TmuxSessionView> ensureTmuxSession(
+    String hostId,
+    String sessionName,
+    String workdir,
+  ) async {
+    final info = await frb_session.ensureTmuxSession(
+      hostId: hostId,
+      sessionName: sessionName,
+      workdir: workdir,
+    );
+    return TmuxSessionView.fromBridge(info);
+  }
+
+  @override
+  Future<AgentEnvironmentView> probeAgentEnvironment(String hostId) async {
+    final env = await frb_session.probeAgentEnvironment(hostId: hostId);
+    return AgentEnvironmentView(
+      tmuxPath: env.tmuxPath,
+      shell: env.shell,
+      path: env.path,
+    );
+  }
+
+  @override
+  Stream<AgentEventView> attachAgentTmux(
+    String hostId,
+    String sessionName, {
+    int cols = 90,
+    int rows = 24,
+  }) {
+    return frb_session
+        .attachAgentTmux(
+          hostId: hostId,
+          sessionName: sessionName,
+          cols: cols,
+          rows: rows,
+        )
+        .map(AgentEventView.fromBridge);
+  }
+
+  @override
+  Future<void> sendAgentInput(
+    String hostId,
+    List<int> data, {
+    required bool useBracketedPaste,
+  }) {
+    return frb_session.sendAgentInput(
+      hostId: hostId,
+      data: data,
+      useBracketedPaste: useBracketedPaste,
+    );
+  }
+
+  @override
+  Future<void> resizeAgentPty(String hostId, int cols, int rows) {
+    return frb_session.resizeAgentPty(
+      hostId: hostId,
+      cols: cols,
+      rows: rows,
+    );
+  }
+}
+
+List<ServiceStatusView> parseServiceStatuses(String output) {
+  final services = <ServiceStatusView>[];
+  for (final line in output.split('\n')) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) {
+      continue;
+    }
+    final fields = trimmed.split(RegExp(r'\s+'));
+    if (fields.length < 2) {
+      continue;
+    }
+    final name = fields.first.toLowerCase();
+    final state = fields.skip(1).join(' ');
+    final lower = state.toLowerCase();
+    final ServiceHealth health;
+    if (name == 'systemd') {
+      if (lower.contains('running')) {
+        health = ServiceHealth.healthy;
+      } else if (lower.contains('degraded') ||
+          lower.contains('starting') ||
+          lower.contains('maintenance')) {
+        health = ServiceHealth.warning;
+      } else if (lower.contains('stopped') || lower.contains('offline')) {
+        health = ServiceHealth.critical;
+      } else {
+        health = ServiceHealth.unknown;
+      }
+    } else if (name == 'docker') {
+      if (lower.contains('running')) {
+        health = ServiceHealth.healthy;
+      } else if (lower.contains('absent')) {
+        health = ServiceHealth.warning;
+      } else if (lower.contains('stopped')) {
+        health = ServiceHealth.critical;
+      } else {
+        health = ServiceHealth.unknown;
+      }
+    } else {
+      health = lower.contains('running')
+          ? ServiceHealth.healthy
+          : ServiceHealth.unknown;
+    }
+    services.add(
+      ServiceStatusView(name: name, health: health, detail: state),
+    );
+  }
+  return services;
+}
+
+List<ProcessInfoView> parseProcesses(String output) {
+  final processes = <ProcessInfoView>[];
+  for (final line in output.split('\n')) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) {
+      continue;
+    }
+    final fields = trimmed.split(RegExp(r'\s+'));
+    if (fields.length < 2 || int.tryParse(fields[0]) == null) {
+      continue;
+    }
+    processes.add(
+      ProcessInfoView(
+        pid: fields[0],
+        command: fields[1],
+        cpuPercent: double.tryParse(fields.elementAtOrNull(2) ?? '') ?? 0,
+        memPercent: double.tryParse(fields.elementAtOrNull(3) ?? '') ?? 0,
+      ),
+    );
+  }
+  return processes;
+}
+
+List<PortInfoView> parsePorts(String output) {
+  final ports = <PortInfoView>[];
+  for (final line in output.split('\n')) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) {
+      continue;
+    }
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('state ') ||
+        lower.startsWith('proto ') ||
+        lower.startsWith('netid ')) {
+      continue;
+    }
+    ports.add(PortInfoView(label: trimmed));
+  }
+  return ports;
+}

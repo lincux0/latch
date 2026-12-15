@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 4`（已完成，待 Step 5）
+- **当前所处阶段**：`Step 5`（已完成，待 Step 6）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -74,25 +74,25 @@
 
 **目标目录**：`lib/features/{monitor,command_deck,agent_console}/`、`lib/widgets/`
 
-- [ ] 前置检查：查阅本地 `xterm 4.0.0`、`fl_chart 1.3.2` 真实 API。
-- [ ] **UI 品质通用约束（贯穿三页）**：
+- [x] 前置检查：查阅本地 `xterm 4.0.0`、`fl_chart 1.3.2` 真实 API。
+- [x] **UI 品质通用约束（贯穿三页）**：180–250ms `easeOutCubic` 过渡、指标平滑切换、`SafeArea` 与软键盘避让、无溢出布局。
   - 信息层级清晰、留白克制、单手拇指热区友好；过渡动画细腻克制（`180–250ms` `Curves.easeOutCubic`），数字刷新使用平滑过渡，避免生硬闪烁与视觉堆砌。
   - 严格适配移动端口袋/刘海安全区（`SafeArea`）与软键盘弹出高度（`viewInsets.bottom`），防止输入框遮挡或溢出报错（`RenderFlex overflow`）。
-- [ ] **性能监控页（`monitor`）**：
+- [x] **性能监控页（`monitor`）**：概览头（主机/运行时长/在线呼吸灯）、2x2 Bento 指标卡（CPU/内存/磁盘/网络 + fl_chart 渐变微图）、横滑服务胶囊、点击下钻 Top 进程与监听端口抽屉；后台 Tab 自动退订。
   - 顶部紧凑服务器概览头（主机名、运行时长、在线呼吸灯）；下方 2x2 精致 Bento 网格卡片（CPU/负载、内存/Swap、磁盘、网络吞吐），核心指标采用大号等宽粗体数字配合低饱和渐变面积微图（`fl_chart`，隐藏杂乱网格线，仅保留柔和基线与最新值高亮）。
   - 中部横滑 systemd / Docker 服务状态胶囊徽章（绿/琥珀/红语义点缀）；点击任意卡片平滑弹出下钻详情抽屉（Top 进程与监听端口列表）。
-- [ ] **安全命令台（`command_deck`）**：
+- [x] **安全命令台（`command_deck`）**：Warp 风格命令块（状态色条/耗时/退出码/折叠输出/复制/展开/搜索）、Action Deck 参数化表单、三级风控（轻确认条 + 高危红色毛玻璃抽屉滑动/生物识别放行）、非零退出码一键转交 Agent。
   - 仿 Warp 现代卡片式命令流：每条命令块带左侧状态色条、指令标题、耗时胶囊、退出码徽章与默认折叠的等宽终端输出区（支持一键复制、展开与搜索）。
   - 顶部横滑参数化快捷动作（Action Deck）精选卡片，点击弹出紧凑表单抽屉单手执行。
   - 三级风控分级视觉反馈（只读直发 / 变更轻确认条 / 高危红色警示毛玻璃抽屉 + 滑动确认或生物识别放行）。
   - **跨模块闭环**：当命令块退出码非零时，卡片底部高亮呈现精致的“转交 CLI Agent 排查”主操作条，一键携带报错上下文跳转至 Agent 控制台。
-- [ ] **CLI Agent 移动控制台（`agent_console`）**：
+- [x] **CLI Agent 移动控制台（`agent_console`）**：tmux 会话胶囊 + 辅助/终端分段切换；辅助视图摘要与 Diff 高亮；审批悬浮条；xterm 兜底（90 列虚拟宽屏横向滚动 + 毛玻璃快捷按键栏）；IM 风格多行输入坞与 Bracketed Paste。
   - 顶部精简状态栏（`tmux` 会话切换胶囊 + “辅助视图 / 原始终端”分段滑块切换器）。
   - **默认辅助视图**：高可读性的气泡/事件流卡片（清晰区分用户输入、Agent 思考/输出摘要与语法高亮代码 Diff 块）；检测到审批请求时，输入框上方平滑浮出高对比度原生悬浮审批条（“批准 / 拒绝 / 终止”）。
   - **兜底完整终端视图**：与暗色主题融为一体的 `xterm` 画布，支持虚拟宽屏横向平滑滚动，并在软键盘上方固定一层半透明毛玻璃紧凑快捷按键栏（`Esc`、`Ctrl+C`、`Tab`、`Shift+Tab`、方向键）。
   - **底部固定原生输入坞**：现代 IM 风格自适应高度多行输入框，带清空/粘贴/发送动效按钮，通过 Bracketed Paste 安全发送。
-- [ ] 编写三大模块核心交互逻辑与关键状态 Widget 测试。
-- [ ] **Step 5 门禁验收**：`cargo test` / `cargo check` / `flutter analyze` / `flutter test` 全绿通过。
+- [x] 编写三大模块核心交互逻辑与关键状态 Widget 测试：网关解析、监控订阅/下钻、命令块/风控/滑动确认/转交、Approval/终端/输入坞、工作台跨模块闭环（Flutter 测试 35 个）。
+- [x] **Step 5 门禁验收**：`cargo test`（60 passed）/ `cargo check` / `flutter analyze` / `flutter test`（35 passed）全绿通过。
 - [ ] **Git 检查点**：`feat(step-5): ...`（Commit: `待填写`）
 
 ---
@@ -120,6 +120,8 @@
 | Step 4 | `lib/core`, `lib/features/hosts` | 恢复 `material_ui 1.1.0` 直接依赖用于 Material 组件；建立 OLED 暗色/高对比亮色 Token 体系与通用组件 | 当前 Flutter 3.50 推荐 `material_ui` 且 UI 已实际使用 |
 | Step 4 | `hosts` | 主机配置与凭证分键存储；TOFU 指纹在首次握手后拉取展示，信任后持久化、拒绝即断开 | 在不改动 Step 2 FFI 的前提下完成首次信任交互 |
 | Step 4 | Git | 仓库迁移为 SHA-256 对象格式（GitHub 远端要求 `object-format=sha256`） | 解决推送到远端时的哈希算法不兼容 |
+| Step 5 | `theme` | 默认主题由固定暗色改为 `ThemeMode.system`，跟随系统明暗；保留手动切换与 OLED 暗色/高对比亮色两套主题 | 按用户最新要求适配系统主题 |
+| Step 5 | `gateway` / `workspace` | 新增 `HostConsoleGateway` 适配层与主机工作台三页 `IndexedStack` 导航；仅监控 Tab 活跃时保持指标订阅 | 保持 FFI 可测试性、监控按需轮询与三页状态保留 |
 
 ---
 

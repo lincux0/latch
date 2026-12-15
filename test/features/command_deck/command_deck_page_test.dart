@@ -1,0 +1,205 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latch/core/gateway/gateway_providers.dart';
+import 'package:latch/core/gateway/host_console_gateway.dart';
+import 'package:latch/core/security/security_providers.dart';
+import 'package:latch/core/theme/app_theme.dart';
+import 'package:latch/features/command_deck/presentation/command_deck_page.dart';
+import 'package:latch/features/hosts/models/host_profile.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/console_fakes.dart';
+import '../../support/fakes.dart';
+
+void main() {
+  late FakeHostConsoleGateway gateway;
+  late FakeBiometricAuthenticator biometrics;
+  String? handoffContext;
+
+  const host = HostProfile(
+    id: 'h1',
+    name: '东京生产',
+    host: '203.0.113.10',
+    port: 22,
+    username: 'deploy',
+    osTag: 'Ubuntu 24.04',
+  );
+
+  setUp(() {
+    gateway = FakeHostConsoleGateway();
+    biometrics = FakeBiometricAuthenticator();
+    handoffContext = null;
+  });
+
+  tearDown(() {
+    gateway.dispose();
+  });
+
+  Future<void> pumpDeck(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          hostConsoleGatewayProvider.overrideWithValue(gateway),
+          biometricAuthenticatorProvider.overrideWithValue(biometrics),
+        ],
+        child: MaterialApp(
+          theme: LatchTheme.dark(),
+          home: Scaffold(
+            body: CommandDeckPage(
+              host: host,
+              onHandoffToAgent: (context) => handoffContext = context,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  Future<void> pumpSheet(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  Future<void> runCommand(WidgetTester tester, String command) async {
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('command-input-field')),
+      command,
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('run-command-button')));
+    await pumpSheet(tester);
+  }
+
+  testWidgets('safe command creates collapsible block with searchable output',
+      (tester) async {
+    await pumpDeck(tester);
+    await runCommand(tester, 'df -P');
+
+    expect(gateway.executed.single.command, 'df -P');
+    expect(gateway.executed.single.confirmed, isFalse);
+    expect(find.byKey(const ValueKey<String>('command-block-1')), findsOneWidget);
+    expect(find.text('exit 0'), findsOneWidget);
+    expect(find.textContaining('ok: df -P'), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('toggle-output-1')),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('ok: df -P'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('copy-command-1')),
+      findsOneWidget,
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('command-search-1')),
+      'not-present',
+    );
+    await tester.pump();
+    expect(find.text('(无输出)'), findsOneWidget);
+  });
+
+  testWidgets('failed command exposes handoff action with error context',
+      (tester) async {
+    gateway.commandResults['ls /missing'] = const CommandBlockView(
+      command: 'ls /missing',
+      exitCode: 1,
+      stdout: '',
+      stderr: 'ls: cannot access /missing',
+      durationMs: 12,
+      truncated: false,
+    );
+    await pumpDeck(tester);
+    await runCommand(tester, 'ls /missing');
+
+    expect(find.text('exit 1'), findsOneWidget);
+    final handoff = find.byKey(const ValueKey<String>('handoff-agent-1'));
+    expect(handoff, findsOneWidget);
+    await tester.tap(handoff);
+    await tester.pump();
+
+    expect(handoffContext, isNotNull);
+    expect(handoffContext, contains('ls /missing'));
+    expect(handoffContext, contains('退出码: 1'));
+    expect(handoffContext, contains('ls: cannot access /missing'));
+  });
+
+  testWidgets('mutating command requires light confirmation before execution',
+      (tester) async {
+    await pumpDeck(tester);
+    await runCommand(tester, 'systemctl restart nginx');
+
+    expect(gateway.executed, isEmpty);
+    expect(find.text('确认执行变更命令'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('mutating-confirm-button')),
+    );
+    await pumpSheet(tester);
+
+    expect(gateway.executed.single.command, 'systemctl restart nginx');
+    expect(gateway.executed.single.confirmed, isFalse);
+  });
+
+  testWidgets(
+      'high-risk command is blocked until biometric release and sends confirmed',
+      (tester) async {
+    biometrics.allowed = false;
+    await pumpDeck(tester);
+    await runCommand(tester, 'rm -rf /tmp/cache');
+
+    expect(gateway.executed, isEmpty);
+    expect(find.text('高危命令拦截'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('high-risk-biometric-button')),
+    );
+    await pumpSheet(tester);
+    expect(gateway.executed, isEmpty);
+    expect(find.text('高危命令拦截'), findsOneWidget);
+
+    biometrics.allowed = true;
+    await tester.tap(
+      find.byKey(const ValueKey<String>('high-risk-biometric-button')),
+    );
+    await pumpSheet(tester);
+    expect(gateway.executed.single.command, 'rm -rf /tmp/cache');
+    expect(gateway.executed.single.confirmed, isTrue);
+  });
+
+  testWidgets('action deck parameter form builds and executes command',
+      (tester) async {
+    await pumpDeck(tester);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('action-card-serviceLogs')),
+    );
+    await pumpSheet(tester);
+    expect(find.text('将执行'), findsOneWidget);
+    expect(find.text('journalctl -u nginx -n 100 --no-pager'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('action-run-button')));
+    await pumpSheet(tester);
+
+    expect(
+      gateway.executed.single.command,
+      'journalctl -u nginx -n 100 --no-pager',
+    );
+    expect(gateway.executed.single.confirmed, isFalse);
+  });
+
+  testWidgets('slide-to-confirm high-risk sheet requires a full swipe',
+      (tester) async {
+    await pumpDeck(tester);
+    await runCommand(tester, 'rm -rf /srv');
+
+    expect(find.text('高危命令拦截'), findsOneWidget);
+    final slider = find.byKey(const ValueKey<String>('slide-to-confirm'));
+    await tester.drag(slider, const Offset(520, 0));
+    await pumpSheet(tester);
+
+    expect(gateway.executed.single.command, 'rm -rf /srv');
+    expect(gateway.executed.single.confirmed, isTrue);
+  });
+}

@@ -10,6 +10,7 @@ import '../../../widgets/skeleton_block.dart';
 import '../models/host_connection.dart';
 import '../models/host_profile.dart';
 import '../state/host_controllers.dart';
+import '../../workspace/presentation/host_workspace_page.dart';
 import 'host_card.dart';
 import 'host_form_sheet.dart';
 import 'tofu_trust_sheet.dart';
@@ -186,12 +187,21 @@ class _HostsPageState extends ConsumerState<HostsPage> {
               onConnect: () => _quickConnect(host, runtime),
               onDisconnect: () =>
                   ref.read(hostConnectionProvider.notifier).disconnect(host.id),
+              onOpen: () => _openWorkspace(host),
               onEdit: () => _openForm(host: host),
               onDelete: () => _deleteHost(host),
             );
           },
         );
       },
+    );
+  }
+
+  void _openWorkspace(HostProfile host) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HostWorkspacePage(host: host),
+      ),
     );
   }
 

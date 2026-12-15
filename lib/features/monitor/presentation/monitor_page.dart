@@ -1,0 +1,636 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/gateway/gateway_providers.dart';
+import '../../../core/gateway/host_console_gateway.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../widgets/app_bottom_sheet.dart';
+import '../../../widgets/metric_sparkline.dart';
+import '../../../widgets/pill_badge.dart';
+import '../../../widgets/skeleton_block.dart';
+import '../../../widgets/status_pulse_dot.dart';
+import '../../../widgets/surface_card.dart';
+import '../../hosts/models/host_connection.dart';
+import '../../hosts/models/host_profile.dart';
+import '../../hosts/state/host_controllers.dart';
+
+class MonitorPage extends ConsumerStatefulWidget {
+  const MonitorPage({
+    super.key,
+    required this.host,
+    required this.isActive,
+  });
+
+  final HostProfile host;
+  final bool isActive;
+
+  @override
+  ConsumerState<MonitorPage> createState() => _MonitorPageState();
+}
+
+class _MonitorPageState extends ConsumerState<MonitorPage> {
+  static const int _maxPoints = 24;
+
+  StreamSubscription<SystemMetricsView>? _metricsSubscription;
+  final List<SystemMetricsView> _history = <SystemMetricsView>[];
+  SystemMetricsView? _latest;
+  int? _uptimeSeconds;
+  List<ServiceStatusView> _services = const <ServiceStatusView>[];
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadAuxiliary());
+    if (widget.isActive) {
+      _startMonitoring();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MonitorPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.host.id != widget.host.id) {
+      _stopMonitoring();
+      _history.clear();
+      _latest = null;
+      _uptimeSeconds = null;
+      _services = const <ServiceStatusView>[];
+      _error = null;
+      unawaited(_loadAuxiliary());
+      if (widget.isActive) {
+        _startMonitoring();
+      }
+      return;
+    }
+    if (oldWidget.isActive != widget.isActive) {
+      if (widget.isActive) {
+        _startMonitoring();
+      } else {
+        _stopMonitoring();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopMonitoring();
+    super.dispose();
+  }
+
+  void _startMonitoring() {
+    if (_metricsSubscription != null) {
+      return;
+    }
+    final gateway = ref.read(hostConsoleGatewayProvider);
+    _metricsSubscription = gateway
+        .watchMetrics(widget.host.id)
+        .listen(
+      (metrics) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _latest = metrics;
+          _error = null;
+          _history.add(metrics);
+          if (_history.length > _maxPoints) {
+            _history.removeAt(0);
+          }
+        });
+      },
+      onError: (Object error) {
+        if (!mounted) {
+          return;
+        }
+        setState(() => _error = error.toString());
+      },
+    );
+  }
+
+  void _stopMonitoring() {
+    final subscription = _metricsSubscription;
+    _metricsSubscription = null;
+    if (subscription != null) {
+      unawaited(subscription.cancel());
+    }
+  }
+
+  Future<void> _loadAuxiliary() async {
+    final gateway = ref.read(hostConsoleGatewayProvider);
+    try {
+      final results = await Future.wait<Object?>(<Future<Object?>>[
+        gateway.uptimeSeconds(widget.host.id),
+        gateway.loadServices(widget.host.id),
+      ]);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _uptimeSeconds = results[0] as int?;
+        _services = results[1] as List<ServiceStatusView>;
+      });
+    } catch (_) {
+      // Auxiliary status is optional; metrics keep flowing when probes fail.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    final runtime = ref.watch(hostConnectionProvider)[widget.host.id];
+    final online = runtime?.status.phase == HostConnectionPhase.connected ||
+        _latest != null;
+    final latest = _latest;
+    final history = _history;
+
+    final cpuSeries = history.map((m) => m.cpuUsagePercent).toList();
+    final memSeries = history.map((m) => m.memoryPercent).toList();
+    final diskSeries = history.map((m) => m.diskRootPercent).toList();
+    final netSeries = history.map((m) => m.networkKbps).toList();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.lg,
+      ),
+      children: <Widget>[
+        SurfaceCard(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Row(
+            children: <Widget>[
+              StatusPulseDot(
+                color: online ? colors.success : colors.textMuted,
+                active: online,
+                size: 9,
+                semanticLabel: online ? '在线' : '离线',
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      widget.host.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${widget.host.username}@${widget.host.endpoint}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.mono(
+                        size: 12,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  PillBadge(
+                    label: online ? '在线' : '离线',
+                    color: online ? colors.success : colors.textMuted,
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    _formatUptime(_uptimeSeconds),
+                    style: AppTextStyles.mono(
+                      size: 11,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (_error != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            '监控流中断：$_error',
+            style: text.bodySmall?.copyWith(color: colors.danger),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.sm),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: AppSpacing.sm,
+          crossAxisSpacing: AppSpacing.sm,
+          childAspectRatio: 1.05,
+          children: <Widget>[
+            _MetricCard(
+              key: const ValueKey<String>('metric-card-cpu'),
+              title: 'CPU / 负载',
+              icon: Icons.memory_rounded,
+              color: colors.accent,
+              value: latest == null
+                  ? '--'
+                  : '${latest.cpuUsagePercent.toStringAsFixed(1)}%',
+              subtitle: latest == null
+                  ? '等待采样'
+                  : 'Load ${latest.loadAvg1m.toStringAsFixed(2)} · 1m',
+              values: cpuSeries,
+              maxY: 100,
+              onTap: () => _openDetails('CPU 与 Top 进程'),
+            ),
+            _MetricCard(
+              key: const ValueKey<String>('metric-card-memory'),
+              title: '内存 / Swap',
+              icon: Icons.layers_rounded,
+              color: colors.info,
+              value: latest == null
+                  ? '--'
+                  : '${latest.memoryPercent.toStringAsFixed(1)}%',
+              subtitle: latest == null
+                  ? '等待采样'
+                  : '${latest.memUsedMb} / ${latest.memTotalMb} MB · Swap ${latest.swapUsedMb} MB',
+              values: memSeries,
+              maxY: 100,
+              onTap: () => _openDetails('内存与 Top 进程'),
+            ),
+            _MetricCard(
+              key: const ValueKey<String>('metric-card-disk'),
+              title: '磁盘',
+              icon: Icons.storage_rounded,
+              color: colors.warning,
+              value: latest == null
+                  ? '--'
+                  : '${latest.diskRootPercent.toStringAsFixed(1)}%',
+              subtitle: '根分区 /',
+              values: diskSeries,
+              maxY: 100,
+              onTap: () => _openDetails('磁盘与监听端口'),
+            ),
+            _MetricCard(
+              key: const ValueKey<String>('metric-card-network'),
+              title: '网络吞吐',
+              icon: Icons.swap_vert_rounded,
+              color: colors.success,
+              value: latest == null
+                  ? '--'
+                  : '${_formatRate(latest.netRxKbps)} KB/s',
+              subtitle: latest == null
+                  ? '等待采样'
+                  : '↓ ${_formatRate(latest.netRxKbps)}  ↑ ${_formatRate(latest.netTxKbps)}',
+              values: netSeries,
+              onTap: () => _openDetails('网络与监听端口'),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: <Widget>[
+            Text('关键服务', style: text.titleMedium),
+            const Spacer(),
+            IconButton(
+              key: const ValueKey<String>('monitor-refresh-services'),
+              tooltip: '刷新服务状态',
+              onPressed: _loadAuxiliary,
+              icon: const Icon(Icons.refresh_rounded, size: 20),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        _ServicePills(services: _services),
+      ],
+    );
+  }
+
+  Future<void> _openDetails(String title) async {
+    if (!mounted) {
+      return;
+    }
+    await AppBottomSheet.show<void>(
+      context: context,
+      title: '监控详情',
+      subtitle: title,
+      child: _MonitorDetailsSheet(
+        hostId: widget.host.id,
+        gateway: ref.read(hostConsoleGatewayProvider),
+      ),
+    );
+  }
+
+  static String _formatUptime(int? seconds) {
+    if (seconds == null || seconds < 0) {
+      return '运行时长 --';
+    }
+    final days = seconds ~/ 86400;
+    final hours = (seconds % 86400) ~/ 3600;
+    final minutes = (seconds % 3600) ~/ 60;
+    if (days > 0) {
+      return '运行 $days天 $hours小时';
+    }
+    if (hours > 0) {
+      return '运行 $hours小时 $minutes分';
+    }
+    return '运行 $minutes分';
+  }
+
+  static String _formatRate(double kbps) {
+    if (kbps >= 1024) {
+      return (kbps / 1024).toStringAsFixed(1);
+    }
+    return kbps.toStringAsFixed(1);
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.color,
+    required this.value,
+    required this.subtitle,
+    required this.values,
+    required this.onTap,
+    this.maxY,
+  });
+
+  final String title;
+  final IconData icon;
+  final Color color;
+  final String value;
+  final String subtitle;
+  final List<double> values;
+  final double? maxY;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    return SurfaceCard(
+      padding: const EdgeInsets.all(12),
+      onTap: onTap,
+      semanticLabel: '$title $value，点击查看详情',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall?.copyWith(
+                    color: colors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: AnimatedSwitcher(
+              duration: AppMotion.standard,
+              switchInCurve: AppMotion.curve,
+              switchOutCurve: AppMotion.curve,
+              child: Text(
+                value,
+                key: ValueKey<String>(value),
+                style: AppTextStyles.mono(
+                  size: 25,
+                  weight: FontWeight.w700,
+                  color: colors.textPrimary,
+                  height: 1.05,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.mono(
+              size: 10.5,
+              color: colors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: MetricSparkline(
+              values: values,
+              color: color,
+              maxY: maxY,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ServicePills extends StatelessWidget {
+  const _ServicePills({required this.services});
+
+  final List<ServiceStatusView> services;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    if (services.isEmpty) {
+      return SizedBox(
+        height: 34,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: PillBadge(
+            label: '探测中',
+            color: colors.textMuted,
+            icon: Icons.hourglass_empty_rounded,
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      height: 34,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: services.length,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+        itemBuilder: (context, index) {
+          final service = services[index];
+          final (Color color, IconData icon) = switch (service.health) {
+            ServiceHealth.healthy => (colors.success, Icons.check_circle_rounded),
+            ServiceHealth.warning => (colors.warning, Icons.error_outline_rounded),
+            ServiceHealth.critical => (colors.danger, Icons.cancel_rounded),
+            ServiceHealth.unknown => (colors.textMuted, Icons.help_outline_rounded),
+          };
+          return Center(
+            child: PillBadge(
+              label: '${service.name} · ${service.detail}',
+              color: color,
+              icon: icon,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _MonitorDetailsSheet extends StatefulWidget {
+  const _MonitorDetailsSheet({
+    required this.hostId,
+    required this.gateway,
+  });
+
+  final String hostId;
+  final HostConsoleGateway gateway;
+
+  @override
+  State<_MonitorDetailsSheet> createState() => _MonitorDetailsSheetState();
+}
+
+class _MonitorDetailsSheetState extends State<_MonitorDetailsSheet> {
+  late final Future<MonitorDetailsView> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.gateway.loadMonitorDetails(widget.hostId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    return FutureBuilder<MonitorDetailsView>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Column(
+            children: <Widget>[
+              SkeletonBlock(height: 22),
+              SizedBox(height: AppSpacing.xs),
+              SkeletonBlock(height: 140),
+              SizedBox(height: AppSpacing.md),
+              SkeletonBlock(height: 22),
+              SizedBox(height: AppSpacing.xs),
+              SkeletonBlock(height: 110),
+            ],
+          );
+        }
+        if (snapshot.hasError) {
+          return Text(
+            '加载详情失败：${snapshot.error}',
+            style: text.bodyMedium?.copyWith(color: colors.danger),
+          );
+        }
+        final details = snapshot.data!;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('Top 进程', style: text.titleMedium),
+            const SizedBox(height: AppSpacing.xs),
+            if (details.processes.isEmpty)
+              Text('暂无进程数据', style: text.bodySmall)
+            else
+              ...details.processes.map(
+                (process) => _DetailRow(
+                  leading: 'PID ${process.pid}',
+                  title: process.command,
+                  trailing:
+                      '${process.cpuPercent.toStringAsFixed(1)}% CPU · ${process.memPercent.toStringAsFixed(1)}% MEM',
+                ),
+              ),
+            const SizedBox(height: AppSpacing.md),
+            Text('监听端口', style: text.titleMedium),
+            const SizedBox(height: AppSpacing.xs),
+            if (details.ports.isEmpty)
+              Text('暂无监听端口数据', style: text.bodySmall)
+            else
+              ...details.ports.map(
+                (port) => Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  decoration: BoxDecoration(
+                    color: colors.codeBackground,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Text(
+                    port.label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.mono(
+                      size: 11.5,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({
+    required this.leading,
+    required this.title,
+    required this.trailing,
+  });
+
+  final String leading;
+  final String title;
+  final String trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      child: Row(
+        children: <Widget>[
+          SizedBox(
+            width: 68,
+            child: Text(
+              leading,
+              style: AppTextStyles.mono(size: 11, color: colors.textMuted),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.mono(
+                size: 12.5,
+                color: colors.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Text(
+            trailing,
+            style: AppTextStyles.mono(size: 10.5, color: colors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}

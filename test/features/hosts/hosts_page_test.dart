@@ -227,12 +227,32 @@ void main() {
     expect(find.text('在线'), findsOneWidget);
   });
 
-  testWidgets('theme toggle switches between OLED dark and light themes',
+  testWidgets('theme follows dark system brightness by default',
+      (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await pumpLatchApp(tester);
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.byType(Scaffold))).brightness,
+      Brightness.dark,
+    );
+  });
+
+  testWidgets('theme defaults to system brightness and can be toggled',
       (tester) async {
     await pumpLatchApp(tester);
     await tester.pumpAndSettle();
 
     final scaffoldFinder = find.byType(Scaffold);
+    expect(
+      Theme.of(tester.element(scaffoldFinder)).brightness,
+      Brightness.light,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('theme-toggle-button')),
+    );
+    await tester.pumpAndSettle();
     expect(
       Theme.of(tester.element(scaffoldFinder)).brightness,
       Brightness.dark,

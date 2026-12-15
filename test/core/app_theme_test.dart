@@ -1,6 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/core/theme/app_theme.dart';
 import 'package:latch/core/theme/app_tokens.dart';
+import 'package:latch/core/theme/theme_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -21,5 +23,11 @@ void main() {
     final colors = light.extension<LatchColors>()!;
     expect(colors.surface, const Color(0xFFFFFFFF));
     expect(colors.textPrimary, const Color(0xFF0F172A));
+  });
+
+  test('theme mode defaults to following the system', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    expect(container.read(themeModeProvider), ThemeMode.system);
   });
 }

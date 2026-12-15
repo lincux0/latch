@@ -1,0 +1,185 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latch/core/gateway/gateway_providers.dart';
+import 'package:latch/core/gateway/host_console_gateway.dart';
+import 'package:latch/core/theme/app_theme.dart';
+import 'package:latch/features/agent_console/presentation/agent_console_page.dart';
+import 'package:latch/features/hosts/models/host_profile.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:xterm/xterm.dart';
+
+import '../../support/console_fakes.dart';
+
+void main() {
+  late FakeHostConsoleGateway gateway;
+  late ValueNotifier<String?> draftNotifier;
+
+  const host = HostProfile(
+    id: 'h1',
+    name: '东京生产',
+    host: '203.0.113.10',
+    port: 22,
+    username: 'deploy',
+    osTag: 'Ubuntu 24.04',
+  );
+
+  setUp(() {
+    gateway = FakeHostConsoleGateway();
+    draftNotifier = ValueNotifier<String?>(null);
+  });
+
+  tearDown(() {
+    gateway.dispose();
+    draftNotifier.dispose();
+  });
+
+  Future<void> pumpAgent(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [hostConsoleGatewayProvider.overrideWithValue(gateway)],
+        child: MaterialApp(
+          theme: LatchTheme.dark(),
+          home: Scaffold(
+            body: AgentConsolePage(
+              host: host,
+              draftNotifier: draftNotifier,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  testWidgets('bootstraps tmux session and renders summary/diff feed',
+      (tester) async {
+    await pumpAgent(tester);
+
+    expect(gateway.attachedSessions, ['agent-main']);
+    expect(find.byKey(const ValueKey<String>('tmux-session-agent-main')), findsOneWidget);
+    expect(gateway.resizes.last.cols, 90);
+    expect(gateway.resizes.last.rows, 30);
+
+    gateway.emitAgentEvent(
+      const AgentEventView(
+        kind: AgentEventKind.outputSummary,
+        summary: '修复了构建脚本',
+        diff: '+ fixed\n- broken\n+ added',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('修复了构建脚本'), findsOneWidget);
+    expect(find.text('+ fixed'), findsOneWidget);
+    expect(find.text('- broken'), findsOneWidget);
+    expect(find.text('+ added'), findsOneWidget);
+  });
+
+  testWidgets('approval prompt floats above input and sends approve key',
+      (tester) async {
+    await pumpAgent(tester);
+    gateway.emitAgentEvent(
+      const AgentEventView(
+        kind: AgentEventKind.promptDetected,
+        promptType: 'yes_no',
+        summary: 'Allow this tool to run command? [y/N]',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byKey(const ValueKey<String>('agent-approval-bar')), findsOneWidget);
+    expect(find.textContaining('Allow this tool'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('agent-approve-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(gateway.sentInputs.last.data, utf8.encode('y\r'));
+    expect(gateway.sentInputs.last.bracketed, isFalse);
+    expect(find.byKey(const ValueKey<String>('agent-approval-bar')), findsNothing);
+  });
+
+  testWidgets('terminal view shows xterm, shortcut bar and sends control keys',
+      (tester) async {
+    await pumpAgent(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('agent-tab-terminal')));
+    await tester.pump();
+
+    expect(find.byType(TerminalView), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('shortcut-esc')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('shortcut-ctrl-c')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('shortcut-shift-tab')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('shortcut-ctrl-c')));
+    await tester.pump();
+    expect(gateway.sentInputs.last.data, [3]);
+    expect(gateway.sentInputs.last.bracketed, isFalse);
+
+    await tester.tap(find.byKey(const ValueKey<String>('shortcut-up')));
+    await tester.pump();
+    expect(gateway.sentInputs.last.data, [27, 91, 65]);
+
+    await tester.tap(find.byKey(const ValueKey<String>('agent-tab-assist')));
+    await tester.pump();
+    expect(find.byType(TerminalView), findsNothing);
+  });
+
+  testWidgets('input dock sends multiline UTF-8 via bracketed paste and clears',
+      (tester) async {
+    await pumpAgent(tester);
+    const message = '第一行\n中文指令';
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('agent-input-field')),
+      message,
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey<String>('agent-send-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(gateway.sentInputs.last.data, utf8.encode(message));
+    expect(gateway.sentInputs.last.bracketed, isTrue);
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('agent-input-field')),
+    );
+    expect(field.controller!.text, isEmpty);
+    expect(find.text(message), findsWidgets);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('agent-input-field')),
+      '临时内容',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey<String>('agent-clear-button')));
+    await tester.pump();
+    final cleared = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('agent-input-field')),
+    );
+    expect(cleared.controller!.text, isEmpty);
+  });
+
+  testWidgets('handoff draft pre-fills input and switches to assist view',
+      (tester) async {
+    await pumpAgent(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('agent-tab-terminal')));
+    await tester.pump();
+
+    draftNotifier.value = '请排查以下命令的失败原因：ls /missing';
+    await tester.pump();
+
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('agent-input-field')),
+    );
+    expect(field.controller!.text, contains('请排查以下命令的失败原因'));
+    expect(find.byType(TerminalView), findsNothing);
+  });
+}

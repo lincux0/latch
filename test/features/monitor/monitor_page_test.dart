@@ -1,0 +1,119 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latch/core/gateway/gateway_providers.dart';
+import 'package:latch/core/gateway/host_console_gateway.dart';
+import 'package:latch/core/theme/app_theme.dart';
+import 'package:latch/features/hosts/models/host_profile.dart';
+import 'package:latch/features/monitor/presentation/monitor_page.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/console_fakes.dart';
+
+final DateTime _fixedTime = DateTime(2026, 1, 1);
+
+void main() {
+  late FakeHostConsoleGateway gateway;
+
+  const host = HostProfile(
+    id: 'h1',
+    name: '东京生产',
+    host: '203.0.113.10',
+    port: 22,
+    username: 'deploy',
+    osTag: 'Ubuntu 24.04',
+  );
+
+  final metrics = SystemMetricsView(
+    timestamp: _fixedTime,
+    cpuUsagePercent: 25,
+    loadAvg1m: 0.42,
+    memUsedMb: 1024,
+    memTotalMb: 2048,
+    swapUsedMb: 256,
+    diskRootPercent: 32,
+    netRxKbps: 8.2,
+    netTxKbps: 16.4,
+  );
+
+  setUp(() {
+    gateway = FakeHostConsoleGateway();
+  });
+
+  tearDown(() {
+    gateway.dispose();
+  });
+
+  Future<void> pumpMonitor(WidgetTester tester, {bool isActive = true}) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [hostConsoleGatewayProvider.overrideWithValue(gateway)],
+        child: MaterialApp(
+          theme: LatchTheme.dark(),
+          home: Scaffold(
+            body: MonitorPage(host: host, isActive: isActive),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  testWidgets('renders bento metrics, uptime and service pills',
+      (tester) async {
+    await pumpMonitor(tester);
+    gateway.emitMetrics(metrics);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('东京生产'), findsOneWidget);
+    expect(find.text('运行 1天 1小时'), findsOneWidget);
+    expect(find.text('25.0%'), findsOneWidget);
+    expect(find.text('50.0%'), findsOneWidget);
+    expect(find.text('32.0%'), findsOneWidget);
+    expect(find.text('8.2 KB/s'), findsOneWidget);
+    expect(find.text('systemd · running'), findsOneWidget);
+    expect(find.text('docker · absent'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('metric-card-cpu')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('metric-card-memory')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('metric-card-disk')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('metric-card-network')), findsOneWidget);
+  });
+
+  testWidgets('tapping a metric card opens process and port details drawer',
+      (tester) async {
+    await pumpMonitor(tester);
+    gateway.emitMetrics(metrics);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.byKey(const ValueKey<String>('metric-card-cpu')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('监控详情'), findsOneWidget);
+    expect(find.text('Top 进程'), findsOneWidget);
+    expect(find.text('nginx'), findsOneWidget);
+    expect(find.textContaining('0.0.0.0:22'), findsOneWidget);
+    expect(find.text('监听端口'), findsOneWidget);
+  });
+
+  testWidgets('disposing monitor page cancels metrics subscription',
+      (tester) async {
+    await pumpMonitor(tester);
+    expect(gateway.metricsHasListener, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(gateway.metricsHasListener, isFalse);
+  });
+
+  testWidgets('inactive monitor page does not subscribe', (tester) async {
+    await pumpMonitor(tester, isActive: false);
+    expect(gateway.metricsHasListener, isFalse);
+  });
+}
