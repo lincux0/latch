@@ -116,6 +116,30 @@ void main() {
     );
   });
 
+  testWidgets('service pills wrap up to two rows and hide overflow', (
+    tester,
+  ) async {
+    gateway.services = List<ServiceStatusView>.generate(
+      10,
+      (index) => ServiceStatusView(
+        name: 'service-$index',
+        health: ServiceHealth.healthy,
+        detail: 'active',
+      ),
+    );
+    await pumpMonitor(tester);
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final wrap = find.byKey(const ValueKey<String>('service-pills-wrap'));
+    expect(wrap, findsOneWidget);
+    final height = tester.getSize(wrap).height;
+    expect(height, greaterThan(35));
+    expect(height, lessThan(80));
+    expect(find.text('service-0 · active'), findsOneWidget);
+    expect(find.text('service-9 · active'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('narrow header keeps host and uptime aligned without overflow', (
     tester,
   ) async {

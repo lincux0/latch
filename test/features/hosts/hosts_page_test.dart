@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/app.dart';
+import 'package:latch/core/app_info.dart';
 import 'package:latch/core/security/credential_vault.dart';
 import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
@@ -89,6 +90,9 @@ void main() {
   testWidgets('settings button opens settings page', (tester) async {
     await pumpLatchApp(tester);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('home-app-icon')), findsOneWidget);
+    expect(find.text('Latch'), findsNothing);
+    expect(find.text('主机 · VPS 运维与 CLI Agent 控制台'), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('connect-all-hosts-button')),
       findsOneWidget,
@@ -108,6 +112,60 @@ void main() {
     expect(find.text('回车键发送命令'), findsOneWidget);
     expect(find.text('快捷动作'), findsOneWidget);
     expect(find.text('变更命令无需确认'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('settings-about-tile')),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('settings-about-tile')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('about-app-icon')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey<String>('about-version')))
+          .data,
+      AppInfo.version,
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey<String>('about-developer')))
+          .data,
+      'zavier',
+    );
+  });
+
+  testWidgets('connected host card uses symmetric horizontal margins', (
+    tester,
+  ) async {
+    await seedHost(knownFingerprint: 'SHA256:known');
+    await pumpLatchApp(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
+    await pumpUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('host-disconnect-h1')),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final card = tester.getRect(
+      find.byKey(const ValueKey<String>('host-card-h1')),
+    );
+    final open = tester.getRect(
+      find.byKey(const ValueKey<String>('host-open-h1')),
+    );
+    final disconnect = tester.getRect(
+      find.byKey(const ValueKey<String>('host-disconnect-h1')),
+    );
+    final menu = tester.getRect(
+      find.byKey(const ValueKey<String>('host-menu-h1')),
+    );
+    final leftGap = open.left - card.left;
+    final rightGap = card.right - disconnect.right;
+    expect(leftGap, closeTo(rightGap, 0.5));
+    expect(card.right - menu.right, closeTo(rightGap, 0.5));
+    expect(find.text('42 ms'), findsOneWidget);
   });
 
   testWidgets('empty state adds a host through the bottom sheet form', (

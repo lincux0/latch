@@ -453,46 +453,75 @@ class _MetricCard extends StatelessWidget {
 class _ServicePills extends StatelessWidget {
   const _ServicePills({required this.services});
 
+  static const int _maxRows = 2;
+
   final List<ServiceStatusView> services;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.latchColors;
     if (services.isEmpty) {
       return const SizedBox.shrink();
     }
-    return SizedBox(
-      height: 34,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: services.length,
-        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-        itemBuilder: (context, index) {
-          final service = services[index];
-          final (Color color, IconData icon) = switch (service.health) {
-            ServiceHealth.healthy => (
-              colors.success,
-              Icons.check_circle_rounded,
-            ),
-            ServiceHealth.warning => (
-              colors.warning,
-              Icons.error_outline_rounded,
-            ),
-            ServiceHealth.critical => (colors.danger, Icons.cancel_rounded),
-            ServiceHealth.unknown => (
-              colors.textMuted,
-              Icons.help_outline_rounded,
-            ),
-          };
-          return Center(
-            child: PillBadge(
-              label: '${service.name} · ${service.detail}',
-              color: color,
-              icon: icon,
-            ),
-          );
-        },
-      ),
+    final style = context.latchText.bodySmall?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        final visible = <ServiceStatusView>[];
+        if (!maxWidth.isFinite) {
+          visible.addAll(services);
+        } else {
+          var row = 0;
+          var used = 0.0;
+          for (final service in services) {
+            final label = '${service.name} · ${service.detail}';
+            final painter = TextPainter(
+              text: TextSpan(text: label, style: style),
+              textDirection: TextDirection.ltr,
+              maxLines: 1,
+            )..layout();
+            const overhead = 46.0;
+            final pillWidth = painter.width + overhead;
+            painter.dispose();
+            final needed = used <= 0
+                ? pillWidth
+                : used + AppSpacing.xs + pillWidth;
+            if (used > 0 && needed > maxWidth) {
+              row++;
+              used = 0;
+            }
+            if (row >= _maxRows) {
+              break;
+            }
+            visible.add(service);
+            used = used <= 0 ? pillWidth : used + AppSpacing.xs + pillWidth;
+          }
+        }
+        return Wrap(
+          key: const ValueKey<String>('service-pills-wrap'),
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          children: <Widget>[
+            for (final service in visible) _buildPill(context, service),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildPill(BuildContext context, ServiceStatusView service) {
+    final colors = context.latchColors;
+    final (Color color, IconData icon) = switch (service.health) {
+      ServiceHealth.healthy => (colors.success, Icons.check_circle_rounded),
+      ServiceHealth.warning => (colors.warning, Icons.error_outline_rounded),
+      ServiceHealth.critical => (colors.danger, Icons.cancel_rounded),
+      ServiceHealth.unknown => (colors.textMuted, Icons.help_outline_rounded),
+    };
+    return PillBadge(
+      label: '${service.name} · ${service.detail}',
+      color: color,
+      icon: icon,
     );
   }
 }

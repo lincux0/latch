@@ -88,6 +88,13 @@ pub async fn host_fingerprint(host_id: String) -> anyhow::Result<Option<String>>
     handle.fingerprint().await
 }
 
+pub async fn host_handshake_latency_ms(host_id: String) -> anyhow::Result<Option<u64>> {
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    handle.handshake_latency_ms().await
+}
+
 pub async fn list_tmux_sessions(host_id: String) -> anyhow::Result<Vec<TmuxSessionInfo>> {
     let handle = crate::ssh::global_registry()
         .get(&host_id)

@@ -5,6 +5,7 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/surface_card.dart';
+import 'about_page.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -229,6 +230,27 @@ class SettingsPage extends ConsumerWidget {
                       ? Icons.light_mode_outlined
                       : Icons.dark_mode_outlined,
                 ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              key: const ValueKey<String>('settings-about-tile'),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              leading: Icon(
+                Icons.info_outline_rounded,
+                color: colors.textSecondary,
+              ),
+              title: Text('关于', style: text.titleMedium),
+              subtitle: Text('版本与开发者信息', style: text.bodySmall),
+              trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const AboutPage()),
               ),
             ),
           ),

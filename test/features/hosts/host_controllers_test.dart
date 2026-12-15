@@ -103,8 +103,9 @@ void main() {
 
       final runtime = container.read(hostConnectionProvider)['host-1']!;
       expect(runtime.status.phase, HostConnectionPhase.connected);
-      expect(runtime.latencyMs, isNotNull);
+      expect(runtime.latencyMs, 42);
       expect(runtime.fingerprint, 'SHA256:test-fingerprint');
+      expect(gateway.handshakeLatencyCalls, ['host-1']);
 
       await connection.disconnect('host-1');
       expect(gateway.disconnectCalls, ['host-1']);
@@ -114,6 +115,20 @@ void main() {
       );
     },
   );
+
+  test('reconnect updates latency from latest SSH handshake', () async {
+    await seedHost();
+    final connection = container.read(hostConnectionProvider.notifier);
+    await connection.connect(host);
+    expect(container.read(hostConnectionProvider)['host-1']!.latencyMs, 42);
+
+    gateway.handshakeLatencyValue = 23;
+    await connection.reconnectActiveHosts();
+    final runtime = container.read(hostConnectionProvider)['host-1']!;
+    expect(runtime.status.phase, HostConnectionPhase.connected);
+    expect(runtime.latencyMs, 23);
+    expect(gateway.handshakeLatencyCalls, ['host-1', 'host-1']);
+  });
 
   test('connect failure surfaces backend reason in runtime state', () async {
     gateway.connectStates = <HostConnectionStatus>[

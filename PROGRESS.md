@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 10`（已完成，最新发布 `v1.1.2`）
+- **当前所处阶段**：`Step 11`（进行中，目标发布 `v1.1.3`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -179,6 +179,21 @@
 
 ---
 
+## Step 11：握手延迟、关于页、图标与细节优化
+
+**目标目录**：`lib/core/`、`lib/features/{hosts,monitor,settings,agent_console}/`、`rust/src/{ssh,api,agent}/`、`assets/branding/`、`.github/workflows/`
+
+- [x] 真实握手延迟：Rust `SessionActor` 在 `attempt_connect` 中测量 `establish_connection` 耗时并保存，新增 `host_handshake_latency_ms` FFI；Dart `HostSessionGateway.handshakeLatency` 在连接/重连完成后读取并更新 `HostRuntime.latencyMs`，移除原先基于 `startedAt` 的总耗时计算（不再包含退避等待）。
+- [x] 关于页与图标：新增 `AppInfo`（版本来自 `--dart-define=APP_VERSION`，fallback `1.1.3`；开发者 `zavier`）与 `AboutPage`；设置页新增“关于”入口；首页 AppBar 以透明背景应用图标（`assets/branding/app_icon.png`）替代“Latch”标题与说明文字；关于页展示同一图标、版本号与开发者。
+- [x] 首页卡片边距：`HostCard` 水平内边距改为左右一致 `AppSpacing.md`，使底部“进入控制台/断开连接”按钮与右上角操作按钮左右边距一致。
+- [x] 关键服务多行：服务胶囊由横向单行列表改为 `Wrap` 自动多行（最多 2 行），通过 `TextPainter` 预估胶囊宽度，超出 2 行的服务不渲染（隐藏）。
+- [x] Agent 工具调用合并：OpenCode 对话解析按用户轮次聚合连续助手消息，将连续多个工具调用合并进同一助手消息/同一“工作过程”块（Claude/Codex/Antigravity 已按轮次聚合）；补充多工具调用单块展示测试。
+- [x] CI：`APP_VERSION_NAME` 更新为 `1.1.3`，构建参数新增 `--dart-define=APP_VERSION="$VERSION_NAME"`（下次 run #13，versionCode 1013，Tag `v1.1.3`）。
+- [x] 测试：Rust 67 passed；Flutter 66 passed；`flutter analyze` 无问题；真实 OpenCode 会话验证连续工具调用聚合（单轮 19 个工具调用合并到一条助手消息）。
+- [ ] **发布验收**：推送后等待完整 CI 自动发布 `v1.1.3` 并补充 Run 与 SHA-256 记录。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -204,6 +219,8 @@
 | Step 9 | `hosts` / `settings` / `monitor` | 新增 `CredentialVault.readCredentials` 与 `HostConnectionController.connectAll` 单次生物识别并发连接；主题切换移入设置页；首页卡片与监控顶部间距压缩；sing-box 进程/二进制探测 | 满足布局、批量连接与 sing-box 显示需求 |
 | Step 10 | `agent` / `api` | `list_agent_sessions` / `load_agent_conversation` / `ensure_agent_tmux_session` 增加 `source` 参数并支持 Claude Code、Codex、Antigravity；`AgentConversationMessage` 增加 `reasoning`，`AgentToolCall` 增加 `detail` | 支持多 Agent 会话浏览、恢复与工作过程展示 |
 | Step 10 | `agent_console` / `settings` | Agent 顶部改为 Agent 下拉 + 会话标题（移除多会话胶囊），持久化上次查看会话，新增工作过程显示/折叠设置与圆角行内代码 | 按新交互重构 Agent 界面并改善阅读体验 |
+| Step 11 | `ssh` / `hosts` | 新增 `host_handshake_latency_ms` FFI；Rust 在 `attempt_connect` 记录真实建连+认证耗时；Dart 连接/重连完成后回填最近握手延迟 | 避免重连/后台恢复时延迟包含退避等待总时长 |
+| Step 11 | `settings` / `hosts` / `monitor` / `agent` | 新增关于页与 AppInfo/图标资源；首页 AppBar 改图标；卡片左右边距一致；服务胶囊最多 2 行隐藏溢出；OpenCode 连续工具调用按轮合并 | 1.1.3 界面与信息整理 |
 
 ---
 

@@ -15,6 +15,8 @@ abstract interface class HostSessionGateway {
   Future<HostConnectionStatus> reconnect(String hostId);
 
   Future<String?> hostFingerprint(String hostId);
+
+  Future<int?> handshakeLatency(String hostId);
 }
 
 class RustHostSessionGateway implements HostSessionGateway {
@@ -50,7 +52,8 @@ class RustHostSessionGateway implements HostSessionGateway {
   }
 
   @override
-  Future<void> disconnect(String hostId) => frb_session.disconnectHost(hostId: hostId);
+  Future<void> disconnect(String hostId) =>
+      frb_session.disconnectHost(hostId: hostId);
 
   @override
   Future<HostConnectionStatus> reconnect(String hostId) async {
@@ -61,6 +64,12 @@ class RustHostSessionGateway implements HostSessionGateway {
   @override
   Future<String?> hostFingerprint(String hostId) =>
       frb_session.hostFingerprint(hostId: hostId);
+
+  @override
+  Future<int?> handshakeLatency(String hostId) async {
+    final latency = await frb_session.hostHandshakeLatencyMs(hostId: hostId);
+    return latency?.toInt();
+  }
 }
 
 HostConnectionStatus mapBridgeConnectionState(frb_types.ConnectionState state) {

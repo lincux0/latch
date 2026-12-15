@@ -127,6 +127,9 @@ pub(crate) enum SessionCommand {
     Fingerprint {
         reply: oneshot::Sender<Option<String>>,
     },
+    HandshakeLatency {
+        reply: oneshot::Sender<Option<u64>>,
+    },
 }
 
 struct AgentAttachment {
@@ -144,6 +147,7 @@ struct SessionActor {
     config: Option<HostConfig>,
     auth: Option<SecretAuth>,
     fingerprint: Option<String>,
+    last_handshake_ms: Option<u64>,
     generation: u64,
     state_sinks: Vec<StreamSink<ConnectionState>>,
     retry_at: Option<Instant>,
@@ -168,6 +172,7 @@ impl SessionActor {
             config: None,
             auth: None,
             fingerprint: None,
+            last_handshake_ms: None,
             generation: 0,
             state_sinks: Vec::new(),
             retry_at: None,
@@ -310,6 +315,9 @@ impl SessionActor {
             SessionCommand::Fingerprint { reply } => {
                 let _ = reply.send(self.fingerprint.clone());
             }
+            SessionCommand::HandshakeLatency { reply } => {
+                let _ = reply.send(self.last_handshake_ms);
+            }
         }
     }
 
@@ -389,6 +397,7 @@ impl SessionActor {
         self.generation = self.generation.wrapping_add(1);
         let generation = self.generation;
 
+        let handshake_started = Instant::now();
         let (handle, observed) = {
             let auth = self
                 .auth
@@ -402,6 +411,7 @@ impl SessionActor {
             )
             .await?
         };
+        self.last_handshake_ms = Some(handshake_started.elapsed().as_millis() as u64);
 
         if let Some(observed) = observed.as_ref() {
             if let Some(stored_config) = self.config.as_mut() {
@@ -1017,6 +1027,15 @@ impl SessionHandle {
         let (reply, response) = oneshot::channel();
         self.tx
             .send(SessionCommand::Fingerprint { reply })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))
+    }
+
+    pub async fn handshake_latency_ms(&self) -> Result<Option<u64>> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::HandshakeLatency { reply })
             .await
             .map_err(|_| anyhow!("session actor stopped"))?;
         response.await.map_err(|_| anyhow!("session actor stopped"))

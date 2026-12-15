@@ -62,6 +62,9 @@ Future<CommandBlockResult> executeCommandBlock({
 Future<String?> hostFingerprint({required String hostId}) =>
     RustLib.instance.api.crateApiSessionHostFingerprint(hostId: hostId);
 
+Future<BigInt?> hostHandshakeLatencyMs({required String hostId}) =>
+    RustLib.instance.api.crateApiSessionHostHandshakeLatencyMs(hostId: hostId);
+
 Future<List<TmuxSessionInfo>> listTmuxSessions({required String hostId}) =>
     RustLib.instance.api.crateApiSessionListTmuxSessions(hostId: hostId);
 

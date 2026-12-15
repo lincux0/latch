@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/app_info.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/connection_status_banner.dart';
@@ -35,17 +36,16 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: AppSpacing.md,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text('Latch', style: context.latchText.titleLarge),
-            Text(
-              '主机 · VPS 运维与 CLI Agent 控制台',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.latchText.bodySmall,
-            ),
-          ],
+        title: Align(
+          alignment: Alignment.centerLeft,
+          child: Image.asset(
+            AppInfo.iconAsset,
+            key: const ValueKey<String>('home-app-icon'),
+            height: 38,
+            width: 38,
+            filterQuality: FilterQuality.high,
+            semanticLabel: AppInfo.name,
+          ),
         ),
         actions: <Widget>[
           IconButton(

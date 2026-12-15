@@ -315,10 +315,7 @@ void main() {
       tester,
       () => gateway.ensuredAgentSessions.contains('ses_def456'),
     );
-    await pumpUntil(
-      tester,
-      () => find.text('重构监控页').evaluate().isNotEmpty,
-    );
+    await pumpUntil(tester, () => find.text('重构监控页').evaluate().isNotEmpty);
     expect(gateway.attachedSessions.last, startsWith('latch-oc-'));
     expect(
       find.byKey(const ValueKey<String>('agent-session-title')),
@@ -354,6 +351,11 @@ void main() {
             name: 'shell',
             status: 'completed',
             detail: 'ls -la',
+          ),
+          AgentToolCallView(
+            name: 'shell',
+            status: 'completed',
+            detail: 'cat build.gradle',
           ),
         ],
         timestampMs: 200,
@@ -399,8 +401,17 @@ void main() {
       find.byKey(const ValueKey<String>('agent-work-tool-m2-0')),
       findsOneWidget,
     );
-    expect(find.text('shell · 已完成'), findsOneWidget);
+    expect(find.text('shell · 已完成'), findsNWidgets(2));
     expect(find.text('ls -la'), findsOneWidget);
+    expect(find.text('cat build.gradle'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('agent-work-tool-m2-0')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('agent-work-tool-m2-1')),
+      findsOneWidget,
+    );
 
     // Inline code renders as a rounded highlighted chip.
     final inlineCodeText = find.text('build.gradle');
@@ -540,7 +551,9 @@ void main() {
     expect(find.text('暂无 OpenCode 会话'), findsWidgets);
     expect(
       tester
-          .widget<Text>(find.byKey(const ValueKey<String>('agent-session-title')))
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('agent-session-title')),
+          )
           .data,
       '暂无 OpenCode 会话',
     );

@@ -271,7 +271,6 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
   ) async {
     await _subscriptions.remove(host.id)?.cancel();
     final gateway = ref.read(hostSessionGatewayProvider);
-    final startedAt = DateTime.now();
     final completer = Completer<HostConnectionResult>();
     var connectedSeen = false;
 
@@ -283,47 +282,10 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
               return;
             }
             final current = runtimeFor(host.id);
-            final latency = status.phase == HostConnectionPhase.connected
-                ? DateTime.now().difference(startedAt).inMilliseconds
-                : current.latencyMs;
-            _setRuntime(
-              host.id,
-              current.copyWith(status: status, latencyMs: latency),
-            );
+            _setRuntime(host.id, current.copyWith(status: status));
             if (status.phase == HostConnectionPhase.connected) {
               connectedSeen = true;
-              gateway
-                  .hostFingerprint(host.id)
-                  .then((fingerprint) {
-                    if (!ref.mounted) {
-                      return;
-                    }
-                    final latest = runtimeFor(host.id);
-                    _setRuntime(
-                      host.id,
-                      latest.copyWith(
-                        fingerprint: fingerprint ?? latest.fingerprint,
-                      ),
-                    );
-                    if (!completer.isCompleted) {
-                      completer.complete(
-                        HostConnectionResult(
-                          status: latest.status,
-                          fingerprint: fingerprint ?? latest.fingerprint,
-                        ),
-                      );
-                    }
-                  })
-                  .catchError((Object _) {
-                    if (!completer.isCompleted) {
-                      completer.complete(
-                        HostConnectionResult(
-                          status: status,
-                          fingerprint: current.fingerprint,
-                        ),
-                      );
-                    }
-                  });
+              unawaited(_resolveConnectedMetadata(host.id, current, completer));
             } else if (status.phase == HostConnectionPhase.failed &&
                 !completer.isCompleted) {
               completer.complete(
@@ -362,6 +324,41 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
         );
     _subscriptions[host.id] = subscription;
     return completer.future;
+  }
+
+  Future<void> _resolveConnectedMetadata(
+    String hostId,
+    HostRuntime fallback,
+    Completer<HostConnectionResult> completer,
+  ) async {
+    final gateway = ref.read(hostSessionGatewayProvider);
+    var fingerprint = fallback.fingerprint;
+    var latency = fallback.latencyMs;
+    try {
+      final value = await gateway.hostFingerprint(hostId);
+      if (value != null) {
+        fingerprint = value;
+      }
+    } catch (_) {}
+    try {
+      final value = await gateway.handshakeLatency(hostId);
+      if (value != null) {
+        latency = value;
+      }
+    } catch (_) {}
+    if (!ref.mounted) {
+      return;
+    }
+    final latest = runtimeFor(hostId);
+    _setRuntime(
+      hostId,
+      latest.copyWith(fingerprint: fingerprint, latencyMs: latency),
+    );
+    if (!completer.isCompleted) {
+      completer.complete(
+        HostConnectionResult(status: latest.status, fingerprint: fingerprint),
+      );
+    }
   }
 
   Future<void> disconnect(String hostId) async {
@@ -427,7 +424,22 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
           return;
         }
         final latest = runtimeFor(hostId);
-        _setRuntime(hostId, latest.copyWith(status: status));
+        var latency = latest.latencyMs;
+        if (status.phase == HostConnectionPhase.connected) {
+          try {
+            final value = await gateway.handshakeLatency(hostId);
+            if (value != null) {
+              latency = value;
+            }
+          } catch (_) {}
+          if (!ref.mounted) {
+            return;
+          }
+        }
+        _setRuntime(
+          hostId,
+          runtimeFor(hostId).copyWith(status: status, latencyMs: latency),
+        );
       } catch (error) {
         if (!ref.mounted) {
           return;

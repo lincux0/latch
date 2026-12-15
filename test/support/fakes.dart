@@ -28,6 +28,7 @@ class FakeHostSessionGateway implements HostSessionGateway {
     const HostConnectionStatus.connected(),
   ];
   String? fingerprintValue = 'SHA256:test-fingerprint';
+  int? handshakeLatencyValue = 42;
   HostConnectionStatus reconnectStatus = const HostConnectionStatus.connected();
   Completer<HostConnectionStatus>? reconnectCompleter;
 
@@ -35,6 +36,7 @@ class FakeHostSessionGateway implements HostSessionGateway {
   final List<String> disconnectCalls = <String>[];
   final List<String> reconnectCalls = <String>[];
   final List<String> fingerprintCalls = <String>[];
+  final List<String> handshakeLatencyCalls = <String>[];
   final Map<String, StreamController<HostConnectionStatus>> _controllers =
       <String, StreamController<HostConnectionStatus>>{};
 
@@ -78,6 +80,12 @@ class FakeHostSessionGateway implements HostSessionGateway {
   Future<String?> hostFingerprint(String hostId) async {
     fingerprintCalls.add(hostId);
     return fingerprintValue;
+  }
+
+  @override
+  Future<int?> handshakeLatency(String hostId) async {
+    handshakeLatencyCalls.add(hostId);
+    return handshakeLatencyValue;
   }
 
   @override

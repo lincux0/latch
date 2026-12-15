@@ -598,6 +598,24 @@ def parse_opencode():
     if not db:
         return []
     result = []
+    assistant = None
+
+    def flush_assistant():
+        nonlocal assistant
+        if assistant is not None:
+            text = "\n\n".join(assistant["texts"]).strip()
+            reasoning = "\n\n".join(assistant["reasonings"]).strip()
+            if text or reasoning or assistant["tools"]:
+                result.append({
+                    "id": assistant["id"],
+                    "role": "assistant",
+                    "text": text,
+                    "reasoning": reasoning,
+                    "tools": assistant["tools"],
+                    "time": assistant["time"],
+                })
+            assistant = None
+
     try:
         con = sqlite3.connect(db, timeout=3)
         con.execute("PRAGMA busy_timeout = 2000")
@@ -625,7 +643,15 @@ def parse_opencode():
             if mtype == "user":
                 text = str(data.get("text") or "").strip()
                 if text:
-                    result.append({"id": str(mid), "role": "user", "text": text, "reasoning": "", "tools": [], "time": timestamp})
+                    flush_assistant()
+                    result.append({
+                        "id": str(mid),
+                        "role": "user",
+                        "text": text,
+                        "reasoning": "",
+                        "tools": [],
+                        "time": timestamp,
+                    })
             elif mtype == "assistant":
                 texts = []
                 reasonings = []
@@ -668,17 +694,21 @@ def parse_opencode():
                                 piece = str(item.get("text") or "").strip()
                                 if piece:
                                     reasonings.append(piece)
-                text = "\n\n".join(texts).strip()
-                reasoning = "\n\n".join(reasonings).strip()
-                if text or reasoning or tools:
-                    result.append({
-                        "id": str(mid),
-                        "role": "assistant",
-                        "text": text,
-                        "reasoning": reasoning,
-                        "tools": tools,
-                        "time": timestamp,
-                    })
+                if texts or reasonings or tools:
+                    if assistant is None:
+                        assistant = {
+                            "id": str(mid),
+                            "texts": [],
+                            "reasonings": [],
+                            "tools": [],
+                            "time": timestamp,
+                        }
+                    elif timestamp and not assistant["time"]:
+                        assistant["time"] = timestamp
+                    assistant["texts"].extend(texts)
+                    assistant["reasonings"].extend(reasonings)
+                    assistant["tools"].extend(tools)
+        flush_assistant()
     except Exception:
         return result
     return result
