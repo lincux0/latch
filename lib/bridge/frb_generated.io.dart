@@ -44,6 +44,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AgentEnvironment dco_decode_agent_environment(dynamic raw);
+
+  @protected
   AgentUiEvent dco_decode_agent_ui_event(dynamic raw);
 
   @protected
@@ -83,6 +86,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<TmuxSessionInfo> dco_decode_list_tmux_session_info(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -93,6 +99,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SystemMetrics dco_decode_system_metrics(dynamic raw);
+
+  @protected
+  TmuxSessionInfo dco_decode_tmux_session_info(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -129,6 +138,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  AgentEnvironment sse_decode_agent_environment(SseDeserializer deserializer);
 
   @protected
   AgentUiEvent sse_decode_agent_ui_event(SseDeserializer deserializer);
@@ -172,6 +184,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<TmuxSessionInfo> sse_decode_list_tmux_session_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -182,6 +199,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SystemMetrics sse_decode_system_metrics(SseDeserializer deserializer);
+
+  @protected
+  TmuxSessionInfo sse_decode_tmux_session_info(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -224,6 +244,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_agent_environment(
+    AgentEnvironment self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_agent_ui_event(AgentUiEvent self, SseSerializer serializer);
@@ -280,6 +306,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_tmux_session_info(
+    List<TmuxSessionInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -293,6 +325,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_system_metrics(SystemMetrics self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tmux_session_info(
+    TmuxSessionInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

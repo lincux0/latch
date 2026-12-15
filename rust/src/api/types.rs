@@ -51,6 +51,21 @@ pub enum AgentUiEvent {
     RawPtyChunk(Vec<u8>),
     PromptDetected { prompt_type: String, summary: String },
     PromptCleared,
+    OutputSummary { summary: String, diff: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TmuxSessionInfo {
+    pub name: String,
+    pub attached: bool,
+    pub windows: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentEnvironment {
+    pub tmux_path: Option<String>,
+    pub shell: String,
+    pub path: String,
 }
 
 #[derive(Debug, Clone)]

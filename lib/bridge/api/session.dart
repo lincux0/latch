@@ -54,6 +54,22 @@ Future<CommandBlockResult> executeCommandBlock({
 Future<String?> hostFingerprint({required String hostId}) =>
     RustLib.instance.api.crateApiSessionHostFingerprint(hostId: hostId);
 
+Future<List<TmuxSessionInfo>> listTmuxSessions({required String hostId}) =>
+    RustLib.instance.api.crateApiSessionListTmuxSessions(hostId: hostId);
+
+Future<TmuxSessionInfo> ensureTmuxSession({
+  required String hostId,
+  required String sessionName,
+  required String workdir,
+}) => RustLib.instance.api.crateApiSessionEnsureTmuxSession(
+  hostId: hostId,
+  sessionName: sessionName,
+  workdir: workdir,
+);
+
+Future<AgentEnvironment> probeAgentEnvironment({required String hostId}) =>
+    RustLib.instance.api.crateApiSessionProbeAgentEnvironment(hostId: hostId);
+
 Stream<AgentUiEvent> attachAgentTmux({
   required String hostId,
   required String sessionName,

@@ -68,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1235907079;
+  int get rustContentHash => 373532096;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -95,6 +95,12 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiSessionDisconnectHost({required String hostId});
 
+  Future<TmuxSessionInfo> crateApiSessionEnsureTmuxSession({
+    required String hostId,
+    required String sessionName,
+    required String workdir,
+  });
+
   RiskCheckResult crateApiSessionEvaluateCommandRisk({required String command});
 
   Future<CommandBlockResult> crateApiSessionExecuteCommandBlock({
@@ -105,6 +111,14 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<String?> crateApiSessionHostFingerprint({required String hostId});
+
+  Future<List<TmuxSessionInfo>> crateApiSessionListTmuxSessions({
+    required String hostId,
+  });
+
+  Future<AgentEnvironment> crateApiSessionProbeAgentEnvironment({
+    required String hostId,
+  });
 
   Future<ConnectionState> crateApiSessionProbeOrReconnect({
     required String hostId,
@@ -254,6 +268,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "disconnect_host", argNames: ["hostId"]);
 
   @override
+  Future<TmuxSessionInfo> crateApiSessionEnsureTmuxSession({
+    required String hostId,
+    required String sessionName,
+    required String workdir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(hostId, serializer);
+          sse_encode_String(sessionName, serializer);
+          sse_encode_String(workdir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_tmux_session_info,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSessionEnsureTmuxSessionConstMeta,
+        argValues: [hostId, sessionName, workdir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionEnsureTmuxSessionConstMeta =>
+      const TaskConstMeta(
+        debugName: "ensure_tmux_session",
+        argNames: ["hostId", "sessionName", "workdir"],
+      );
+
+  @override
   RiskCheckResult crateApiSessionEvaluateCommandRisk({
     required String command,
   }) {
@@ -262,7 +313,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(command, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_risk_check_result,
@@ -299,7 +350,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 6,
             port: port_,
           );
         },
@@ -330,7 +381,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 7,
             port: port_,
           );
         },
@@ -349,6 +400,72 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "host_fingerprint", argNames: ["hostId"]);
 
   @override
+  Future<List<TmuxSessionInfo>> crateApiSessionListTmuxSessions({
+    required String hostId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(hostId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_tmux_session_info,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSessionListTmuxSessionsConstMeta,
+        argValues: [hostId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionListTmuxSessionsConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_tmux_sessions",
+        argNames: ["hostId"],
+      );
+
+  @override
+  Future<AgentEnvironment> crateApiSessionProbeAgentEnvironment({
+    required String hostId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(hostId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_agent_environment,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSessionProbeAgentEnvironmentConstMeta,
+        argValues: [hostId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionProbeAgentEnvironmentConstMeta =>
+      const TaskConstMeta(
+        debugName: "probe_agent_environment",
+        argNames: ["hostId"],
+      );
+
+  @override
   Future<ConnectionState> crateApiSessionProbeOrReconnect({
     required String hostId,
   }) {
@@ -360,7 +477,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 10,
             port: port_,
           );
         },
@@ -393,7 +510,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 11,
             port: port_,
           );
         },
@@ -427,7 +544,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 12,
             port: port_,
           );
         },
@@ -464,7 +581,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 13,
             port: port_,
           );
         },
@@ -502,7 +619,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 11,
+              funcId: 14,
               port: port_,
             );
           },
@@ -562,6 +679,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AgentEnvironment dco_decode_agent_environment(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return AgentEnvironment(
+      tmuxPath: dco_decode_opt_String(arr[0]),
+      shell: dco_decode_String(arr[1]),
+      path: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
   AgentUiEvent dco_decode_agent_ui_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     switch (raw[0]) {
@@ -576,6 +706,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         );
       case 2:
         return AgentUiEvent_PromptCleared();
+      case 3:
+        return AgentUiEvent_OutputSummary(
+          summary: dco_decode_String(raw[1]),
+          diff: dco_decode_String(raw[2]),
+        );
       default:
         throw Exception("unreachable");
     }
@@ -692,6 +827,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TmuxSessionInfo> dco_decode_list_tmux_session_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_tmux_session_info).toList();
+  }
+
+  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
@@ -732,6 +873,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       diskRootPercent: dco_decode_f_32(arr[6]),
       netRxKbps: dco_decode_f_32(arr[7]),
       netTxKbps: dco_decode_f_32(arr[8]),
+    );
+  }
+
+  @protected
+  TmuxSessionInfo dco_decode_tmux_session_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return TmuxSessionInfo(
+      name: dco_decode_String(arr[0]),
+      attached: dco_decode_bool(arr[1]),
+      windows: dco_decode_u_32(arr[2]),
     );
   }
 
@@ -804,6 +958,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AgentEnvironment sse_decode_agent_environment(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_tmuxPath = sse_decode_opt_String(deserializer);
+    var var_shell = sse_decode_String(deserializer);
+    var var_path = sse_decode_String(deserializer);
+    return AgentEnvironment(
+      tmuxPath: var_tmuxPath,
+      shell: var_shell,
+      path: var_path,
+    );
+  }
+
+  @protected
   AgentUiEvent sse_decode_agent_ui_event(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -821,6 +988,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         );
       case 2:
         return AgentUiEvent_PromptCleared();
+      case 3:
+        var var_summary = sse_decode_String(deserializer);
+        var var_diff = sse_decode_String(deserializer);
+        return AgentUiEvent_OutputSummary(summary: var_summary, diff: var_diff);
       default:
         throw UnimplementedError('');
     }
@@ -951,6 +1122,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TmuxSessionInfo> sse_decode_list_tmux_session_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TmuxSessionInfo>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_tmux_session_info(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1003,6 +1188,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       diskRootPercent: var_diskRootPercent,
       netRxKbps: var_netRxKbps,
       netTxKbps: var_netTxKbps,
+    );
+  }
+
+  @protected
+  TmuxSessionInfo sse_decode_tmux_session_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_attached = sse_decode_bool(deserializer);
+    var var_windows = sse_decode_u_32(deserializer);
+    return TmuxSessionInfo(
+      name: var_name,
+      attached: var_attached,
+      windows: var_windows,
     );
   }
 
@@ -1102,6 +1300,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_agent_environment(
+    AgentEnvironment self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.tmuxPath, serializer);
+    sse_encode_String(self.shell, serializer);
+    sse_encode_String(self.path, serializer);
+  }
+
+  @protected
   void sse_encode_agent_ui_event(AgentUiEvent self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
@@ -1117,6 +1326,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(summary, serializer);
       case AgentUiEvent_PromptCleared():
         sse_encode_i_32(2, serializer);
+      case AgentUiEvent_OutputSummary(summary: final summary, diff: final diff):
+        sse_encode_i_32(3, serializer);
+        sse_encode_String(summary, serializer);
+        sse_encode_String(diff, serializer);
     }
   }
 
@@ -1238,6 +1451,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_tmux_session_info(
+    List<TmuxSessionInfo> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_tmux_session_info(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1276,6 +1501,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_32(self.diskRootPercent, serializer);
     sse_encode_f_32(self.netRxKbps, serializer);
     sse_encode_f_32(self.netTxKbps, serializer);
+  }
+
+  @protected
+  void sse_encode_tmux_session_info(
+    TmuxSessionInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_bool(self.attached, serializer);
+    sse_encode_u_32(self.windows, serializer);
   }
 
   @protected

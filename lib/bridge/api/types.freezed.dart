@@ -56,13 +56,14 @@ extension AgentUiEventPatterns on AgentUiEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AgentUiEvent_RawPtyChunk value)?  rawPtyChunk,TResult Function( AgentUiEvent_PromptDetected value)?  promptDetected,TResult Function( AgentUiEvent_PromptCleared value)?  promptCleared,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AgentUiEvent_RawPtyChunk value)?  rawPtyChunk,TResult Function( AgentUiEvent_PromptDetected value)?  promptDetected,TResult Function( AgentUiEvent_PromptCleared value)?  promptCleared,TResult Function( AgentUiEvent_OutputSummary value)?  outputSummary,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
 return rawPtyChunk(_that);case AgentUiEvent_PromptDetected() when promptDetected != null:
 return promptDetected(_that);case AgentUiEvent_PromptCleared() when promptCleared != null:
-return promptCleared(_that);case _:
+return promptCleared(_that);case AgentUiEvent_OutputSummary() when outputSummary != null:
+return outputSummary(_that);case _:
   return orElse();
 
 }
@@ -80,13 +81,14 @@ return promptCleared(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AgentUiEvent_RawPtyChunk value)  rawPtyChunk,required TResult Function( AgentUiEvent_PromptDetected value)  promptDetected,required TResult Function( AgentUiEvent_PromptCleared value)  promptCleared,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AgentUiEvent_RawPtyChunk value)  rawPtyChunk,required TResult Function( AgentUiEvent_PromptDetected value)  promptDetected,required TResult Function( AgentUiEvent_PromptCleared value)  promptCleared,required TResult Function( AgentUiEvent_OutputSummary value)  outputSummary,}){
 final _that = this;
 switch (_that) {
 case AgentUiEvent_RawPtyChunk():
 return rawPtyChunk(_that);case AgentUiEvent_PromptDetected():
 return promptDetected(_that);case AgentUiEvent_PromptCleared():
-return promptCleared(_that);}
+return promptCleared(_that);case AgentUiEvent_OutputSummary():
+return outputSummary(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -100,13 +102,14 @@ return promptCleared(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AgentUiEvent_RawPtyChunk value)?  rawPtyChunk,TResult? Function( AgentUiEvent_PromptDetected value)?  promptDetected,TResult? Function( AgentUiEvent_PromptCleared value)?  promptCleared,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AgentUiEvent_RawPtyChunk value)?  rawPtyChunk,TResult? Function( AgentUiEvent_PromptDetected value)?  promptDetected,TResult? Function( AgentUiEvent_PromptCleared value)?  promptCleared,TResult? Function( AgentUiEvent_OutputSummary value)?  outputSummary,}){
 final _that = this;
 switch (_that) {
 case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
 return rawPtyChunk(_that);case AgentUiEvent_PromptDetected() when promptDetected != null:
 return promptDetected(_that);case AgentUiEvent_PromptCleared() when promptCleared != null:
-return promptCleared(_that);case _:
+return promptCleared(_that);case AgentUiEvent_OutputSummary() when outputSummary != null:
+return outputSummary(_that);case _:
   return null;
 
 }
@@ -123,12 +126,13 @@ return promptCleared(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( Uint8List field0)?  rawPtyChunk,TResult Function( String promptType,  String summary)?  promptDetected,TResult Function()?  promptCleared,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( Uint8List field0)?  rawPtyChunk,TResult Function( String promptType,  String summary)?  promptDetected,TResult Function()?  promptCleared,TResult Function( String summary,  String diff)?  outputSummary,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
 return rawPtyChunk(_that.field0);case AgentUiEvent_PromptDetected() when promptDetected != null:
 return promptDetected(_that.promptType,_that.summary);case AgentUiEvent_PromptCleared() when promptCleared != null:
-return promptCleared();case _:
+return promptCleared();case AgentUiEvent_OutputSummary() when outputSummary != null:
+return outputSummary(_that.summary,_that.diff);case _:
   return orElse();
 
 }
@@ -146,12 +150,13 @@ return promptCleared();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( Uint8List field0)  rawPtyChunk,required TResult Function( String promptType,  String summary)  promptDetected,required TResult Function()  promptCleared,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( Uint8List field0)  rawPtyChunk,required TResult Function( String promptType,  String summary)  promptDetected,required TResult Function()  promptCleared,required TResult Function( String summary,  String diff)  outputSummary,}) {final _that = this;
 switch (_that) {
 case AgentUiEvent_RawPtyChunk():
 return rawPtyChunk(_that.field0);case AgentUiEvent_PromptDetected():
 return promptDetected(_that.promptType,_that.summary);case AgentUiEvent_PromptCleared():
-return promptCleared();}
+return promptCleared();case AgentUiEvent_OutputSummary():
+return outputSummary(_that.summary,_that.diff);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -165,12 +170,13 @@ return promptCleared();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( Uint8List field0)?  rawPtyChunk,TResult? Function( String promptType,  String summary)?  promptDetected,TResult? Function()?  promptCleared,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( Uint8List field0)?  rawPtyChunk,TResult? Function( String promptType,  String summary)?  promptDetected,TResult? Function()?  promptCleared,TResult? Function( String summary,  String diff)?  outputSummary,}) {final _that = this;
 switch (_that) {
 case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
 return rawPtyChunk(_that.field0);case AgentUiEvent_PromptDetected() when promptDetected != null:
 return promptDetected(_that.promptType,_that.summary);case AgentUiEvent_PromptCleared() when promptCleared != null:
-return promptCleared();case _:
+return promptCleared();case AgentUiEvent_OutputSummary() when outputSummary != null:
+return outputSummary(_that.summary,_that.diff);case _:
   return null;
 
 }
@@ -347,6 +353,76 @@ String toString() {
 
 
 
+
+/// @nodoc
+
+
+class AgentUiEvent_OutputSummary extends AgentUiEvent {
+  const AgentUiEvent_OutputSummary({required this.summary, required this.diff}): super._();
+  
+
+ final  String summary;
+ final  String diff;
+
+/// Create a copy of AgentUiEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$AgentUiEvent_OutputSummaryCopyWith<AgentUiEvent_OutputSummary> get copyWith => _$AgentUiEvent_OutputSummaryCopyWithImpl<AgentUiEvent_OutputSummary>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is AgentUiEvent_OutputSummary&&(identical(other.summary, summary) || other.summary == summary)&&(identical(other.diff, diff) || other.diff == diff));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,summary,diff);
+}
+
+@override
+String toString() {
+    return 'AgentUiEvent.outputSummary(summary: $summary, diff: $diff)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $AgentUiEvent_OutputSummaryCopyWith<$Res> implements $AgentUiEventCopyWith<$Res> {
+  factory $AgentUiEvent_OutputSummaryCopyWith(AgentUiEvent_OutputSummary value, $Res Function(AgentUiEvent_OutputSummary) _then) = _$AgentUiEvent_OutputSummaryCopyWithImpl;
+@useResult
+$Res call({
+ String summary, String diff
+});
+
+
+
+
+}
+/// @nodoc
+class _$AgentUiEvent_OutputSummaryCopyWithImpl<$Res>
+    implements $AgentUiEvent_OutputSummaryCopyWith<$Res> {
+  _$AgentUiEvent_OutputSummaryCopyWithImpl(this._self, this._then);
+
+  final AgentUiEvent_OutputSummary _self;
+  final $Res Function(AgentUiEvent_OutputSummary) _then;
+
+/// Create a copy of AgentUiEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? summary = null,Object? diff = null,}) {
+  return _then(AgentUiEvent_OutputSummary(
+summary: null == summary ? _self.summary : summary // ignore: cast_nullable_to_non_nullable
+as String,diff: null == diff ? _self.diff : diff // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
 
 /// @nodoc
 mixin _$ConnectionState {

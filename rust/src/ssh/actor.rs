@@ -11,7 +11,12 @@ use russh::Disconnect;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, timeout};
 
-use crate::api::types::{CommandBlockResult, ConnectionState, HostConfig, SystemMetrics};
+use crate::agent::{
+    build_attach_command, clamp_rows, clamp_virtual_width, spawn_agent_pty, AgentPtyCommand,
+};
+use crate::api::types::{
+    AgentUiEvent, CommandBlockResult, ConnectionState, HostConfig, SystemMetrics,
+};
 use crate::frb_generated::StreamSink;
 use crate::monitor::{parse_sample, MonitorCalculator, MONITOR_SAMPLE_SCRIPT};
 use crate::security::SecretAuth;
@@ -99,9 +104,30 @@ pub(crate) enum SessionCommand {
         sink: StreamSink<SystemMetrics>,
         reply: oneshot::Sender<Result<()>>,
     },
+    AttachAgent {
+        session_name: String,
+        cols: u16,
+        rows: u16,
+        event_sink: StreamSink<AgentUiEvent>,
+        reply: oneshot::Sender<Result<()>>,
+    },
+    SendAgentInput {
+        data: Vec<u8>,
+        use_bracketed_paste: bool,
+        reply: oneshot::Sender<Result<()>>,
+    },
+    ResizeAgent {
+        cols: u16,
+        rows: u16,
+        reply: oneshot::Sender<Result<()>>,
+    },
     Fingerprint {
         reply: oneshot::Sender<Option<String>>,
     },
+}
+
+struct AgentAttachment {
+    control: mpsc::Sender<AgentPtyCommand>,
 }
 
 struct SessionActor {
@@ -119,6 +145,7 @@ struct SessionActor {
     state_sinks: Vec<StreamSink<ConnectionState>>,
     retry_at: Option<Instant>,
     monitor: Option<MonitorState>,
+    agent: Option<AgentAttachment>,
 }
 
 impl SessionActor {
@@ -142,6 +169,7 @@ impl SessionActor {
             state_sinks: Vec::new(),
             retry_at: None,
             monitor: None,
+            agent: None,
         }
     }
 
@@ -223,6 +251,7 @@ impl SessionActor {
                 self.generation = self.generation.wrapping_add(1);
                 self.auth = None;
                 self.monitor = None;
+                self.agent = None;
                 self.retry_at = None;
                 self.gate.finish();
                 self.fsm.on_disconnect();
@@ -247,6 +276,32 @@ impl SessionActor {
                 reply,
             } => {
                 let result = self.subscribe_monitor(interval_secs, sink);
+                let _ = reply.send(result);
+            }
+            SessionCommand::AttachAgent {
+                session_name,
+                cols,
+                rows,
+                event_sink,
+                reply,
+            } => {
+                let result = self
+                    .attach_agent(session_name, cols, rows, event_sink)
+                    .await;
+                let _ = reply.send(result);
+            }
+            SessionCommand::SendAgentInput {
+                data,
+                use_bracketed_paste,
+                reply,
+            } => {
+                let result = self
+                    .send_agent_input(data, use_bracketed_paste)
+                    .await;
+                let _ = reply.send(result);
+            }
+            SessionCommand::ResizeAgent { cols, rows, reply } => {
+                let result = self.resize_agent(cols, rows).await;
                 let _ = reply.send(result);
             }
             SessionCommand::Fingerprint { reply } => {
@@ -415,6 +470,91 @@ impl SessionActor {
         self.monitor.is_some() && matches!(self.fsm.state(), ConnectionState::Connected)
     }
 
+    async fn attach_agent(
+        &mut self,
+        session_name: String,
+        cols: u16,
+        rows: u16,
+        event_sink: StreamSink<AgentUiEvent>,
+    ) -> Result<()> {
+        if !matches!(self.fsm.state(), ConnectionState::Connected) {
+            bail!("host is not connected");
+        }
+        let handle = self
+            .handle
+            .as_ref()
+            .ok_or_else(|| anyhow!("SSH handle is not available"))?;
+        let cols = clamp_virtual_width(cols);
+        let rows = clamp_rows(rows);
+        let channel = handle
+            .channel_open_session()
+            .await
+            .map_err(|error| anyhow!("failed to open PTY channel: {error:?}"))?;
+
+        if let Err(error) = channel
+            .request_pty(
+                true,
+                "xterm-256color",
+                cols as u32,
+                rows as u32,
+                0,
+                0,
+                &[],
+            )
+            .await
+        {
+            let _ = channel.close().await;
+            bail!("failed to request PTY: {error:?}");
+        }
+
+        let command = build_attach_command(&session_name);
+        if let Err(error) = channel.exec(true, command.as_bytes().to_vec()).await {
+            let _ = channel.close().await;
+            bail!("failed to attach tmux: {error:?}");
+        }
+
+        let control = spawn_agent_pty(channel, cols, rows, event_sink);
+        if let Some(old) = self.agent.take() {
+            let _ = old.control.try_send(AgentPtyCommand::Close);
+        }
+        self.agent = Some(AgentAttachment { control });
+        Ok(())
+    }
+
+    async fn send_agent_input(
+        &mut self,
+        data: Vec<u8>,
+        use_bracketed_paste: bool,
+    ) -> Result<()> {
+        let agent = self
+            .agent
+            .as_ref()
+            .ok_or_else(|| anyhow!("agent PTY is not attached"))?;
+        agent
+            .control
+            .send(AgentPtyCommand::Input {
+                data,
+                use_bracketed_paste,
+            })
+            .await
+            .map_err(|_| anyhow!("agent PTY task stopped"))
+    }
+
+    async fn resize_agent(&mut self, cols: u16, rows: u16) -> Result<()> {
+        let agent = self
+            .agent
+            .as_ref()
+            .ok_or_else(|| anyhow!("agent PTY is not attached"))?;
+        agent
+            .control
+            .send(AgentPtyCommand::Resize {
+                cols: clamp_virtual_width(cols),
+                rows: clamp_rows(rows),
+            })
+            .await
+            .map_err(|_| anyhow!("agent PTY task stopped"))
+    }
+
     async fn poll_monitor(&mut self) {
         let Some(interval) = self.monitor.as_ref().map(|monitor| monitor.interval) else {
             return;
@@ -490,6 +630,7 @@ impl SessionActor {
         }
         let _ = reason;
         self.handle = None;
+        self.agent = None;
         self.generation = self.generation.wrapping_add(1);
         self.fsm.begin_reconnect();
         let _ = self.gate.try_begin();
@@ -734,6 +875,53 @@ impl SessionHandle {
                 sink,
                 reply,
             })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
+    pub async fn attach_agent(
+        &self,
+        session_name: String,
+        cols: u16,
+        rows: u16,
+        event_sink: StreamSink<AgentUiEvent>,
+    ) -> Result<()> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::AttachAgent {
+                session_name,
+                cols,
+                rows,
+                event_sink,
+                reply,
+            })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
+    pub async fn send_agent_input(
+        &self,
+        data: Vec<u8>,
+        use_bracketed_paste: bool,
+    ) -> Result<()> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::SendAgentInput {
+                data,
+                use_bracketed_paste,
+                reply,
+            })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
+    pub async fn resize_agent(&self, cols: u16, rows: u16) -> Result<()> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::ResizeAgent { cols, rows, reply })
             .await
             .map_err(|_| anyhow!("session actor stopped"))?;
         response.await.map_err(|_| anyhow!("session actor stopped"))?

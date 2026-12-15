@@ -2,8 +2,8 @@ use crate::frb_generated::StreamSink;
 use flutter_rust_bridge::frb;
 
 use super::types::{
-    AgentUiEvent, AuthPayload, CommandBlockResult, ConnectionState, HostConfig, RiskCheckResult,
-    SystemMetrics,
+    AgentEnvironment, AgentUiEvent, AuthPayload, CommandBlockResult, ConnectionState, HostConfig,
+    RiskCheckResult, SystemMetrics, TmuxSessionInfo,
 };
 
 pub async fn connect_host(
@@ -74,6 +74,55 @@ pub async fn host_fingerprint(host_id: String) -> anyhow::Result<Option<String>>
     handle.fingerprint().await
 }
 
+pub async fn list_tmux_sessions(host_id: String) -> anyhow::Result<Vec<TmuxSessionInfo>> {
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    let command = crate::agent::build_list_sessions_command();
+    let output = handle.exec(command, 10).await?;
+    Ok(crate::agent::parse_list_sessions(&output.stdout))
+}
+
+pub async fn ensure_tmux_session(
+    host_id: String,
+    session_name: String,
+    workdir: String,
+) -> anyhow::Result<TmuxSessionInfo> {
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    let command = crate::agent::build_ensure_session_command(&session_name, &workdir);
+    let output = handle.exec(command, 15).await?;
+    if output.exit_code != 0 {
+        anyhow::bail!(
+            "failed to create tmux session: {}",
+            output.stderr.trim()
+        );
+    }
+    let sessions = {
+        let list_command = crate::agent::build_list_sessions_command();
+        let list_output = handle.exec(list_command, 10).await?;
+        crate::agent::parse_list_sessions(&list_output.stdout)
+    };
+    Ok(sessions
+        .into_iter()
+        .find(|session| session.name == session_name)
+        .unwrap_or(TmuxSessionInfo {
+            name: session_name,
+            attached: false,
+            windows: 1,
+        }))
+}
+
+pub async fn probe_agent_environment(host_id: String) -> anyhow::Result<AgentEnvironment> {
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    let command = crate::agent::build_probe_environment_command();
+    let output = handle.exec(command, 10).await?;
+    Ok(crate::agent::parse_environment(&output.stdout))
+}
+
 pub async fn attach_agent_tmux(
     host_id: String,
     session_name: String,
@@ -81,8 +130,10 @@ pub async fn attach_agent_tmux(
     rows: u16,
     event_sink: StreamSink<AgentUiEvent>,
 ) -> anyhow::Result<()> {
-    let _ = (host_id, session_name, cols, rows, event_sink);
-    Err(anyhow::anyhow!("attach_agent_tmux is not implemented yet"))
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    handle.attach_agent(session_name, cols, rows, event_sink).await
 }
 
 pub async fn send_agent_input(
@@ -90,11 +141,15 @@ pub async fn send_agent_input(
     data: Vec<u8>,
     use_bracketed_paste: bool,
 ) -> anyhow::Result<()> {
-    let _ = (host_id, data, use_bracketed_paste);
-    Err(anyhow::anyhow!("send_agent_input is not implemented yet"))
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    handle.send_agent_input(data, use_bracketed_paste).await
 }
 
 pub async fn resize_agent_pty(host_id: String, cols: u16, rows: u16) -> anyhow::Result<()> {
-    let _ = (host_id, cols, rows);
-    Err(anyhow::anyhow!("resize_agent_pty is not implemented yet"))
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    handle.resize_agent(cols, rows).await
 }

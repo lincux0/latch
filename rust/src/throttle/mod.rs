@@ -11,6 +11,38 @@ pub const MAX_FLUSH_INTERVAL: Duration = Duration::from_millis(33);
 pub const DEFAULT_FLUSH_INTERVAL: Duration = Duration::from_millis(24);
 pub const DEFAULT_MAX_BATCH_BYTES: usize = 32 * 1024;
 
+/// Synchronous byte coalescer used by the PTY raw track.
+#[derive(Debug)]
+pub struct ByteBatchBuffer {
+    buffer: VecDeque<u8>,
+    max_batch_bytes: usize,
+}
+
+impl ByteBatchBuffer {
+    pub fn new(max_batch_bytes: usize) -> Self {
+        Self {
+            buffer: VecDeque::new(),
+            max_batch_bytes: max_batch_bytes.max(1),
+        }
+    }
+
+    pub fn push(&mut self, data: &[u8]) {
+        self.buffer.extend(data.iter().copied());
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.buffer.is_empty()
+    }
+
+    pub fn take_batch(&mut self) -> Option<Vec<u8>> {
+        if self.buffer.is_empty() {
+            return None;
+        }
+        let take = self.buffer.len().min(self.max_batch_bytes);
+        Some(self.buffer.drain(..take).collect())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ThrottleConfig {
     pub flush_interval: Duration,
@@ -215,6 +247,17 @@ mod tests {
 
         drop(input_tx);
         handle.await.unwrap();
+    }
+
+    #[test]
+    fn byte_batch_buffer_caps_each_batch() {
+        let mut buffer = ByteBatchBuffer::new(4);
+        buffer.push(b"abcdefghij");
+        assert_eq!(buffer.take_batch().unwrap(), b"abcd");
+        assert_eq!(buffer.take_batch().unwrap(), b"efgh");
+        assert_eq!(buffer.take_batch().unwrap(), b"ij");
+        assert!(buffer.take_batch().is_none());
+        assert!(buffer.is_empty());
     }
 
     #[tokio::test]

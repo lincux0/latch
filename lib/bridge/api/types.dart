@@ -9,7 +9,31 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `zeroize`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `zeroize`
+
+class AgentEnvironment {
+  final String? tmuxPath;
+  final String shell;
+  final String path;
+
+  const AgentEnvironment({
+    this.tmuxPath,
+    required this.shell,
+    required this.path,
+  });
+
+  @override
+  int get hashCode => tmuxPath.hashCode ^ shell.hashCode ^ path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AgentEnvironment &&
+          runtimeType == other.runtimeType &&
+          tmuxPath == other.tmuxPath &&
+          shell == other.shell &&
+          path == other.path;
+}
 
 @freezed
 sealed class AgentUiEvent with _$AgentUiEvent {
@@ -22,6 +46,10 @@ sealed class AgentUiEvent with _$AgentUiEvent {
     required String summary,
   }) = AgentUiEvent_PromptDetected;
   const factory AgentUiEvent.promptCleared() = AgentUiEvent_PromptCleared;
+  const factory AgentUiEvent.outputSummary({
+    required String summary,
+    required String diff,
+  }) = AgentUiEvent_OutputSummary;
 }
 
 class AuthPayload {
@@ -203,4 +231,28 @@ class SystemMetrics {
           diskRootPercent == other.diskRootPercent &&
           netRxKbps == other.netRxKbps &&
           netTxKbps == other.netTxKbps;
+}
+
+class TmuxSessionInfo {
+  final String name;
+  final bool attached;
+  final int windows;
+
+  const TmuxSessionInfo({
+    required this.name,
+    required this.attached,
+    required this.windows,
+  });
+
+  @override
+  int get hashCode => name.hashCode ^ attached.hashCode ^ windows.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TmuxSessionInfo &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          attached == other.attached &&
+          windows == other.windows;
 }

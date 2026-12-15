@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 2`（已完成，待 Step 3）
+- **当前所处阶段**：`Step 3`（已完成，待 Step 4）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -41,13 +41,13 @@
 
 **目标目录**：`rust/src/agent/`、`rust/src/api/`
 
-- [ ] 前置检查：查阅本地 `vt100-0.18.1` 真实 API 签名。
-- [ ] 实现 `tmux` 会话管理：会话列表探测、按工作目录自动附着/新建、登录 Shell 路径探测（兼容 `~/.local/bin`、`~/.cargo/bin`）。
-- [ ] 封装交互式 PTY 通道：支持 80–100 列虚拟宽屏、窗口 Resize、Bracketed Paste 多行/中文安全写入。
-- [ ] 基于 `vt100` 实现无头终端解析：过滤刷屏噪声、提取输出/Diff 摘要、识别 `[y/N]` 与权限审批提示并抛出结构化事件。
-- [ ] 接入 `throttle` 模块实现双轨输出流（节流原始字节流供 `xterm` + 结构化审批事件流）并暴露 FFI。
-- [ ] 编写单元测试：Bracketed Paste 转义、ANSI 去噪、典型审批提示识别、`tmux` 防注入转义。
-- [ ] **Step 3 门禁验收**：`cargo test` / `cargo check` / `flutter analyze` 全绿通过。
+- [x] 前置检查：查阅本地 `vt100-0.18.1` 真实 API 签名（`Parser::process` / `Screen::rows` / `Screen::contents_diff`）。
+- [x] 实现 `tmux` 会话管理：`list_tmux_sessions` / `ensure_tmux_session` / `probe_agent_environment`，自动附着或按工作目录新建；PATH 前置兼容 `~/.local/bin`、`~/.cargo/bin`。
+- [x] 封装交互式 PTY 通道：80–100 列虚拟宽屏、Resize、Bracketed Paste（自动追加单独 `\r`）、UTF-8 多行/中文安全写入。
+- [x] 基于 `vt100` 实现无头终端解析：过滤 spinner/ANSI 噪声，输出 `OutputSummary { summary, diff }`，识别 `[y/N]`、审批菜单与权限提示并发出 `PromptDetected` / `PromptCleared`。
+- [x] 接入 `throttle` 模块实现双轨输出流：24ms/32KB 原始字节合并发给 `xterm`，同步输出结构化审批/摘要事件，FFI 已暴露。
+- [x] 编写单元测试：Bracketed Paste/中文、ANSI 去噪、spinner 过滤、典型审批提示、`Permission denied` 反例、tmux 防注入、会话/环境解析、批处理上限（新增 17 个，总计 60 个）。
+- [x] **Step 3 门禁验收**：`cargo test`（60 passed）/ `cargo check` / `flutter analyze` 全绿通过。
 - [ ] **Git 检查点**：`feat(step-3): ...`（Commit: `待填写`）
 
 ---
@@ -115,6 +115,8 @@
 | Step 0 | `security` / `api` | 将 `ZeroizeOnDrop` 移至内部 `SecretAuth`，`AuthPayload` 保持纯 FFI DTO | 规避 FRB 按值移动字段与 `Drop` 的编译冲突 |
 | Step 2 | `ssh` / `api` | `HostConfig` 增加 `known_host_fingerprint`；`execute_command_block` 增加 `confirmed`；新增 disconnect/reconnect/host_fingerprint FFI | 支持 TOFU/指纹阻断、高危确认门禁与前台恢复 |
 | Step 2 | `ssh` | `SecretAuth` 仅由 Actor 持有以支持静默重连，手动断开/替换/销毁时 ZeroizeOnDrop，全程无 clone | 兼顾弱网自动重连与凭证内存生命周期 |
+| Step 3 | `agent` / `api` | `AgentUiEvent` 增加 `OutputSummary { summary, diff }`；新增 tmux 列表/ensure 与环境探测 FFI | 为辅助视图提供结构化摘要与工作目录会话管理 |
+| Step 3 | `agent` | tmux 参数统一 `shell_quote`，PTY 宽度限制 80–100 列，原始轨复用 `throttle::ByteBatchBuffer` | 防止命令注入、保证窄屏可读性并限制 FFI 高频调用 |
 
 ---
 
