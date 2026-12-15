@@ -15,6 +15,7 @@ class AgentConversationMessage {
   final String id;
   final String role;
   final String text;
+  final String reasoning;
   final List<AgentToolCall> toolCalls;
   final PlatformInt64 timestampMs;
 
@@ -22,6 +23,7 @@ class AgentConversationMessage {
     required this.id,
     required this.role,
     required this.text,
+    required this.reasoning,
     required this.toolCalls,
     required this.timestampMs,
   });
@@ -31,6 +33,7 @@ class AgentConversationMessage {
       id.hashCode ^
       role.hashCode ^
       text.hashCode ^
+      reasoning.hashCode ^
       toolCalls.hashCode ^
       timestampMs.hashCode;
 
@@ -42,6 +45,7 @@ class AgentConversationMessage {
           id == other.id &&
           role == other.role &&
           text == other.text &&
+          reasoning == other.reasoning &&
           toolCalls == other.toolCalls &&
           timestampMs == other.timestampMs;
 }
@@ -108,11 +112,16 @@ class AgentSessionInfo {
 class AgentToolCall {
   final String name;
   final String status;
+  final String detail;
 
-  const AgentToolCall({required this.name, required this.status});
+  const AgentToolCall({
+    required this.name,
+    required this.status,
+    required this.detail,
+  });
 
   @override
-  int get hashCode => name.hashCode ^ status.hashCode;
+  int get hashCode => name.hashCode ^ status.hashCode ^ detail.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -120,7 +129,8 @@ class AgentToolCall {
       other is AgentToolCall &&
           runtimeType == other.runtimeType &&
           name == other.name &&
-          status == other.status;
+          status == other.status &&
+          detail == other.detail;
 }
 
 @freezed

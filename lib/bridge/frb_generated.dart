@@ -68,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -495667216;
+  int get rustContentHash => 54797163;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -95,8 +95,9 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiSessionDisconnectHost({required String hostId});
 
-  Future<TmuxSessionInfo> crateApiSessionEnsureOpencodeTmuxSession({
+  Future<TmuxSessionInfo> crateApiSessionEnsureAgentTmuxSession({
     required String hostId,
+    required String source,
     required String sessionId,
     required String directory,
   });
@@ -120,6 +121,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<List<AgentSessionInfo>> crateApiSessionListAgentSessions({
     required String hostId,
+    required String source,
     required int limit,
   });
 
@@ -129,6 +131,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<List<AgentConversationMessage>> crateApiSessionLoadAgentConversation({
     required String hostId,
+    required String source,
     required String sessionId,
     required int limit,
   });
@@ -290,8 +293,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "disconnect_host", argNames: ["hostId"]);
 
   @override
-  Future<TmuxSessionInfo> crateApiSessionEnsureOpencodeTmuxSession({
+  Future<TmuxSessionInfo> crateApiSessionEnsureAgentTmuxSession({
     required String hostId,
+    required String source,
     required String sessionId,
     required String directory,
   }) {
@@ -300,6 +304,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(hostId, serializer);
+          sse_encode_String(source, serializer);
           sse_encode_String(sessionId, serializer);
           sse_encode_String(directory, serializer);
           pdeCallFfi(
@@ -313,17 +318,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_tmux_session_info,
           decodeErrorData: sse_decode_AnyhowException,
         ),
-        constMeta: kCrateApiSessionEnsureOpencodeTmuxSessionConstMeta,
-        argValues: [hostId, sessionId, directory],
+        constMeta: kCrateApiSessionEnsureAgentTmuxSessionConstMeta,
+        argValues: [hostId, source, sessionId, directory],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiSessionEnsureOpencodeTmuxSessionConstMeta =>
+  TaskConstMeta get kCrateApiSessionEnsureAgentTmuxSessionConstMeta =>
       const TaskConstMeta(
-        debugName: "ensure_opencode_tmux_session",
-        argNames: ["hostId", "sessionId", "directory"],
+        debugName: "ensure_agent_tmux_session",
+        argNames: ["hostId", "source", "sessionId", "directory"],
       );
 
   @override
@@ -461,6 +466,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<List<AgentSessionInfo>> crateApiSessionListAgentSessions({
     required String hostId,
+    required String source,
     required int limit,
   }) {
     return handler.executeNormal(
@@ -468,6 +474,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(hostId, serializer);
+          sse_encode_String(source, serializer);
           sse_encode_u_32(limit, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -481,7 +488,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiSessionListAgentSessionsConstMeta,
-        argValues: [hostId, limit],
+        argValues: [hostId, source, limit],
         apiImpl: this,
       ),
     );
@@ -490,7 +497,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionListAgentSessionsConstMeta =>
       const TaskConstMeta(
         debugName: "list_agent_sessions",
-        argNames: ["hostId", "limit"],
+        argNames: ["hostId", "source", "limit"],
       );
 
   @override
@@ -529,6 +536,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<List<AgentConversationMessage>> crateApiSessionLoadAgentConversation({
     required String hostId,
+    required String source,
     required String sessionId,
     required int limit,
   }) {
@@ -537,6 +545,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(hostId, serializer);
+          sse_encode_String(source, serializer);
           sse_encode_String(sessionId, serializer);
           sse_encode_u_32(limit, serializer);
           pdeCallFfi(
@@ -551,7 +560,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiSessionLoadAgentConversationConstMeta,
-        argValues: [hostId, sessionId, limit],
+        argValues: [hostId, source, sessionId, limit],
         apiImpl: this,
       ),
     );
@@ -560,7 +569,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionLoadAgentConversationConstMeta =>
       const TaskConstMeta(
         debugName: "load_agent_conversation",
-        argNames: ["hostId", "sessionId", "limit"],
+        argNames: ["hostId", "source", "sessionId", "limit"],
       );
 
   @override
@@ -853,14 +862,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AgentConversationMessage dco_decode_agent_conversation_message(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return AgentConversationMessage(
       id: dco_decode_String(arr[0]),
       role: dco_decode_String(arr[1]),
       text: dco_decode_String(arr[2]),
-      toolCalls: dco_decode_list_agent_tool_call(arr[3]),
-      timestampMs: dco_decode_i_64(arr[4]),
+      reasoning: dco_decode_String(arr[3]),
+      toolCalls: dco_decode_list_agent_tool_call(arr[4]),
+      timestampMs: dco_decode_i_64(arr[5]),
     );
   }
 
@@ -896,11 +906,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AgentToolCall dco_decode_agent_tool_call(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return AgentToolCall(
       name: dco_decode_String(arr[0]),
       status: dco_decode_String(arr[1]),
+      detail: dco_decode_String(arr[2]),
     );
   }
 
@@ -1200,12 +1211,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_String(deserializer);
     var var_role = sse_decode_String(deserializer);
     var var_text = sse_decode_String(deserializer);
+    var var_reasoning = sse_decode_String(deserializer);
     var var_toolCalls = sse_decode_list_agent_tool_call(deserializer);
     var var_timestampMs = sse_decode_i_64(deserializer);
     return AgentConversationMessage(
       id: var_id,
       role: var_role,
       text: var_text,
+      reasoning: var_reasoning,
       toolCalls: var_toolCalls,
       timestampMs: var_timestampMs,
     );
@@ -1246,7 +1259,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
     var var_status = sse_decode_String(deserializer);
-    return AgentToolCall(name: var_name, status: var_status);
+    var var_detail = sse_decode_String(deserializer);
+    return AgentToolCall(
+      name: var_name,
+      status: var_status,
+      detail: var_detail,
+    );
   }
 
   @protected
@@ -1629,6 +1647,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.role, serializer);
     sse_encode_String(self.text, serializer);
+    sse_encode_String(self.reasoning, serializer);
     sse_encode_list_agent_tool_call(self.toolCalls, serializer);
     sse_encode_i_64(self.timestampMs, serializer);
   }
@@ -1665,6 +1684,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.status, serializer);
+    sse_encode_String(self.detail, serializer);
   }
 
   @protected

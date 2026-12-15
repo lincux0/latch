@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 9`（已完成，最新发布 `v1.1.1`）
+- **当前所处阶段**：`Step 10`（进行中，目标发布 `v1.1.2`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -163,6 +163,22 @@
 
 ---
 
+## Step 10：多 Agent 会话接入与 Agent 界面重构
+
+**目标目录**：`lib/features/{agent_console,settings}/`、`lib/core/{gateway,settings}/`、`rust/src/{agent,api}/`、`.github/workflows/`
+
+- [x] 多 Agent 后端：`list_agent_sessions` 增加 `source` 参数并支持 OpenCode（`opencode.db` 跨项目）、Claude Code（`~/.claude/projects/**/*.jsonl`，`custom-title` / `summary` / 首条用户消息作为标题）、Codex（`~/.codex/sessions/**/rollout-*.jsonl[.zst]`，`session_meta` 提取 ID/cwd/首条用户消息）、Antigravity（`conversation_summaries.db` + `conversations/<id>.db` 存在性校验，解析 `workspace_uris` 与时间）。
+- [x] 多 Agent 对话解析：`load_agent_conversation` 增加 `source` 参数，统一输出用户/助手文本、`reasoning` 与工具调用（名称/状态/详情）；支持 Claude JSONL（thinking/tool_use/tool_result）、Codex rollout（message/reasoning/function_call）、Antigravity transcript（USER_INPUT/PLANNER_RESPONSE，`<USER_REQUEST>` 解包并按 `step_index` 去重）以及 OpenCode 消息/parts（旧消息回退 `data.content`）。
+- [x] 通用恢复命令：`ensure_agent_tmux_session` 按 Agent 生成 `latch-oc/cc/cx/ag-*` tmux 会话并分别执行 `opencode -s`、`claude --resume`、`codex resume`、`agy --conversation`；`AGENT_PATH_PRELUDE` 扩展 npm/claude 路径。
+- [x] Agent 界面重构：移除多会话 tmux 胶囊选择，上方显示左上 Agent 下拉选择器（OpenCode / Claude Code / Codex / Antigravity）与当前会话标题（点击标题打开该 Agent 的会话选择抽屉）；进入页面默认恢复上次查看的 Agent 与会话（`latch.agent.last_viewed.v1.<hostId>`）；聊天视图继续自动刷新。
+- [x] 工作过程展示与折叠：聊天助手消息新增可折叠“工作过程”区（推理文本 + 工具调用名称/状态/详情），设置页新增“显示工作过程”与“默认折叠工作过程”开关并持久化，默认显示且默认折叠。
+- [x] 行内代码高亮样式：Markdown 行内代码由方块底色改为圆角高亮块，背景透明度降低（亮色 10% / 暗色 16% accent），文字加粗提高对比度。
+- [x] 测试：Rust 67 passed；Flutter 63 passed（多 Agent 切换与恢复、上次会话记忆、会话选择、工作过程设置/折叠、圆角行内代码等）；`flutter analyze` 无问题；合成 Claude Code / Codex / Antigravity 数据与真实 OpenCode 数据验证四类探测与对话命令。
+- [x] CI 版本：`APP_VERSION_NAME` 更新为 `1.1.2`（下次 run #12，versionCode 1012，Tag `v1.1.2`）。
+- [ ] **发布验收**：推送后等待完整 CI 自动发布 `v1.1.2` 并补充 Run 与 SHA-256 记录。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -186,6 +202,8 @@
 | Step 8 | CI / docs | 版本号改为 `APP_VERSION_NAME = 1.1.0` + `versionCode = 1000 + run_number`，Tag 使用 `v${APP_VERSION_NAME}` | 发布 1.1.0 并保持覆盖安装 versionCode 递增 |
 | Step 9 | `agent` / `api` | 新增 `load_agent_conversation` FFI 与 `AgentConversationMessage`/`AgentToolCall` 类型，读取 `opencode.db` 结构化消息；Flutter 渲染对话式聊天界面 | 替代抽象的 vt100 摘要，提供接近 OpenCode App 的对话体验 |
 | Step 9 | `hosts` / `settings` / `monitor` | 新增 `CredentialVault.readCredentials` 与 `HostConnectionController.connectAll` 单次生物识别并发连接；主题切换移入设置页；首页卡片与监控顶部间距压缩；sing-box 进程/二进制探测 | 满足布局、批量连接与 sing-box 显示需求 |
+| Step 10 | `agent` / `api` | `list_agent_sessions` / `load_agent_conversation` / `ensure_agent_tmux_session` 增加 `source` 参数并支持 Claude Code、Codex、Antigravity；`AgentConversationMessage` 增加 `reasoning`，`AgentToolCall` 增加 `detail` | 支持多 Agent 会话浏览、恢复与工作过程展示 |
+| Step 10 | `agent_console` / `settings` | Agent 顶部改为 Agent 下拉 + 会话标题（移除多会话胶囊），持久化上次查看会话，新增工作过程显示/折叠设置与圆角行内代码 | 按新交互重构 Agent 界面并改善阅读体验 |
 
 ---
 

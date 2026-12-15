@@ -51,6 +51,17 @@ void main() {
       ),
     );
     await tester.pump();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('settings-agent-work-collapse-switch')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('settings-agent-work-collapse-switch')),
+    );
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('settings-agent-work-process-switch')),
+    );
+    await tester.pump();
 
     final saved = jsonDecode(
       store.snapshot()['latch.settings.v1']!,
@@ -59,5 +70,7 @@ void main() {
     expect(saved['sendCommandOnEnter'], false);
     expect(saved['showQuickActions'], false);
     expect(saved['skipMutatingConfirmation'], true);
+    expect(saved['showAgentWorkProcess'], false);
+    expect(saved['collapseAgentWorkProcess'], false);
   });
 }

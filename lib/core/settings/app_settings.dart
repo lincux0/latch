@@ -11,6 +11,8 @@ class AppSettings {
     this.sendCommandOnEnter = defaultSendCommandOnEnter,
     this.showQuickActions = defaultShowQuickActions,
     this.skipMutatingConfirmation = defaultSkipMutatingConfirmation,
+    this.showAgentWorkProcess = defaultShowAgentWorkProcess,
+    this.collapseAgentWorkProcess = defaultCollapseAgentWorkProcess,
   });
 
   static const int minSampleIntervalMs = 500;
@@ -20,11 +22,15 @@ class AppSettings {
   static const bool defaultSendCommandOnEnter = true;
   static const bool defaultShowQuickActions = true;
   static const bool defaultSkipMutatingConfirmation = false;
+  static const bool defaultShowAgentWorkProcess = true;
+  static const bool defaultCollapseAgentWorkProcess = true;
 
   final int sampleIntervalMs;
   final bool sendCommandOnEnter;
   final bool showQuickActions;
   final bool skipMutatingConfirmation;
+  final bool showAgentWorkProcess;
+  final bool collapseAgentWorkProcess;
 
   double get sampleIntervalSeconds => sampleIntervalMs / 1000;
 
@@ -33,6 +39,8 @@ class AppSettings {
     bool? sendCommandOnEnter,
     bool? showQuickActions,
     bool? skipMutatingConfirmation,
+    bool? showAgentWorkProcess,
+    bool? collapseAgentWorkProcess,
   }) {
     return AppSettings(
       sampleIntervalMs: sampleIntervalMs ?? this.sampleIntervalMs,
@@ -40,6 +48,9 @@ class AppSettings {
       showQuickActions: showQuickActions ?? this.showQuickActions,
       skipMutatingConfirmation:
           skipMutatingConfirmation ?? this.skipMutatingConfirmation,
+      showAgentWorkProcess: showAgentWorkProcess ?? this.showAgentWorkProcess,
+      collapseAgentWorkProcess:
+          collapseAgentWorkProcess ?? this.collapseAgentWorkProcess,
     );
   }
 }
@@ -74,6 +85,8 @@ class AppSettingsController extends Notifier<AppSettings> {
       final sendOnEnter = decoded['sendCommandOnEnter'];
       final showQuickActions = decoded['showQuickActions'];
       final skipMutatingConfirmation = decoded['skipMutatingConfirmation'];
+      final showAgentWorkProcess = decoded['showAgentWorkProcess'];
+      final collapseAgentWorkProcess = decoded['collapseAgentWorkProcess'];
       if (_edited) {
         return;
       }
@@ -90,6 +103,12 @@ class AppSettingsController extends Notifier<AppSettings> {
         skipMutatingConfirmation: skipMutatingConfirmation is bool
             ? skipMutatingConfirmation
             : AppSettings.defaultSkipMutatingConfirmation,
+        showAgentWorkProcess: showAgentWorkProcess is bool
+            ? showAgentWorkProcess
+            : AppSettings.defaultShowAgentWorkProcess,
+        collapseAgentWorkProcess: collapseAgentWorkProcess is bool
+            ? collapseAgentWorkProcess
+            : AppSettings.defaultCollapseAgentWorkProcess,
       );
     } catch (_) {
       // Corrupt settings fall back to defaults.
@@ -133,12 +152,32 @@ class AppSettingsController extends Notifier<AppSettings> {
     await _persist();
   }
 
+  Future<void> setShowAgentWorkProcess(bool value) async {
+    if (state.showAgentWorkProcess == value) {
+      return;
+    }
+    _edited = true;
+    state = state.copyWith(showAgentWorkProcess: value);
+    await _persist();
+  }
+
+  Future<void> setCollapseAgentWorkProcess(bool value) async {
+    if (state.collapseAgentWorkProcess == value) {
+      return;
+    }
+    _edited = true;
+    state = state.copyWith(collapseAgentWorkProcess: value);
+    await _persist();
+  }
+
   Future<void> _persist() async {
     final encoded = jsonEncode(<String, Object>{
       'sampleIntervalMs': state.sampleIntervalMs,
       'sendCommandOnEnter': state.sendCommandOnEnter,
       'showQuickActions': state.showQuickActions,
       'skipMutatingConfirmation': state.skipMutatingConfirmation,
+      'showAgentWorkProcess': state.showAgentWorkProcess,
+      'collapseAgentWorkProcess': state.collapseAgentWorkProcess,
     });
     await ref.read(secureKeyValueStoreProvider).write(_storageKey, encoded);
   }

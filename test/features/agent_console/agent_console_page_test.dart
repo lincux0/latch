@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/core/gateway/gateway_providers.dart';
 import 'package:latch/core/gateway/host_console_gateway.dart';
+import 'package:latch/core/security/key_value_store.dart';
+import 'package:latch/core/security/security_providers.dart';
 import 'package:latch/core/theme/app_theme.dart';
 import 'package:latch/features/agent_console/presentation/agent_console_page.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
@@ -25,6 +27,42 @@ void main() {
     osTag: 'Ubuntu 24.04',
   );
 
+  const opencodeSession = AgentSessionView(
+    id: 'ses_abc123',
+    title: '修复登录流程',
+    directory: '/srv/app',
+    updatedAtMs: 1765796160000,
+    source: 'opencode',
+  );
+  const opencodeSession2 = AgentSessionView(
+    id: 'ses_def456',
+    title: '重构监控页',
+    directory: '/srv/monitor',
+    updatedAtMs: 1765792560000,
+    source: 'opencode',
+  );
+  const claudeSession = AgentSessionView(
+    id: 'claude-session-1',
+    title: 'Claude 代码审查',
+    directory: '/srv/claude',
+    updatedAtMs: 1765796000000,
+    source: 'claude',
+  );
+  const codexSession = AgentSessionView(
+    id: 'codex-session-1',
+    title: 'Codex 修复任务',
+    directory: '/srv/codex',
+    updatedAtMs: 1765795000000,
+    source: 'codex',
+  );
+  const antigravitySession = AgentSessionView(
+    id: 'agy-session-1',
+    title: 'Antigravity 调研',
+    directory: '/srv/agy',
+    updatedAtMs: 1765794000000,
+    source: 'antigravity',
+  );
+
   setUp(() {
     gateway = FakeHostConsoleGateway();
     draftNotifier = ValueNotifier<String?>(null);
@@ -38,6 +76,7 @@ void main() {
   Future<void> pumpAgent(
     WidgetTester tester, {
     Size size = const Size(430, 932),
+    Map<String, String>? storedValues,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -45,7 +84,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [hostConsoleGatewayProvider.overrideWithValue(gateway)],
+        overrides: [
+          hostConsoleGatewayProvider.overrideWithValue(gateway),
+          secureKeyValueStoreProvider.overrideWithValue(
+            InMemorySecureKeyValueStore(storedValues),
+          ),
+        ],
         child: MaterialApp(
           theme: LatchTheme.dark(),
           home: Scaffold(
@@ -59,38 +103,55 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   }
 
-  testWidgets('bootstraps tmux session and renders summary/diff feed', (
-    tester,
-  ) async {
-    await pumpAgent(tester);
+  Future<void> pumpUntil(
+    WidgetTester tester,
+    bool Function() condition, {
+    int attempts = 20,
+  }) async {
+    for (var i = 0; i < attempts; i++) {
+      if (condition()) {
+        return;
+      }
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
 
-    expect(gateway.attachedSessions, ['agent-main']);
-    expect(
-      find.byKey(const ValueKey<String>('tmux-session-agent-main')),
-      findsOneWidget,
-    );
-    expect(gateway.resizes.last.cols, 90);
-    expect(gateway.resizes.last.rows, 30);
+  testWidgets(
+    'shows session title, default agent, and no multi-session chips',
+    (tester) async {
+      gateway.agentSessions = const <AgentSessionView>[
+        opencodeSession,
+        opencodeSession2,
+      ];
+      await pumpAgent(tester);
 
-    gateway.emitAgentEvent(
-      const AgentEventView(
-        kind: AgentEventKind.outputSummary,
-        summary: '修复了构建脚本',
-        diff: '+ fixed\n- broken\n+ added',
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-
-    expect(find.text('修复了构建脚本'), findsOneWidget);
-    expect(find.text('+ fixed'), findsOneWidget);
-    expect(find.text('- broken'), findsOneWidget);
-    expect(find.text('+ added'), findsOneWidget);
-  });
+      expect(gateway.agentSessionRequests.single.source, 'opencode');
+      expect(gateway.ensuredAgentSessions, ['ses_abc123']);
+      expect(gateway.ensuredAgentSources, ['opencode']);
+      expect(gateway.attachedSessions.last, startsWith('latch-oc-'));
+      expect(
+        find.byKey(const ValueKey<String>('agent-selector')),
+        findsOneWidget,
+      );
+      expect(find.text('OpenCode'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('agent-session-title')),
+        findsOneWidget,
+      );
+      expect(find.text('修复登录流程'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('tmux-session-agent-main')),
+        findsNothing,
+      );
+      expect(gateway.resizes.last.cols, 90);
+      expect(gateway.resizes.last.rows, 30);
+    },
+  );
 
   testWidgets('view switcher labels stay single-line without overflow', (
     tester,
   ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
     await pumpAgent(tester, size: const Size(360, 800));
     expect(tester.takeException(), isNull);
     final assist = tester.widget<Text>(
@@ -105,80 +166,175 @@ void main() {
     expect(terminal.data, '原始终端');
     expect(terminal.maxLines, 1);
     expect(terminal.softWrap, isFalse);
-    expect(find.text('OpenCode 0'), findsOneWidget);
   });
 
-  testWidgets('lists and opens discovered OpenCode sessions', (tester) async {
+  testWidgets('switches agent via dropdown and loads that agent sessions', (
+    tester,
+  ) async {
     gateway.agentSessions = const <AgentSessionView>[
-      AgentSessionView(
-        id: 'ses_abc123',
-        title: '修复登录流程',
-        directory: '/srv/app',
-        updatedAtMs: 1765796160000,
-        source: 'opencode',
-      ),
-      AgentSessionView(
-        id: 'ses_def456',
-        title: '重构监控页',
-        directory: '/srv/monitor',
-        updatedAtMs: 1765792560000,
-        source: 'opencode',
-      ),
+      opencodeSession,
+      claudeSession,
+      codexSession,
+      antigravitySession,
     ];
     await pumpAgent(tester);
 
-    expect(find.text('OpenCode 2'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('agent-selector')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const ValueKey<String>('agent-option-claude')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('agent-option-codex')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('agent-option-antigravity')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('agent-option-claude')));
+    await pumpUntil(
+      tester,
+      () => find.text('Claude 代码审查').evaluate().isNotEmpty,
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(gateway.agentSessionRequests.last.source, 'claude');
+    expect(gateway.attachedSessions.last, startsWith('latch-cc-'));
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('agent-selector-label')),
+          )
+          .data,
+      'Claude Code',
+    );
+    expect(find.text('Claude 代码审查'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('agent-selector')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey<String>('agent-option-codex')));
+    await pumpUntil(
+      tester,
+      () => find.text('Codex 修复任务').evaluate().isNotEmpty,
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(gateway.attachedSessions.last, startsWith('latch-cx-'));
+    expect(find.text('Codex 修复任务'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('agent-selector')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(
-      find.byKey(const ValueKey<String>('agent-opencode-sessions-button')),
+      find.byKey(const ValueKey<String>('agent-option-antigravity')),
+    );
+    await pumpUntil(
+      tester,
+      () => find.text('Antigravity 调研').evaluate().isNotEmpty,
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(gateway.attachedSessions.last, startsWith('latch-ag-'));
+    expect(find.text('Antigravity 调研'), findsOneWidget);
+  });
+
+  testWidgets('restores last viewed agent session on entry', (tester) async {
+    gateway.agentSessions = const <AgentSessionView>[
+      opencodeSession,
+      claudeSession,
+    ];
+    final stored = <String, String>{
+      'latch.agent.last_viewed.v1.h1': jsonEncode(<String, Object>{
+        'source': 'claude',
+        'sessionId': 'claude-session-1',
+      }),
+    };
+    await pumpAgent(tester, storedValues: stored);
+
+    expect(gateway.agentSessionRequests.single.source, 'claude');
+    expect(gateway.ensuredAgentSessions, ['claude-session-1']);
+    expect(gateway.attachedSessions.last, startsWith('latch-cc-'));
+    expect(find.text('Claude 代码审查'), findsOneWidget);
+  });
+
+  testWidgets('session picker switches session and persists last viewed', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[
+      opencodeSession,
+      opencodeSession2,
+    ];
+    final store = InMemorySecureKeyValueStore();
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          hostConsoleGatewayProvider.overrideWithValue(gateway),
+          secureKeyValueStoreProvider.overrideWithValue(store),
+        ],
+        child: MaterialApp(
+          theme: LatchTheme.dark(),
+          home: Scaffold(
+            body: AgentConsolePage(host: host, draftNotifier: draftNotifier),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('agent-session-title-button')),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('OpenCode 会话'), findsOneWidget);
-    expect(find.text('修复登录流程'), findsOneWidget);
-    expect(find.text('/srv/app'), findsOneWidget);
+    expect(find.text('重构监控页'), findsOneWidget);
 
     await tester.enterText(
-      find.byKey(const ValueKey<String>('opencode-session-search')),
+      find.byKey(const ValueKey<String>('agent-session-search')),
       '监控',
     );
     await tester.pump();
     expect(find.text('重构监控页'), findsOneWidget);
-    expect(find.text('修复登录流程'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('agent-session-ses_abc123')),
+      findsNothing,
+    );
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('opencode-session-ses_def456')),
+      find.byKey(const ValueKey<String>('agent-session-ses_def456')),
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump(const Duration(milliseconds: 100));
-    for (var i = 0; i < 10; i++) {
-      if (gateway.attachedSessions.last == 'latch-oc-ses_def456') {
-        break;
-      }
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(gateway.ensuredOpencodeSessions, ['ses_def456']);
-    expect(gateway.ensuredOpencodeDirectories, ['/srv/monitor']);
-    expect(gateway.attachedSessions.last, 'latch-oc-ses_def456');
+    await pumpUntil(
+      tester,
+      () => gateway.ensuredAgentSessions.contains('ses_def456'),
+    );
+    await pumpUntil(
+      tester,
+      () => find.text('重构监控页').evaluate().isNotEmpty,
+    );
+    expect(gateway.attachedSessions.last, startsWith('latch-oc-'));
     expect(
-      find.byKey(const ValueKey<String>('tmux-session-latch-oc-ses_def456')),
+      find.byKey(const ValueKey<String>('agent-session-title')),
       findsOneWidget,
     );
+    final saved = jsonDecode(
+      store.snapshot()['latch.agent.last_viewed.v1.h1']!,
+    ) as Map<String, dynamic>;
+    expect(saved['source'], 'opencode');
+    expect(saved['sessionId'], 'ses_def456');
   });
 
-  testWidgets('renders structured OpenCode chat and refreshes on summary', (
+  testWidgets('renders structured chat, work process, and rounded inline code', (
     tester,
   ) async {
-    gateway.agentSessions = const <AgentSessionView>[
-      AgentSessionView(
-        id: 'ses_chat123',
-        title: '对话测试',
-        directory: '/srv/app',
-        updatedAtMs: 1765796160000,
-        source: 'opencode',
-      ),
-    ];
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
     gateway.conversationMessages = const <AgentConversationMessageView>[
       AgentConversationMessageView(
         id: 'm1',
@@ -192,37 +348,26 @@ void main() {
         role: 'assistant',
         text:
             '## 检查结果\n- 修复 `build.gradle`\n- 已通过测试\n```dart\nprint("ok");\n```',
+        reasoning: '先检查构建脚本',
         toolCalls: <AgentToolCallView>[
-          AgentToolCallView(name: 'shell', status: 'completed'),
+          AgentToolCallView(
+            name: 'shell',
+            status: 'completed',
+            detail: 'ls -la',
+          ),
         ],
         timestampMs: 200,
       ),
     ];
     await pumpAgent(tester);
-
-    await tester.tap(
-      find.byKey(const ValueKey<String>('agent-opencode-sessions-button')),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(
-      find.byKey(const ValueKey<String>('opencode-session-ses_chat123')),
-    );
-    for (var i = 0; i < 15; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-      if (find
+    await pumpUntil(
+      tester,
+      () => find
           .byKey(const ValueKey<String>('agent-conversation-list'))
           .evaluate()
-          .isNotEmpty) {
-        break;
-      }
-    }
-
-    expect(
-      find.byKey(const ValueKey<String>('agent-conversation-list')),
-      findsOneWidget,
+          .isNotEmpty,
     );
+
     expect(find.byKey(const ValueKey<String>('agent-user-m1')), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('agent-assistant-m2')),
@@ -233,41 +378,70 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('帮我检查构建'), findsOneWidget);
+    expect(gateway.conversationRequests.last.source, 'opencode');
+    expect(gateway.conversationRequests.last.sessionId, 'ses_abc123');
+
+    // Work process is collapsed by default and can be expanded.
+    expect(
+      find.byKey(const ValueKey<String>('agent-work-toggle-m2')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('agent-work-tool-m2-0')),
+      findsNothing,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('agent-work-toggle-m2')),
+    );
+    await tester.pump();
+    expect(find.text('先检查构建脚本'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('agent-work-tool-m2-0')),
+      findsOneWidget,
+    );
     expect(find.text('shell · 已完成'), findsOneWidget);
+    expect(find.text('ls -la'), findsOneWidget);
+
+    // Inline code renders as a rounded highlighted chip.
+    final inlineCodeText = find.text('build.gradle');
+    expect(inlineCodeText, findsOneWidget);
+    final chip = tester.widget<Container>(
+      find.ancestor(of: inlineCodeText, matching: find.byType(Container)).first,
+    );
+    final decoration = chip.decoration! as BoxDecoration;
+    expect(decoration.borderRadius, isNotNull);
+
     final renderedText = tester
         .widgetList<SelectableText>(find.byType(SelectableText))
         .map((widget) => widget.data ?? widget.textSpan?.toPlainText() ?? '')
         .join('\n');
     expect(renderedText, contains('检查结果'));
-    expect(renderedText, contains('build.gradle'));
+    expect(renderedText, contains('已通过测试'));
     expect(renderedText, contains('print("ok")'));
-    expect(gateway.conversationRequests.last.sessionId, 'ses_chat123');
 
     final requestCount = gateway.conversationRequests.length;
     gateway.conversationMessages = const <AgentConversationMessageView>[
-      ...<AgentConversationMessageView>[
-        AgentConversationMessageView(
-          id: 'm1',
-          role: 'user',
-          text: '帮我检查构建',
-          toolCalls: <AgentToolCallView>[],
-          timestampMs: 100,
-        ),
-        AgentConversationMessageView(
-          id: 'm2',
-          role: 'assistant',
-          text: '完成',
-          toolCalls: <AgentToolCallView>[],
-          timestampMs: 200,
-        ),
-        AgentConversationMessageView(
-          id: 'm3',
-          role: 'assistant',
-          text: '新的回复',
-          toolCalls: <AgentToolCallView>[],
-          timestampMs: 300,
-        ),
-      ],
+      AgentConversationMessageView(
+        id: 'm1',
+        role: 'user',
+        text: '帮我检查构建',
+        toolCalls: <AgentToolCallView>[],
+        timestampMs: 100,
+      ),
+      AgentConversationMessageView(
+        id: 'm2',
+        role: 'assistant',
+        text: '完成',
+        toolCalls: <AgentToolCallView>[],
+        timestampMs: 200,
+      ),
+      AgentConversationMessageView(
+        id: 'm3',
+        role: 'assistant',
+        text: '新的回复',
+        toolCalls: <AgentToolCallView>[],
+        timestampMs: 300,
+      ),
     ];
     gateway.emitAgentEvent(
       const AgentEventView(
@@ -285,19 +459,99 @@ void main() {
     );
   });
 
-  testWidgets('shows guidance when no OpenCode sessions are detected', (
-    tester,
-  ) async {
+  testWidgets(
+    'work process can be hidden or expanded by default via settings',
+    (tester) async {
+      gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+      gateway.conversationMessages = const <AgentConversationMessageView>[
+        AgentConversationMessageView(
+          id: 'm1',
+          role: 'assistant',
+          text: '完成',
+          reasoning: '内部推理',
+          toolCalls: <AgentToolCallView>[
+            AgentToolCallView(name: 'shell', status: 'completed'),
+          ],
+          timestampMs: 100,
+        ),
+      ];
+      await pumpAgent(
+        tester,
+        storedValues: <String, String>{
+          'latch.settings.v1': jsonEncode(<String, Object>{
+            'showAgentWorkProcess': false,
+          }),
+        },
+      );
+      await pumpUntil(
+        tester,
+        () => find
+            .byKey(const ValueKey<String>('agent-conversation-list'))
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(find.text('完成'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-toggle-m1')),
+        findsNothing,
+      );
+      expect(find.text('内部推理'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      gateway.conversationMessages = const <AgentConversationMessageView>[
+        AgentConversationMessageView(
+          id: 'm1',
+          role: 'assistant',
+          text: '完成',
+          reasoning: '内部推理',
+          toolCalls: <AgentToolCallView>[
+            AgentToolCallView(name: 'shell', status: 'completed'),
+          ],
+          timestampMs: 100,
+        ),
+      ];
+      await pumpAgent(
+        tester,
+        storedValues: <String, String>{
+          'latch.settings.v1': jsonEncode(<String, Object>{
+            'showAgentWorkProcess': true,
+            'collapseAgentWorkProcess': false,
+          }),
+        },
+      );
+      await pumpUntil(
+        tester,
+        () => find
+            .byKey(const ValueKey<String>('agent-conversation-list'))
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-tool-m1-0')),
+        findsOneWidget,
+      );
+      expect(find.text('内部推理'), findsOneWidget);
+    },
+  );
+
+  testWidgets('shows guidance when no sessions are detected', (tester) async {
     await pumpAgent(tester);
-    expect(find.text('OpenCode 0'), findsOneWidget);
+    expect(find.text('暂无 OpenCode 会话'), findsWidgets);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey<String>('agent-session-title')))
+          .data,
+      '暂无 OpenCode 会话',
+    );
     await tester.tap(
-      find.byKey(const ValueKey<String>('agent-opencode-sessions-button')),
+      find.byKey(const ValueKey<String>('agent-session-title-button')),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 100));
     expect(
-      find.byKey(const ValueKey<String>('opencode-sessions-empty')),
+      find.byKey(const ValueKey<String>('agent-sessions-empty')),
       findsOneWidget,
     );
   });
@@ -305,6 +559,7 @@ void main() {
   testWidgets('approval prompt floats above input and sends approve key', (
     tester,
   ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
     await pumpAgent(tester);
     gateway.emitAgentEvent(
       const AgentEventView(
@@ -338,6 +593,7 @@ void main() {
   testWidgets(
     'terminal view shows xterm, shortcut bar and sends control keys',
     (tester) async {
+      gateway.agentSessions = const <AgentSessionView>[opencodeSession];
       await pumpAgent(tester);
       await tester.tap(
         find.byKey(const ValueKey<String>('agent-tab-terminal')),
@@ -376,6 +632,7 @@ void main() {
   testWidgets(
     'input dock sends multiline UTF-8 via bracketed paste and clears',
     (tester) async {
+      gateway.agentSessions = const <AgentSessionView>[opencodeSession];
       await pumpAgent(tester);
       const message = '第一行\n中文指令';
       await tester.enterText(
@@ -393,7 +650,19 @@ void main() {
         find.byKey(const ValueKey<String>('agent-input-field')),
       );
       expect(field.controller!.text, isEmpty);
-      expect(find.text(message), findsWidgets);
+
+      gateway.conversationMessages = const <AgentConversationMessageView>[
+        AgentConversationMessageView(
+          id: 'u1',
+          role: 'user',
+          text: '第一行\n中文指令',
+          toolCalls: <AgentToolCallView>[],
+          timestampMs: 100,
+        ),
+      ];
+      await tester.pump(const Duration(milliseconds: 650));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('第一行\n中文指令'), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const ValueKey<String>('agent-input-field')),
@@ -414,6 +683,7 @@ void main() {
   testWidgets('handoff draft pre-fills input and switches to assist view', (
     tester,
   ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
     await pumpAgent(tester);
     await tester.tap(find.byKey(const ValueKey<String>('agent-tab-terminal')));
     await tester.pump();

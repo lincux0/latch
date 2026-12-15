@@ -74,6 +74,7 @@ pub struct AgentSessionInfo {
 pub struct AgentToolCall {
     pub name: String,
     pub status: String,
+    pub detail: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +82,7 @@ pub struct AgentConversationMessage {
     pub id: String,
     pub role: String,
     pub text: String,
+    pub reasoning: String,
     pub tool_calls: Vec<AgentToolCall>,
     pub timestamp_ms: i64,
 }

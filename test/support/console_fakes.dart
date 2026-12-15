@@ -59,12 +59,15 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
   ];
   final List<String> ensuredSessions = <String>[];
   List<AgentSessionView> agentSessions = const <AgentSessionView>[];
-  final List<String> ensuredOpencodeSessions = <String>[];
-  final List<String> ensuredOpencodeDirectories = <String>[];
+  final List<String> ensuredAgentSessions = <String>[];
+  final List<String> ensuredAgentDirectories = <String>[];
+  final List<String> ensuredAgentSources = <String>[];
+  final List<({String hostId, String source})> agentSessionRequests =
+      <({String hostId, String source})>[];
   List<AgentConversationMessageView> conversationMessages =
       const <AgentConversationMessageView>[];
-  final List<({String hostId, String sessionId})> conversationRequests =
-      <({String hostId, String sessionId})>[];
+  final List<({String hostId, String source, String sessionId})>
+  conversationRequests = <({String hostId, String source, String sessionId})>[];
   CommandRiskView Function(String command)? riskEvaluator;
 
   void emitMetrics(SystemMetricsView metrics) {
@@ -170,37 +173,50 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
   @override
   Future<List<AgentSessionView>> listAgentSessions(
     String hostId, {
+    String source = 'opencode',
     int limit = 200,
   }) async {
-    return agentSessions;
+    agentSessionRequests.add((hostId: hostId, source: source));
+    return agentSessions
+        .where((session) => session.source == source)
+        .toList(growable: false);
   }
 
   @override
   Future<List<AgentConversationMessageView>> loadAgentConversation(
     String hostId,
     String sessionId, {
+    String source = 'opencode',
     int limit = 60,
   }) async {
-    conversationRequests.add((hostId: hostId, sessionId: sessionId));
+    conversationRequests.add((
+      hostId: hostId,
+      source: source,
+      sessionId: sessionId,
+    ));
     return conversationMessages;
   }
 
   @override
-  Future<TmuxSessionView> ensureOpencodeTmuxSession(
+  Future<TmuxSessionView> ensureAgentTmuxSession(
     String hostId,
+    String source,
     String sessionId, {
     String directory = '',
   }) async {
-    ensuredOpencodeSessions.add(sessionId);
-    ensuredOpencodeDirectories.add(directory);
+    ensuredAgentSessions.add(sessionId);
+    ensuredAgentDirectories.add(directory);
+    ensuredAgentSources.add(source);
+    final prefix = switch (source) {
+      'claude' => 'latch-cc-',
+      'codex' => 'latch-cx-',
+      'antigravity' => 'latch-ag-',
+      _ => 'latch-oc-',
+    };
     final suffix = sessionId.length > 12
         ? sessionId.substring(sessionId.length - 12)
         : sessionId;
-    return TmuxSessionView(
-      name: 'latch-oc-$suffix',
-      attached: true,
-      windows: 1,
-    );
+    return TmuxSessionView(name: '$prefix$suffix', attached: true, windows: 1);
   }
 
   @override

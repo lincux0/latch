@@ -130,44 +130,47 @@ pub async fn ensure_tmux_session(
 
 pub async fn list_agent_sessions(
     host_id: String,
+    source: String,
     limit: u32,
 ) -> anyhow::Result<Vec<AgentSessionInfo>> {
     let handle = crate::ssh::global_registry()
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
-    let command = crate::agent::build_list_agent_sessions_command(limit);
-    let output = handle.exec(command, 35).await?;
+    let command = crate::agent::build_list_agent_sessions_command(&source, limit);
+    let output = handle.exec(command, 40).await?;
     Ok(crate::agent::parse_agent_sessions(&output.stdout, limit))
 }
 
 pub async fn load_agent_conversation(
     host_id: String,
+    source: String,
     session_id: String,
     limit: u32,
 ) -> anyhow::Result<Vec<AgentConversationMessage>> {
     let handle = crate::ssh::global_registry()
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
-    let command = crate::agent::build_load_conversation_command(&session_id, limit);
-    let output = handle.exec(command, 25).await?;
+    let command = crate::agent::build_load_conversation_command(&source, &session_id, limit);
+    let output = handle.exec(command, 30).await?;
     Ok(crate::agent::parse_agent_conversation(&output.stdout, limit))
 }
 
-pub async fn ensure_opencode_tmux_session(
+pub async fn ensure_agent_tmux_session(
     host_id: String,
+    source: String,
     session_id: String,
     directory: String,
 ) -> anyhow::Result<TmuxSessionInfo> {
     let handle = crate::ssh::global_registry()
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
-    let session_name = crate::agent::opencode_tmux_session_name(&session_id);
+    let session_name = crate::agent::agent_tmux_session_name(&source, &session_id);
     let command =
-        crate::agent::build_ensure_opencode_session_command(&session_id, &directory);
+        crate::agent::build_ensure_agent_session_command(&source, &session_id, &directory);
     let output = handle.exec(command, 15).await?;
     if output.exit_code != 0 {
         anyhow::bail!(
-            "failed to open opencode session in tmux: {}",
+            "failed to open agent session in tmux: {}",
             output.stderr.trim()
         );
     }

@@ -159,6 +159,56 @@ class SettingsPage extends ConsumerWidget {
           const SizedBox(height: AppSpacing.sm),
           SurfaceCard(
             padding: EdgeInsets.zero,
+            child: Column(
+              children: <Widget>[
+                SwitchListTile(
+                  key: const ValueKey<String>(
+                    'settings-agent-work-process-switch',
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.xxs,
+                  ),
+                  title: Text('显示工作过程', style: text.titleMedium),
+                  subtitle: Text(
+                    settings.showAgentWorkProcess
+                        ? '在 Agent 对话中展示推理与工具调用过程'
+                        : '已隐藏 Agent 工作过程',
+                    style: text.bodySmall,
+                  ),
+                  value: settings.showAgentWorkProcess,
+                  onChanged: (value) =>
+                      controller.setShowAgentWorkProcess(value),
+                ),
+                Divider(height: 1, color: colors.border),
+                SwitchListTile(
+                  key: const ValueKey<String>(
+                    'settings-agent-work-collapse-switch',
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.xxs,
+                  ),
+                  title: Text('默认折叠工作过程', style: text.titleMedium),
+                  subtitle: Text(
+                    settings.showAgentWorkProcess
+                        ? (settings.collapseAgentWorkProcess
+                              ? '工作过程默认收起，点击可展开'
+                              : '工作过程默认展开，点击可收起')
+                        : '开启“显示工作过程”后可设置',
+                    style: text.bodySmall,
+                  ),
+                  value: settings.collapseAgentWorkProcess,
+                  onChanged: settings.showAgentWorkProcess
+                      ? (value) => controller.setCollapseAgentWorkProcess(value)
+                      : null,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: EdgeInsets.zero,
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.md,

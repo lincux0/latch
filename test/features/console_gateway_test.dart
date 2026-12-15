@@ -70,8 +70,13 @@ void main() {
       id: 'm1',
       role: 'assistant',
       text: '完成',
+      reasoning: '先检查',
       toolCalls: <frb_types.AgentToolCall>[
-        frb_types.AgentToolCall(name: 'shell', status: 'completed'),
+        frb_types.AgentToolCall(
+          name: 'shell',
+          status: 'completed',
+          detail: 'ls -la',
+        ),
       ],
       timestampMs: 1234,
     );
@@ -80,8 +85,10 @@ void main() {
     expect(view.role, 'assistant');
     expect(view.isUser, isFalse);
     expect(view.text, '完成');
+    expect(view.reasoning, '先检查');
     expect(view.toolCalls.single.name, 'shell');
     expect(view.toolCalls.single.status, 'completed');
+    expect(view.toolCalls.single.detail, 'ls -la');
     expect(view.timestampMs, 1234);
   });
 

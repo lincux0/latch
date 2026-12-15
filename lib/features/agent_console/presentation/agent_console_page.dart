@@ -9,12 +9,14 @@ import 'package:xterm/xterm.dart';
 
 import '../../../core/gateway/gateway_providers.dart';
 import '../../../core/gateway/host_console_gateway.dart';
+import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/empty_state.dart';
-import '../../../widgets/skeleton_block.dart';
 import '../../../widgets/surface_card.dart';
 import '../../hosts/models/host_profile.dart';
+import '../data/agent_last_viewed_store.dart';
+import '../models/agent_cli.dart';
 
 const TerminalTheme _latchTerminalTheme = TerminalTheme(
   cursor: Color(0xFF5EEAD4),
@@ -63,27 +65,23 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   late final Terminal _terminal;
   late final TerminalController _terminalController;
   final TextEditingController _inputController = TextEditingController();
-  final ScrollController _feedScrollController = ScrollController();
   final ScrollController _conversationScrollController = ScrollController();
 
   StreamSubscription<AgentEventView>? _agentSubscription;
-  List<TmuxSessionView> _sessions = const <TmuxSessionView>[];
+  AgentCli _selectedAgent = AgentCli.opencode;
   List<AgentSessionView> _agentSessions = const <AgentSessionView>[];
   List<AgentConversationMessageView> _conversation =
       const <AgentConversationMessageView>[];
   AgentSessionView? _activeAgentSession;
   Timer? _conversationRefreshTimer;
-  bool _loadingConversation = false;
-  String? _conversationError;
-  String? _selectedSession;
   bool _loadingSessions = true;
-  bool _loadingAgentSessions = true;
+  bool _loadingConversation = false;
   String? _agentSessionsError;
+  String? _conversationError;
   bool _attaching = false;
   bool _assistView = true;
   String? _error;
   AgentPromptView? _prompt;
-  final List<_AgentFeedItem> _feed = <_AgentFeedItem>[];
 
   @override
   void initState() {
@@ -114,7 +112,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     _inputController.removeListener(_onInputChanged);
     _inputController.dispose();
     _conversationRefreshTimer?.cancel();
-    _feedScrollController.dispose();
     _conversationScrollController.dispose();
     _terminalController.dispose();
     _cancelAgentSubscription();
@@ -168,156 +165,157 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     if (mounted) {
       setState(() {
         _loadingSessions = true;
-        _loadingAgentSessions = true;
         _attaching = false;
         _error = null;
         _agentSessionsError = null;
-        _selectedSession = null;
+        _agentSessions = const <AgentSessionView>[];
         _activeAgentSession = null;
         _conversation = const <AgentConversationMessageView>[];
         _loadingConversation = false;
         _conversationError = null;
+        _prompt = null;
       });
     }
-    final gateway = ref.read(hostConsoleGatewayProvider);
-    final tmuxFuture = gateway.listTmuxSessions(widget.host.id);
-    final agentFuture = gateway.listAgentSessions(widget.host.id);
-
-    List<TmuxSessionView>? tmuxSessions;
-    Object? tmuxError;
+    AgentLastViewed? lastViewed;
     try {
-      tmuxSessions = await tmuxFuture;
-    } catch (error) {
-      tmuxError = error;
+      lastViewed = await ref
+          .read(agentLastViewedStoreProvider)
+          .load(widget.host.id);
+    } catch (_) {
+      // Fall back to the default agent when preferences are unavailable.
     }
-
-    List<AgentSessionView> agentSessions = const <AgentSessionView>[];
-    Object? agentError;
-    try {
-      agentSessions = await agentFuture;
-    } catch (error) {
-      agentError = error;
-    }
-
-    if (tmuxError == null && tmuxSessions != null && tmuxSessions.isEmpty) {
-      try {
-        final created = await gateway.ensureTmuxSession(
-          widget.host.id,
-          'latch-agent',
-          '',
-        );
-        tmuxSessions = <TmuxSessionView>[created];
-      } catch (error) {
-        tmuxError = error;
-      }
-    }
-
     if (!mounted) {
       return;
     }
-    if (tmuxError != null || tmuxSessions == null) {
-      setState(() {
-        _loadingSessions = false;
-        _loadingAgentSessions = false;
-        _agentSessions = agentSessions;
-        _agentSessionsError = agentError?.toString();
-        _error = tmuxError?.toString() ?? '加载 tmux 会话失败';
-      });
-      return;
-    }
-    setState(() {
-      _sessions = tmuxSessions!;
-      _agentSessions = agentSessions;
-      _agentSessionsError = agentError?.toString();
-      _loadingSessions = false;
-      _loadingAgentSessions = false;
-    });
-    await _attachSession(tmuxSessions.first.name);
+    final agent = AgentCli.fromId(lastViewed?.source);
+    await _loadAgent(agent, preferredSessionId: lastViewed?.sessionId);
   }
 
-  Future<void> _openOpencodeSessions() async {
+  Future<void> _selectAgent(AgentCli agent) {
+    return _loadAgent(agent);
+  }
+
+  Future<void> _loadAgent(AgentCli agent, {String? preferredSessionId}) async {
+    _cancelAgentSubscription();
+    _conversationRefreshTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        _selectedAgent = agent;
+        _loadingSessions = true;
+        _attaching = false;
+        _error = null;
+        _agentSessionsError = null;
+        _agentSessions = const <AgentSessionView>[];
+        _activeAgentSession = null;
+        _conversation = const <AgentConversationMessageView>[];
+        _loadingConversation = false;
+        _conversationError = null;
+        _prompt = null;
+      });
+    }
+    final gateway = ref.read(hostConsoleGatewayProvider);
+    List<AgentSessionView> sessions = const <AgentSessionView>[];
+    Object? loadError;
+    try {
+      sessions = await gateway.listAgentSessions(
+        widget.host.id,
+        source: agent.id,
+      );
+    } catch (error) {
+      loadError = error;
+    }
+    if (!mounted) {
+      return;
+    }
+    AgentSessionView? selected;
+    if (preferredSessionId != null) {
+      for (final session in sessions) {
+        if (session.id == preferredSessionId) {
+          selected = session;
+          break;
+        }
+      }
+    }
+    selected ??= sessions.isNotEmpty ? sessions.first : null;
+    setState(() {
+      _agentSessions = sessions;
+      _agentSessionsError = loadError?.toString();
+      _loadingSessions = false;
+    });
+    if (selected == null) {
+      try {
+        await ref
+            .read(agentLastViewedStoreProvider)
+            .save(widget.host.id, AgentLastViewed(source: agent.id));
+      } catch (_) {}
+      return;
+    }
+    await _openAgentSession(selected);
+  }
+
+  Future<void> _openSessionPicker() async {
+    if (_loadingSessions) {
+      return;
+    }
     final selected = await AppBottomSheet.show<AgentSessionView>(
       context: context,
-      title: 'OpenCode 会话',
+      title: '${_selectedAgent.label} 会话',
       subtitle: _agentSessionsError != null
           ? '探测失败：$_agentSessionsError'
           : '检测到 ${_agentSessions.length} 个会话',
-      child: _OpencodeSessionSheet(sessions: _agentSessions),
+      child: _AgentSessionSheet(
+        sessions: _agentSessions,
+        agentLabel: _selectedAgent.label,
+      ),
     );
     if (selected == null || !mounted) {
+      return;
+    }
+    if (selected.id == _activeAgentSession?.id) {
       return;
     }
     await _openAgentSession(selected);
   }
 
   Future<void> _openAgentSession(AgentSessionView session) async {
+    _cancelAgentSubscription();
+    _conversationRefreshTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        _activeAgentSession = session;
+        _attaching = true;
+        _error = null;
+        _prompt = null;
+        _conversation = const <AgentConversationMessageView>[];
+        _conversationError = null;
+        _loadingConversation = true;
+      });
+    }
+    _terminal.write('\x1b[2J\x1b[H');
     final gateway = ref.read(hostConsoleGatewayProvider);
     try {
-      final tmux = await gateway.ensureOpencodeTmuxSession(
+      final tmux = await gateway.ensureAgentTmuxSession(
         widget.host.id,
+        session.source,
         session.id,
         directory: session.directory,
       );
       if (!mounted) {
         return;
       }
-      setState(() {
-        if (!_sessions.any((candidate) => candidate.name == tmux.name)) {
-          _sessions = <TmuxSessionView>[..._sessions, tmux];
-        }
-      });
-      await _attachSession(tmux.name);
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() => _attaching = false);
-      _showError('打开 OpenCode 会话失败：$error');
-    }
-  }
-
-  static String opencodeTmuxSessionName(String sessionId) {
-    final cleaned = sessionId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
-    final suffix = cleaned.length > 12
-        ? cleaned.substring(cleaned.length - 12)
-        : cleaned;
-    return suffix.isEmpty ? 'latch-opencode' : 'latch-oc-$suffix';
-  }
-
-  AgentSessionView? _agentSessionForTmux(String sessionName) {
-    for (final session in _agentSessions) {
-      if (opencodeTmuxSessionName(session.id) == sessionName) {
-        return session;
-      }
-    }
-    return null;
-  }
-
-  Future<void> _attachSession(String sessionName) async {
-    _cancelAgentSubscription();
-    _conversationRefreshTimer?.cancel();
-    final activeAgentSession = _agentSessionForTmux(sessionName);
-    if (mounted) {
-      setState(() {
-        _selectedSession = sessionName;
-        _activeAgentSession = activeAgentSession;
-        _conversation = const <AgentConversationMessageView>[];
-        _conversationError = null;
-        _loadingConversation = activeAgentSession != null;
-        _attaching = true;
-        _error = null;
-        _prompt = null;
-        _feed.clear();
-      });
-    }
-    _terminal.write('\x1b[2J\x1b[H');
-
-    final gateway = ref.read(hostConsoleGatewayProvider);
-    try {
+      try {
+        await ref
+            .read(agentLastViewedStoreProvider)
+            .save(
+              widget.host.id,
+              AgentLastViewed(source: session.source, sessionId: session.id),
+            );
+      } catch (_) {}
+      _terminal.write('\x1b[2J\x1b[H');
       final subscription = gateway
           .attachAgentTmux(
             widget.host.id,
-            sessionName,
+            tmux.name,
             cols: _virtualCols,
             rows: _virtualRows,
           )
@@ -343,16 +341,15 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             .resizeAgentPty(widget.host.id, _virtualCols, _virtualRows)
             .catchError((Object _) {}),
       );
-      if (activeAgentSession != null) {
-        unawaited(_loadConversation(activeAgentSession));
-      }
+      unawaited(_loadConversation(session));
     } catch (error) {
       if (!mounted) {
         return;
       }
       setState(() {
         _attaching = false;
-        _error = error.toString();
+        _loadingConversation = false;
+        _error = '打开 ${_selectedAgent.label} 会话失败：$error';
       });
     }
   }
@@ -372,6 +369,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       final messages = await gateway.loadAgentConversation(
         widget.host.id,
         session.id,
+        source: session.source,
       );
       if (!mounted || _activeAgentSession?.id != session.id) {
         return;
@@ -446,25 +444,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       case AgentEventKind.outputSummary:
         if (_activeAgentSession != null) {
           _scheduleConversationRefresh();
-          break;
         }
-        final summary = event.summary ?? '';
-        final diff = event.diff ?? '';
-        setState(() {
-          _feed.add(_AgentFeedItem.summary(summary: summary, diff: diff));
-          if (_feed.length > 40) {
-            _feed.removeAt(0);
-          }
-        });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_feedScrollController.hasClients) {
-            _feedScrollController.animateTo(
-              _feedScrollController.position.maxScrollExtent,
-              duration: AppMotion.fast,
-              curve: AppMotion.curve,
-            );
-          }
-        });
         break;
     }
   }
@@ -472,6 +452,14 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   @override
   Widget build(BuildContext context) {
     final colors = context.latchColors;
+    final showWorkProcess = ref.watch(
+      appSettingsProvider.select((settings) => settings.showAgentWorkProcess),
+    );
+    final collapseWorkProcess = ref.watch(
+      appSettingsProvider.select(
+        (settings) => settings.collapseAgentWorkProcess,
+      ),
+    );
     return Column(
       children: <Widget>[
         _buildTopBar(context),
@@ -504,7 +492,11 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
           ),
         Expanded(
           child: _assistView
-              ? _buildAssistView(context)
+              ? _buildAssistView(
+                  context,
+                  showWorkProcess: showWorkProcess,
+                  collapseWorkProcess: collapseWorkProcess,
+                )
               : _buildTerminalView(context),
         ),
         if (_prompt != null) _buildApprovalBar(context, _prompt!),
@@ -514,9 +506,26 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     );
   }
 
+  static IconData _iconForAgent(AgentCli agent) {
+    return switch (agent) {
+      AgentCli.opencode => Icons.auto_awesome_rounded,
+      AgentCli.claudeCode => Icons.psychology_outlined,
+      AgentCli.codex => Icons.code_rounded,
+      AgentCli.antigravity => Icons.rocket_launch_outlined,
+    };
+  }
+
   Widget _buildTopBar(BuildContext context) {
     final colors = context.latchColors;
     final text = context.latchText;
+    final active = _activeAgentSession;
+    final title =
+        active?.title ??
+        (_loadingSessions
+            ? '正在加载会话…'
+            : _agentSessions.isEmpty
+            ? '暂无 ${_selectedAgent.label} 会话'
+            : '${_selectedAgent.label} 会话');
     return Container(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -529,97 +538,118 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: _loadingSessions
-                      ? const Align(
-                          alignment: Alignment.centerLeft,
-                          child: SkeletonBlock(
-                            width: 140,
-                            height: 30,
-                            radius: 999,
+              PopupMenuButton<AgentCli>(
+                key: const ValueKey<String>('agent-selector'),
+                tooltip: '选择 Agent',
+                color: colors.surfaceRaised,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                  side: BorderSide(color: colors.border),
+                ),
+                onSelected: (agent) => unawaited(_selectAgent(agent)),
+                itemBuilder: (context) => <PopupMenuEntry<AgentCli>>[
+                  for (final agent in AgentCli.values)
+                    PopupMenuItem<AgentCli>(
+                      key: ValueKey<String>('agent-option-${agent.id}'),
+                      value: agent,
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            _iconForAgent(agent),
+                            size: 18,
+                            color: agent == _selectedAgent
+                                ? colors.accent
+                                : colors.textSecondary,
                           ),
-                        )
-                      : _sessions.isEmpty
-                      ? Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text('暂无 tmux 会话', style: text.bodySmall),
-                        )
-                      : ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: _sessions.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(width: AppSpacing.xs),
-                          itemBuilder: (context, index) {
-                            final session = _sessions[index];
-                            final selected = session.name == _selectedSession;
-                            return Center(
-                              child: ChoiceChip(
-                                key: ValueKey<String>(
-                                  'tmux-session-${session.name}',
-                                ),
-                                label: Text(
-                                  session.name,
-                                  style: AppTextStyles.mono(
-                                    size: 12,
-                                    color: selected
-                                        ? colors.accent
-                                        : colors.textSecondary,
-                                  ),
-                                ),
-                                selected: selected,
-                                showCheckmark: false,
-                                selectedColor: colors.accentSoft,
-                                backgroundColor: colors.surface,
-                                side: BorderSide(
-                                  color: selected
-                                      ? colors.accent.withValues(alpha: 0.4)
-                                      : colors.border,
-                                ),
-                                onSelected: (_) {
-                                  if (!selected && !_attaching) {
-                                    unawaited(_attachSession(session.name));
-                                  }
-                                },
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              ),
-              TextButton.icon(
-                key: const ValueKey<String>('agent-opencode-sessions-button'),
-                onPressed: _loadingAgentSessions ? null : _openOpencodeSessions,
-                icon: _loadingAgentSessions
-                    ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.forum_outlined, size: 17),
-                label: Text(
-                  'OpenCode ${_agentSessions.length}',
-                  maxLines: 1,
-                  softWrap: false,
-                ),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            agent.label,
+                            style: text.bodyMedium?.copyWith(
+                              color: agent == _selectedAgent
+                                  ? colors.accent
+                                  : colors.textPrimary,
+                              fontWeight: agent == _selectedAgent
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xs,
+                    horizontal: 10,
+                    vertical: 7,
                   ),
-                  minimumSize: const Size(0, 40),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  textStyle: text.labelLarge,
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        _iconForAgent(_selectedAgent),
+                        size: 17,
+                        color: colors.accent,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _selectedAgent.label,
+                        key: const ValueKey<String>('agent-selector-label'),
+                        style: text.titleMedium?.copyWith(fontSize: 14),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.arrow_drop_down_rounded,
+                        size: 20,
+                        color: colors.textSecondary,
+                      ),
+                    ],
+                  ),
                 ),
               ),
+              const Spacer(),
               IconButton(
                 key: const ValueKey<String>('agent-refresh-sessions'),
                 tooltip: '刷新会话',
-                onPressed: _attaching || _loadingSessions ? null : _bootstrap,
+                onPressed: _loadingSessions || _attaching ? null : _bootstrap,
                 icon: const Icon(Icons.refresh_rounded, size: 20),
               ),
             ],
+          ),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: const ValueKey<String>('agent-session-title-button'),
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              onTap: _loadingSessions ? null : _openSessionPicker,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        title,
+                        key: const ValueKey<String>('agent-session-title'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.expand_more_rounded,
+                      size: 20,
+                      color: colors.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: AppSpacing.xxs),
           SegmentedButton<bool>(
@@ -661,41 +691,51 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     );
   }
 
-  Widget _buildAssistView(BuildContext context) {
-    if (_activeAgentSession != null) {
-      return _buildConversationView(context);
-    }
-    if (_feed.isEmpty) {
-      return EmptyState(
-        icon: Icons.smart_toy_outlined,
-        title: _attaching ? '正在附着 tmux 会话…' : '等待 Agent 输出',
-        message: '输出摘要、代码 Diff 与用户输入会以事件卡片展示在这里；检测到审批请求时会在输入框上方浮出快捷操作条。',
+  Widget _buildAssistView(
+    BuildContext context, {
+    required bool showWorkProcess,
+    required bool collapseWorkProcess,
+  }) {
+    if (_activeAgentSession == null) {
+      if (_loadingSessions || _attaching) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (_agentSessionsError != null) {
+        return EmptyState(
+          icon: Icons.cloud_off_rounded,
+          title: '加载会话失败',
+          message: _agentSessionsError!,
+          actionLabel: '重试',
+          onAction: _bootstrap,
+        );
+      }
+      if (_agentSessions.isEmpty) {
+        return EmptyState(
+          icon: Icons.smart_toy_outlined,
+          title: '暂无 ${_selectedAgent.label} 会话',
+          message: '请确认 VPS 已安装 ${_selectedAgent.label} 并创建过会话，然后点击右上角刷新。',
+          actionLabel: '刷新',
+          onAction: _bootstrap,
+        );
+      }
+      return const EmptyState(
+        icon: Icons.forum_outlined,
+        title: '请选择会话',
+        message: '点击上方会话标题选择要查看的会话。',
       );
     }
-    return ListView.separated(
-      controller: _feedScrollController,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.xs,
-        AppSpacing.md,
-        AppSpacing.sm,
-      ),
-      itemCount: _feed.length,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (context, index) {
-        final item = _feed[index];
-        return switch (item.type) {
-          _AgentFeedType.user => _UserBubble(text: item.text),
-          _AgentFeedType.summary => _SummaryCard(
-            summary: item.text,
-            diff: item.diff,
-          ),
-        };
-      },
+    return _buildConversationView(
+      context,
+      showWorkProcess: showWorkProcess,
+      collapseWorkProcess: collapseWorkProcess,
     );
   }
 
-  Widget _buildConversationView(BuildContext context) {
+  Widget _buildConversationView(
+    BuildContext context, {
+    required bool showWorkProcess,
+    required bool collapseWorkProcess,
+  }) {
     if (_loadingConversation && _conversation.isEmpty) {
       return Center(
         child: Column(
@@ -726,7 +766,16 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         },
       );
     }
-    if (_conversation.isEmpty) {
+    final visibleMessages = _conversation
+        .where((message) {
+          if (message.isUser || message.text.isNotEmpty) {
+            return true;
+          }
+          return showWorkProcess &&
+              (message.reasoning.isNotEmpty || message.toolCalls.isNotEmpty);
+        })
+        .toList(growable: false);
+    if (visibleMessages.isEmpty) {
       return const EmptyState(
         icon: Icons.forum_outlined,
         title: '暂无对话消息',
@@ -742,10 +791,10 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         AppSpacing.md,
         AppSpacing.sm,
       ),
-      itemCount: _conversation.length,
+      itemCount: visibleMessages.length,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
-        final message = _conversation[index];
+        final message = visibleMessages[index];
         return message.isUser
             ? _UserBubble(
                 key: ValueKey<String>('agent-user-${message.id}'),
@@ -754,6 +803,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             : _AssistantMessageCard(
                 key: ValueKey<String>('agent-assistant-${message.id}'),
                 message: message,
+                agentLabel: _selectedAgent.label,
+                showWorkProcess: showWorkProcess,
+                collapseWorkProcess: collapseWorkProcess,
               );
       },
     );
@@ -1095,20 +1147,14 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       return;
     }
     final gateway = ref.read(hostConsoleGatewayProvider);
-    final chatting = _activeAgentSession != null;
-    setState(() {
-      if (!chatting) {
-        _feed.add(_AgentFeedItem.user(text));
-      }
-      _inputController.clear();
-    });
+    setState(() => _inputController.clear());
     try {
       await gateway.sendAgentInput(
         widget.host.id,
         utf8.encode(text),
         useBracketedPaste: true,
       );
-      if (chatting) {
+      if (_activeAgentSession != null) {
         _scheduleConversationRefresh(delay: const Duration(milliseconds: 600));
       }
     } catch (error) {
@@ -1147,16 +1193,17 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   }
 }
 
-class _OpencodeSessionSheet extends StatefulWidget {
-  const _OpencodeSessionSheet({required this.sessions});
+class _AgentSessionSheet extends StatefulWidget {
+  const _AgentSessionSheet({required this.sessions, required this.agentLabel});
 
   final List<AgentSessionView> sessions;
+  final String agentLabel;
 
   @override
-  State<_OpencodeSessionSheet> createState() => _OpencodeSessionSheetState();
+  State<_AgentSessionSheet> createState() => _AgentSessionSheetState();
 }
 
-class _OpencodeSessionSheetState extends State<_OpencodeSessionSheet> {
+class _AgentSessionSheetState extends State<_AgentSessionSheet> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -1195,8 +1242,8 @@ class _OpencodeSessionSheetState extends State<_OpencodeSessionSheet> {
     final text = context.latchText;
     if (widget.sessions.isEmpty) {
       return Text(
-        '未检测到 OpenCode 会话。\n请确认 VPS 已安装 opencode（如 ~/.opencode/bin/opencode）并创建过会话，然后返回点击右上角刷新。',
-        key: const ValueKey<String>('opencode-sessions-empty'),
+        '未检测到 ${widget.agentLabel} 会话。\n请确认 VPS 已安装对应 CLI 并创建过会话，然后返回点击右上角刷新。',
+        key: const ValueKey<String>('agent-sessions-empty'),
         style: text.bodyMedium?.copyWith(color: colors.textSecondary),
       );
     }
@@ -1205,7 +1252,7 @@ class _OpencodeSessionSheetState extends State<_OpencodeSessionSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         TextField(
-          key: const ValueKey<String>('opencode-session-search'),
+          key: const ValueKey<String>('agent-session-search'),
           controller: _searchController,
           onChanged: (_) => setState(() {}),
           style: text.bodyMedium?.copyWith(color: colors.textPrimary),
@@ -1235,7 +1282,7 @@ class _OpencodeSessionSheetState extends State<_OpencodeSessionSheet> {
                 return Material(
                   color: Colors.transparent,
                   child: ListTile(
-                    key: ValueKey<String>('opencode-session-${session.id}'),
+                    key: ValueKey<String>('agent-session-${session.id}'),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.xxs,
                       vertical: AppSpacing.xxs,
@@ -1284,15 +1331,50 @@ class _OpencodeSessionSheetState extends State<_OpencodeSessionSheet> {
   }
 }
 
-class _AssistantMessageCard extends StatelessWidget {
-  const _AssistantMessageCard({super.key, required this.message});
+class _AssistantMessageCard extends StatefulWidget {
+  const _AssistantMessageCard({
+    super.key,
+    required this.message,
+    required this.agentLabel,
+    required this.showWorkProcess,
+    required this.collapseWorkProcess,
+  });
 
   final AgentConversationMessageView message;
+  final String agentLabel;
+  final bool showWorkProcess;
+  final bool collapseWorkProcess;
+
+  @override
+  State<_AssistantMessageCard> createState() => _AssistantMessageCardState();
+}
+
+class _AssistantMessageCardState extends State<_AssistantMessageCard> {
+  late bool _expanded;
+
+  @override
+  void initState() {
+    super.initState();
+    _expanded = !widget.collapseWorkProcess;
+  }
+
+  @override
+  void didUpdateWidget(covariant _AssistantMessageCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.collapseWorkProcess != widget.collapseWorkProcess) {
+      _expanded = !widget.collapseWorkProcess;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.latchColors;
     final textTheme = context.latchText;
+    final message = widget.message;
+    final hasWork =
+        message.reasoning.isNotEmpty || message.toolCalls.isNotEmpty;
+    final showWork = widget.showWorkProcess && hasWork;
+    final hasText = message.text.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -1301,7 +1383,7 @@ class _AssistantMessageCard extends StatelessWidget {
             Icon(Icons.auto_awesome_rounded, size: 15, color: colors.accent),
             const SizedBox(width: 6),
             Text(
-              'OpenCode',
+              widget.agentLabel,
               style: textTheme.bodySmall?.copyWith(
                 color: colors.accent,
                 fontWeight: FontWeight.w700,
@@ -1315,32 +1397,19 @@ class _AssistantMessageCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              if (message.text.isNotEmpty)
+              if (showWork) ...<Widget>[
+                _WorkProcessSection(
+                  message: message,
+                  expanded: _expanded,
+                  onToggle: () => setState(() => _expanded = !_expanded),
+                ),
+                if (hasText) const SizedBox(height: AppSpacing.sm),
+              ],
+              if (hasText)
                 _ChatMarkdown(
                   key: ValueKey<String>('agent-markdown-${message.id}'),
                   text: message.text,
                 ),
-              if (message.toolCalls.isNotEmpty) ...<Widget>[
-                if (message.text.isNotEmpty)
-                  const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xxs,
-                  children: <Widget>[
-                    for (
-                      var index = 0;
-                      index < message.toolCalls.length;
-                      index++
-                    )
-                      _ToolCallBadge(
-                        key: ValueKey<String>(
-                          'agent-tool-${message.id}-$index',
-                        ),
-                        tool: message.toolCalls[index],
-                      ),
-                  ],
-                ),
-              ],
             ],
           ),
         ),
@@ -1349,49 +1418,200 @@ class _AssistantMessageCard extends StatelessWidget {
   }
 }
 
-class _ToolCallBadge extends StatelessWidget {
-  const _ToolCallBadge({super.key, required this.tool});
+class _WorkProcessSection extends StatelessWidget {
+  const _WorkProcessSection({
+    required this.message,
+    required this.expanded,
+    required this.onToggle,
+  });
+
+  final AgentConversationMessageView message;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    final running = message.toolCalls.any(
+      (tool) => _toolStatusVisual(tool.status, colors).$2 == '运行中',
+    );
+    final toolCount = message.toolCalls.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: ValueKey<String>('agent-work-toggle-${message.id}'),
+            borderRadius: BorderRadius.circular(AppRadii.control),
+            onTap: onToggle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.account_tree_outlined,
+                    size: 15,
+                    color: colors.accent,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '工作过程',
+                    style: text.bodySmall?.copyWith(
+                      color: colors.accent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (toolCount > 0) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Text(
+                      '$toolCount 个工具${running ? ' · 运行中' : ''}',
+                      style: AppTextStyles.mono(
+                        size: 10.5,
+                        color: running ? colors.warning : colors.textMuted,
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  Icon(
+                    expanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 18,
+                    color: colors.textMuted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (expanded) ...<Widget>[
+          const SizedBox(height: AppSpacing.xxs),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            decoration: BoxDecoration(
+              color: colors.codeBackground,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              border: Border.all(color: colors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (message.reasoning.isNotEmpty) ...<Widget>[
+                  Text(
+                    '推理',
+                    style: text.bodySmall?.copyWith(
+                      color: colors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    message.reasoning,
+                    key: ValueKey<String>('agent-work-reasoning-${message.id}'),
+                    style: text.bodySmall?.copyWith(
+                      color: colors.textSecondary,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+                if (message.reasoning.isNotEmpty &&
+                    message.toolCalls.isNotEmpty)
+                  const SizedBox(height: AppSpacing.xs),
+                if (message.toolCalls.isNotEmpty) ...<Widget>[
+                  Text(
+                    '工具调用',
+                    style: text.bodySmall?.copyWith(
+                      color: colors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  for (var index = 0; index < message.toolCalls.length; index++)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        bottom: index == message.toolCalls.length - 1 ? 0 : 6,
+                      ),
+                      child: _ToolCallRow(
+                        key: ValueKey<String>(
+                          'agent-work-tool-${message.id}-$index',
+                        ),
+                        tool: message.toolCalls[index],
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+(Color, String) _toolStatusVisual(String status, LatchColors colors) {
+  final normalized = status.toLowerCase();
+  return switch (normalized) {
+    'completed' ||
+    'success' ||
+    'done' ||
+    'succeeded' => (colors.success, '已完成'),
+    'running' ||
+    'pending' ||
+    'in_progress' ||
+    'queued' => (colors.warning, '运行中'),
+    'error' || 'failed' || 'cancelled' => (colors.danger, '失败'),
+    _ => (colors.textMuted, status.isEmpty ? '未知' : status),
+  };
+}
+
+class _ToolCallRow extends StatelessWidget {
+  const _ToolCallRow({super.key, required this.tool});
 
   final AgentToolCallView tool;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.latchColors;
-    final status = tool.status.toLowerCase();
-    final (Color color, String label) = switch (status) {
-      'completed' ||
-      'success' ||
-      'done' ||
-      'succeeded' => (colors.success, '已完成'),
-      'running' ||
-      'pending' ||
-      'in_progress' ||
-      'queued' => (colors.warning, '运行中'),
-      'error' || 'failed' || 'cancelled' => (colors.danger, '失败'),
-      _ => (colors.textMuted, tool.status.isEmpty ? '未知' : tool.status),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(Icons.build_circle_outlined, size: 12, color: color),
-          const SizedBox(width: 4),
-          Text(
-            '${tool.name} · $label',
-            style: AppTextStyles.mono(
-              size: 10.5,
-              color: color,
-              weight: FontWeight.w500,
-            ),
+    final (color, label) = _toolStatusVisual(tool.status, colors);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(Icons.build_circle_outlined, size: 14, color: color),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                '${tool.name} · $label',
+                style: AppTextStyles.mono(
+                  size: 11,
+                  weight: FontWeight.w600,
+                  color: color,
+                ),
+              ),
+              if (tool.detail.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 1),
+                Text(
+                  tool.detail,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.mono(
+                    size: 10.5,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ],
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -1614,14 +1834,26 @@ List<InlineSpan> _parseInlineSpans(
       spans.add(TextSpan(text: text.substring(cursor, match.start)));
     }
     if (match.group(1) != null) {
+      final isDark = colors.surface.computeLuminance() < 0.5;
       spans.add(
-        TextSpan(
-          text: ' ${match.group(1)} ',
-          style: AppTextStyles.mono(
-            size: 12,
-            weight: FontWeight.w500,
-            color: colors.accent,
-          ).copyWith(backgroundColor: colors.accentSoft),
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 1),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+            decoration: BoxDecoration(
+              color: colors.accent.withValues(alpha: isDark ? 0.16 : 0.10),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Text(
+              match.group(1)!,
+              style: AppTextStyles.mono(
+                size: 12,
+                weight: FontWeight.w600,
+                color: colors.accent,
+              ),
+            ),
+          ),
         ),
       );
     } else if (match.group(2) != null) {
@@ -1700,20 +1932,6 @@ TerminalStyle _terminalTextStyle() {
   );
 }
 
-enum _AgentFeedType { user, summary }
-
-class _AgentFeedItem {
-  _AgentFeedItem.user(this.text) : type = _AgentFeedType.user, diff = '';
-
-  _AgentFeedItem.summary({required String summary, required this.diff})
-    : type = _AgentFeedType.summary,
-      text = summary;
-
-  final _AgentFeedType type;
-  final String text;
-  final String diff;
-}
-
 class _UserBubble extends StatelessWidget {
   const _UserBubble({super.key, required this.text});
 
@@ -1761,106 +1979,6 @@ class _UserBubble extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.summary, required this.diff});
-
-  final String summary;
-  final String diff;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.latchColors;
-    final textTheme = context.latchText;
-    return SurfaceCard(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(Icons.auto_awesome_rounded, size: 16, color: colors.accent),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                'Agent 更新',
-                style: textTheme.bodySmall?.copyWith(
-                  color: colors.accent,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          if (summary.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpacing.xs),
-            SelectableText(
-              summary,
-              style: textTheme.bodyMedium?.copyWith(
-                color: colors.textPrimary,
-                height: 1.45,
-              ),
-            ),
-          ],
-          if (diff.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpacing.xs),
-            _DiffBlock(diff: diff),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _DiffBlock extends StatelessWidget {
-  const _DiffBlock({required this.diff});
-
-  final String diff;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.latchColors;
-    final lines = diff.split('\n');
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
-      decoration: BoxDecoration(
-        color: colors.codeBackground,
-        borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(color: colors.border),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            for (final line in lines)
-              Container(
-                color: line.startsWith('+')
-                    ? colors.success.withValues(alpha: 0.12)
-                    : line.startsWith('-')
-                    ? colors.danger.withValues(alpha: 0.12)
-                    : Colors.transparent,
-                padding: const EdgeInsets.symmetric(vertical: 1),
-                child: Text(
-                  line.isEmpty ? ' ' : line,
-                  style: AppTextStyles.mono(
-                    size: 11.5,
-                    color: line.startsWith('+')
-                        ? colors.success
-                        : line.startsWith('-')
-                        ? colors.danger
-                        : line.startsWith('@')
-                        ? colors.info
-                        : colors.textSecondary,
-                  ),
-                ),
-              ),
-          ],
         ),
       ),
     );

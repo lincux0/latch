@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -495667216;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 54797163;
 
 // Section: executor
 
@@ -181,7 +181,7 @@ fn wire__crate__api__session__disconnect_host_impl(
         },
     )
 }
-fn wire__crate__api__session__ensure_opencode_tmux_session_impl(
+fn wire__crate__api__session__ensure_agent_tmux_session_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -189,7 +189,7 @@ fn wire__crate__api__session__ensure_opencode_tmux_session_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "ensure_opencode_tmux_session",
+            debug_name: "ensure_agent_tmux_session",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -204,14 +204,16 @@ fn wire__crate__api__session__ensure_opencode_tmux_session_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_host_id = <String>::sse_decode(&mut deserializer);
+            let api_source = <String>::sse_decode(&mut deserializer);
             let api_session_id = <String>::sse_decode(&mut deserializer);
             let api_directory = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || async move {
-                        let output_ok = crate::api::session::ensure_opencode_tmux_session(
+                        let output_ok = crate::api::session::ensure_agent_tmux_session(
                             api_host_id,
+                            api_source,
                             api_session_id,
                             api_directory,
                         )
@@ -402,14 +404,18 @@ fn wire__crate__api__session__list_agent_sessions_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_host_id = <String>::sse_decode(&mut deserializer);
+            let api_source = <String>::sse_decode(&mut deserializer);
             let api_limit = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || async move {
-                        let output_ok =
-                            crate::api::session::list_agent_sessions(api_host_id, api_limit)
-                                .await?;
+                        let output_ok = crate::api::session::list_agent_sessions(
+                            api_host_id,
+                            api_source,
+                            api_limit,
+                        )
+                        .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -478,6 +484,7 @@ fn wire__crate__api__session__load_agent_conversation_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_host_id = <String>::sse_decode(&mut deserializer);
+            let api_source = <String>::sse_decode(&mut deserializer);
             let api_session_id = <String>::sse_decode(&mut deserializer);
             let api_limit = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -486,6 +493,7 @@ fn wire__crate__api__session__load_agent_conversation_impl(
                     (move || async move {
                         let output_ok = crate::api::session::load_agent_conversation(
                             api_host_id,
+                            api_source,
                             api_session_id,
                             api_limit,
                         )
@@ -838,12 +846,14 @@ impl SseDecode for crate::api::types::AgentConversationMessage {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_role = <String>::sse_decode(deserializer);
         let mut var_text = <String>::sse_decode(deserializer);
+        let mut var_reasoning = <String>::sse_decode(deserializer);
         let mut var_toolCalls = <Vec<crate::api::types::AgentToolCall>>::sse_decode(deserializer);
         let mut var_timestampMs = <i64>::sse_decode(deserializer);
         return crate::api::types::AgentConversationMessage {
             id: var_id,
             role: var_role,
             text: var_text,
+            reasoning: var_reasoning,
             tool_calls: var_toolCalls,
             timestamp_ms: var_timestampMs,
         };
@@ -887,9 +897,11 @@ impl SseDecode for crate::api::types::AgentToolCall {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_status = <String>::sse_decode(deserializer);
+        let mut var_detail = <String>::sse_decode(deserializer);
         return crate::api::types::AgentToolCall {
             name: var_name,
             status: var_status,
+            detail: var_detail,
         };
     }
 }
@@ -1227,7 +1239,7 @@ fn pde_ffi_dispatcher_primary_impl(
         1 => wire__crate__api__session__attach_agent_tmux_impl(port, ptr, rust_vec_len, data_len),
         2 => wire__crate__api__session__connect_host_impl(port, ptr, rust_vec_len, data_len),
         3 => wire__crate__api__session__disconnect_host_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__session__ensure_opencode_tmux_session_impl(
+        4 => wire__crate__api__session__ensure_agent_tmux_session_impl(
             port,
             ptr,
             rust_vec_len,
@@ -1291,6 +1303,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::AgentConversationMessa
             self.id.into_into_dart().into_dart(),
             self.role.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
+            self.reasoning.into_into_dart().into_dart(),
             self.tool_calls.into_into_dart().into_dart(),
             self.timestamp_ms.into_into_dart().into_dart(),
         ]
@@ -1360,6 +1373,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::AgentToolCall {
         [
             self.name.into_into_dart().into_dart(),
             self.status.into_into_dart().into_dart(),
+            self.detail.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1651,6 +1665,7 @@ impl SseEncode for crate::api::types::AgentConversationMessage {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.role, serializer);
         <String>::sse_encode(self.text, serializer);
+        <String>::sse_encode(self.reasoning, serializer);
         <Vec<crate::api::types::AgentToolCall>>::sse_encode(self.tool_calls, serializer);
         <i64>::sse_encode(self.timestamp_ms, serializer);
     }
@@ -1681,6 +1696,7 @@ impl SseEncode for crate::api::types::AgentToolCall {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.status, serializer);
+        <String>::sse_encode(self.detail, serializer);
     }
 }
 

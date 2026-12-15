@@ -10,9 +10,9 @@
 - **双轨 Agent 输出**：`vt100` 无头终端解析提取摘要/Diff 与审批提示（自动过滤 tmux 状态栏），同时以 24ms / 32KB 节流批次向 `xterm` 输出原始字节。
 - **OpenCode 会话接入**：除 tmux 会话外，优先只读查询目标主机 `opencode.db`（兼容 `session_v2`/`session` 表），汇总所有项目的顶层会话，并在 Agent 页以可搜索列表展示、点击后在 tmux 中恢复附着；缺少 python3/sqlite3 时回退到 `opencode session list`。
 - **关键服务探测**：检测 systemd、Docker 以及 xray、sing-box（systemd unit、运行进程或二进制安装均可识别）、nginx、caddy、SSH、fail2ban、MariaDB/MySQL、Redis、Hysteria、mihomo 等常用服务；未检测到的服务不显示。
-- **可调采样与偏好设置**：设置页支持 0.5–3.0 秒监控采样间隔、“回车键发送命令”、“快捷动作”与“变更命令无需确认”开关（持久化到安全存储），并承载外观主题切换；命令台使用普通键盘联想，命令输出默认展开、限高滚动，无输出时不显示输出框。
+- **可调采样与偏好设置**：设置页支持 0.5–3.0 秒监控采样间隔、“回车键发送命令”、“快捷动作”、“变更命令无需确认”以及 Agent“显示工作过程 / 默认折叠工作过程”开关（持久化到安全存储），并承载外观主题切换；命令台使用普通键盘联想，命令输出默认展开、限高滚动，无输出时不显示输出框。
 - **单次生物识别连接全部**：首页右上角“连接全部 VPS”按钮一次验证即可并发连接所有未连接主机，首次连接仍逐个进行 TOFU 指纹确认。
-- **对话式 Agent 页面**：OpenCode 会话（`session_message` / `session_part`）被整理为用户/助手对话消息，支持标题、列表、引用、行内代码与代码块等 Markdown 风格渲染以及工具调用状态标签，替代原始终端摘要刷屏，并随 tmux 输出自动刷新。
+- **多 Agent 对话式页面**：支持 **OpenCode、Claude Code、Codex、Antigravity** 四种 CLI Agent；顶部下拉切换 Agent、显示当前会话标题（点击标题打开该 Agent 会话列表），进入页面默认恢复上次查看的会话与 Agent。会话内容整理为用户/助手 Markdown 对话（标题、列表、引用、圆角高亮行内代码、代码块），推理与工具调用归入可展开/折叠的“工作过程”，随终端输出自动刷新。
 - **允许截屏**：Android `MainActivity` 显式清除 `FLAG_SECURE`，整个 App 内不限制截屏与录屏。
 
 ## 技术栈
@@ -129,8 +129,8 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
-| Rust `cargo test` | 67 | monitor `/proc` 解析与差值/回绕/Swap=0；security 复合绕过/高危规则/确认门禁；throttle 批处理与关闭 flush；ssh FSM/退避/去重/指纹/截断；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入/tmux 状态栏摘要过滤/OpenCode 全项目 DB 探测命令与 JSON/TSV 解析排序/对话消息与工具调用解析/分钟级监控间隔 |
-| Flutter `flutter test` | 60 | 设计 Token/主题跟随系统与设置页切换；凭证访问与生物识别；主机 CRUD；批量单次生物识别连接全部主机与拒绝；TOFU 信任/拒绝；生命周期恢复；设置持久化与设置页；监控订阅与采样间隔重订阅/窄屏头部/名称与运行时间紧凑间距/内存 Swap 两行；服务探测过滤与未检测隐藏/installed 状态；首页/监控页移除指纹与连接信息；命令块默认展开/限高滚动/空输出隐藏/普通键盘/回车发送/快捷动作开关/变更免确认；Agent 审批/终端/输入坞/分段按钮不换行/OpenCode 会话发现与恢复/结构化对话渲染与自动刷新；跨模块转交闭环 |
+| Rust `cargo test` | 67 | monitor `/proc` 解析与差值/回绕/Swap=0；security 复合绕过/高危规则/确认门禁；throttle 批处理与关闭 flush；ssh FSM/退避/去重/指纹/截断；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入/tmux 状态栏摘要过滤/四类 Agent 会话探测命令与解析（OpenCode、Claude Code、Codex、Antigravity）/对话消息、推理与工具调用解析/分钟级监控间隔 |
+| Flutter `flutter test` | 63 | 设计 Token/主题跟随系统与设置页切换；凭证访问与生物识别；主机 CRUD；批量单次生物识别连接全部主机与拒绝；TOFU 信任/拒绝；生命周期恢复；设置持久化与设置页（含工作过程开关）；监控订阅与采样间隔重订阅/窄屏头部/名称与运行时间紧凑间距/内存 Swap 两行；服务探测过滤与未检测隐藏/installed 状态；首页/监控页移除指纹与连接信息；命令块默认展开/限高滚动/空输出隐藏/普通键盘/回车发送/快捷动作开关/变更免确认；Agent 审批/终端/输入坞/分段按钮不换行/多 Agent 下拉切换与恢复/会话标题/上次会话记忆/工作过程折叠与设置/圆角行内代码/结构化对话渲染与自动刷新；跨模块转交闭环 |
 
 ## GitHub Actions 云端打包
 
@@ -159,8 +159,8 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 每次完整 CI 成功（非 Pull Request，且分支为 `master`/`main`）后，工作流自动执行：
 
-- 版本规则：`versionName` 取工作流环境变量 `APP_VERSION_NAME`（当前 `1.1.1`），`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增，保障覆盖安装）；后续发布新版本时更新 `APP_VERSION_NAME`
-- Tag：`v${APP_VERSION_NAME}`（当前 `v1.1.1`；重跑或重复推送同一版本时覆盖更新资产）
+- 版本规则：`versionName` 取工作流环境变量 `APP_VERSION_NAME`（当前 `1.1.2`），`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增，保障覆盖安装）；后续发布新版本时更新 `APP_VERSION_NAME`
+- Tag：`v${APP_VERSION_NAME}`（当前 `v1.1.2`；重跑或重复推送同一版本时覆盖更新资产）
 - Release 标题：`Latch Android arm64 · v${APP_VERSION_NAME}`
 - 资产：`app-release.apk`、`app-release.apk.sha256`
 - 说明：包含触发 commit SHA、版本号、versionCode 与对应 Actions Run 链接
@@ -188,7 +188,8 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 - 当前未做真实 VPS 端到端集成测试；移动端断线重连后需要上层重新附着 tmux 会话。
 - OpenCode 会话发现优先通过目标主机的 `python3` 或 `sqlite3` 只读查询 `opencode.db`（`~/.local/share/opencode/opencode.db` 等路径），汇总所有项目的顶层会话（上限 200 条，不含子会话）；两者都不可用时回退 `opencode session list`，此时仅能列出 `$HOME` 当前项目的会话。若会话目录已不存在则回退到 `$HOME`。Claude Code / Codex 等其他 CLI Agent 若未运行在 tmux 会话中，暂不会出现在会话列表。
 - 关键服务探测通过一次 SSH `exec` 查询 systemd unit 与 Docker 状态；sing-box 额外支持运行进程名与常见二进制路径检测（systemd 未托管时显示 `active` 或 `installed`）；未安装或未加载的服务不会显示。
-- 对话式 Agent 页面依赖目标主机 `python3` 读取 `opencode.db` 的 `session_message`/`session_part`；仅展示用户与助手文本，已完成工具调用会被折叠以保持界面简洁，运行中/失败的调用以状态标签显示。
+- 多 Agent 会话探测与对话解析依赖目标主机 `python3` 只读扫描本地数据：OpenCode 读取 `opencode.db`（`session_message`/`session_part`）；Claude Code 读取 `~/.claude/projects/**/*.jsonl`（支持 `CLAUDE_CONFIG_DIR`）；Codex 读取 `~/.codex/sessions/**/rollout-*.jsonl[.zst]`（`CODEX_HOME`，`.zst` 需系统有 `zstd`）；Antigravity 读取 `~/.gemini/antigravity-cli/conversation_summaries.db` 与 `brain/<id>/.system_generated/logs/transcript_full.jsonl`。各 Agent 会话通过各自 CLI 恢复命令在 tmux 中打开（`opencode -s`、`claude --resume`、`codex resume`、`agy --conversation`）。
+- 上次查看的 Agent 与会话 ID 按主机保存在安全存储 `latch.agent.last_viewed.v1.<hostId>`；工作过程（推理与工具调用）默认折叠，可在设置页管理显示与默认折叠状态。
 - 监控采样间隔可设为 0.5–3.0 秒，较短的间隔会增加 SSH `exec` 频率与设备耗电。
 - 设置项与主机配置保存在系统安全存储（`latch.settings.v1`）；“回车键发送命令”“快捷动作”默认开启，“变更命令无需确认”默认关闭，开启后仅跳过变更类命令的轻确认，高危命令仍拦截并要求滑动或生物识别放行。
 - `android/app/ci-debug.p12` 仅为固定 CI 调试签名密钥（密码 `android`），不是生产发布密钥；仓库公开或正式上架前必须替换为私有 release keystore。

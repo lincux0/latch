@@ -21,6 +21,11 @@ void main() {
       container.read(appSettingsProvider).skipMutatingConfirmation,
       isFalse,
     );
+    expect(container.read(appSettingsProvider).showAgentWorkProcess, isTrue);
+    expect(
+      container.read(appSettingsProvider).collapseAgentWorkProcess,
+      isTrue,
+    );
 
     await container.read(appSettingsProvider.notifier).setSampleIntervalMs(500);
     await container
@@ -32,6 +37,12 @@ void main() {
     await container
         .read(appSettingsProvider.notifier)
         .setSkipMutatingConfirmation(true);
+    await container
+        .read(appSettingsProvider.notifier)
+        .setShowAgentWorkProcess(false);
+    await container
+        .read(appSettingsProvider.notifier)
+        .setCollapseAgentWorkProcess(false);
 
     final saved = jsonDecode(
       store.snapshot()['latch.settings.v1']!,
@@ -40,6 +51,8 @@ void main() {
     expect(saved['sendCommandOnEnter'], false);
     expect(saved['showQuickActions'], false);
     expect(saved['skipMutatingConfirmation'], true);
+    expect(saved['showAgentWorkProcess'], false);
+    expect(saved['collapseAgentWorkProcess'], false);
 
     final restored = ProviderContainer(
       overrides: [secureKeyValueStoreProvider.overrideWithValue(store)],
@@ -72,6 +85,11 @@ void main() {
     expect(
       container.read(appSettingsProvider).skipMutatingConfirmation,
       isFalse,
+    );
+    expect(container.read(appSettingsProvider).showAgentWorkProcess, isTrue);
+    expect(
+      container.read(appSettingsProvider).collapseAgentWorkProcess,
+      isTrue,
     );
   });
 

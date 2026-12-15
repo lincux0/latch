@@ -178,14 +178,23 @@ class TmuxSessionView {
 }
 
 class AgentToolCallView {
-  const AgentToolCallView({required this.name, required this.status});
+  const AgentToolCallView({
+    required this.name,
+    required this.status,
+    this.detail = '',
+  });
 
   factory AgentToolCallView.fromBridge(frb_types.AgentToolCall call) {
-    return AgentToolCallView(name: call.name, status: call.status);
+    return AgentToolCallView(
+      name: call.name,
+      status: call.status,
+      detail: call.detail,
+    );
   }
 
   final String name;
   final String status;
+  final String detail;
 }
 
 class AgentConversationMessageView {
@@ -193,6 +202,7 @@ class AgentConversationMessageView {
     required this.id,
     required this.role,
     required this.text,
+    this.reasoning = '',
     required this.toolCalls,
     required this.timestampMs,
   });
@@ -204,6 +214,7 @@ class AgentConversationMessageView {
       id: message.id,
       role: message.role,
       text: message.text,
+      reasoning: message.reasoning,
       toolCalls: message.toolCalls
           .map(AgentToolCallView.fromBridge)
           .toList(growable: false),
@@ -214,6 +225,7 @@ class AgentConversationMessageView {
   final String id;
   final String role;
   final String text;
+  final String reasoning;
   final List<AgentToolCallView> toolCalls;
   final int timestampMs;
 
@@ -348,17 +360,20 @@ abstract interface class HostConsoleGateway {
 
   Future<List<AgentSessionView>> listAgentSessions(
     String hostId, {
+    String source = 'opencode',
     int limit = 200,
   });
 
   Future<List<AgentConversationMessageView>> loadAgentConversation(
     String hostId,
     String sessionId, {
+    String source = 'opencode',
     int limit = 60,
   });
 
-  Future<TmuxSessionView> ensureOpencodeTmuxSession(
+  Future<TmuxSessionView> ensureAgentTmuxSession(
     String hostId,
+    String source,
     String sessionId, {
     String directory = '',
   });
@@ -541,10 +556,12 @@ class RustHostConsoleGateway implements HostConsoleGateway {
   @override
   Future<List<AgentSessionView>> listAgentSessions(
     String hostId, {
+    String source = 'opencode',
     int limit = 200,
   }) async {
     final sessions = await frb_session.listAgentSessions(
       hostId: hostId,
+      source: source,
       limit: limit,
     );
     return sessions.map(AgentSessionView.fromBridge).toList(growable: false);
@@ -554,10 +571,12 @@ class RustHostConsoleGateway implements HostConsoleGateway {
   Future<List<AgentConversationMessageView>> loadAgentConversation(
     String hostId,
     String sessionId, {
+    String source = 'opencode',
     int limit = 60,
   }) async {
     final messages = await frb_session.loadAgentConversation(
       hostId: hostId,
+      source: source,
       sessionId: sessionId,
       limit: limit,
     );
@@ -567,13 +586,15 @@ class RustHostConsoleGateway implements HostConsoleGateway {
   }
 
   @override
-  Future<TmuxSessionView> ensureOpencodeTmuxSession(
+  Future<TmuxSessionView> ensureAgentTmuxSession(
     String hostId,
+    String source,
     String sessionId, {
     String directory = '',
   }) async {
-    final info = await frb_session.ensureOpencodeTmuxSession(
+    final info = await frb_session.ensureAgentTmuxSession(
       hostId: hostId,
+      source: source,
       sessionId: sessionId,
       directory: directory,
     );
