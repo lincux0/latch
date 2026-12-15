@@ -72,13 +72,12 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Set up Android NDK r28c
-        id: setup-ndk
-        uses: nttld/setup-ndk@v1
-        with:
-          ndk-version: r28c
-          link-to-sdk: true
-          local-cache: true
+      - name: Install Android NDK r28c
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
       - name: Set up Rust for Android arm64
         uses: dtolnay/rust-toolchain@stable
@@ -104,17 +103,16 @@ jobs:
       - name: Resolve Flutter dependencies
         run: flutter pub get
 
+      - name: Cross-confirm NDK path
+        run: |
+          test -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          echo "Using NDK: $ANDROID_NDK_HOME"
+
       - name: Cross-compile Rust core with cargo-ndk
         working-directory: rust
-        env:
-          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
-          ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: cargo ndk --target arm64-v8a --platform 24 build --release --locked
 
       - name: Build Android arm64 release APK
-        env:
-          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
-          ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: flutter build apk --release --target-platform android-arm64
 
       - name: Upload APK artifact
