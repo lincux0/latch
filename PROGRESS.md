@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 8`（进行中，目标发布 `v1.1.0`）
+- **当前所处阶段**：`Step 8`（已完成，最新发布 `v1.1.0`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -143,7 +143,7 @@
 - [x] OpenCode 会话检测修复：`opencode session list` 仅列当前项目顶层会话且不支持 `--all`；改为优先通过 python3/sqlite3 只读查询 `opencode.db`（兼容 `session_v2`/`session` 表、所有项目顶层会话、按更新时间倒序、上限 200），保留 sqlite3 CLI 与 `opencode session list` 回退；`list_agent_sessions` exec 超时调整至 35s；本机真实 DB 验证列出 12 个项目 16 个会话。
 - [x] CI 版本：工作流新增 `APP_VERSION_NAME: "1.1.0"`，versionCode 继续 `1000 + GITHUB_RUN_NUMBER`（本次 1010）自动递增，Tag/Release 使用 `v1.1.0`。
 - [x] 新增/更新测试：Rust 66 passed；Flutter 55 passed；`flutter analyze` 无问题。
-- [ ] **发布验收**：推送后等待完整 CI 自动发布 `v1.1.0` 并补充 Run 与 SHA-256 记录。
+- [x] **发布验收**：Run `49535782703`（run #10）全绿（test 1m48s / build-android 9m14s），自动发布 `v1.1.0`（commit `0ef1c65`，versionCode 1010）；下载 APK 校验 SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a` 通过，签名证书 SHA-256 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F` 与 v1.0.9 一致；APK 含 versionName `1.1.0`、`INTERNET`、`USE_BIOMETRIC` 与 `lib/arm64-v8a/liblatch_core.so`，可直接覆盖安装。
 
 ---
 
