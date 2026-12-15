@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 6`（已完成，交付收尾）
+- **当前所处阶段**：`Step 7`（已完成，最新发布 `v1.0.9`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -126,7 +126,7 @@
 - [x] 命令块输出体验：默认展开输出；输出区域限制为约 12 行高度并支持横向/纵向滚动（超长行数显示滚动条）；命令无输出时隐藏搜索框、输出框与折叠按钮。
 - [x] Agent 页 OpenCode 会话：tmux 会话之外新增 `opencode session list` 探测（JSON/TSV 兼容、按更新时间排序、`--all`/`--format json` 多级回退、8 秒超时与失败输出丢弃），Agent 页新增 `OpenCode N` 会话入口、搜索弹层与恢复附着（tmux `latch-oc-*`，工作目录失效回退 `$HOME`）；`PATH` 前置补充 `~/.opencode/bin`、`~/.bun/bin`、`/snap/bin`；vt100 摘要过滤 tmux 状态栏，避免状态栏文本污染辅助视图。
 - [x] 新增/更新测试：Rust 65 passed（OpenCode 会话解析/排序/恢复命令、tmux 状态栏过滤）；Flutter 49 passed（设置持久化与设置页、采样间隔重订阅、监控窄屏头部、命令块展开/空输出/限高滚动/普通键盘/回车发送、OpenCode 会话发现与选择）；`flutter analyze` 无问题。
-- [ ] **发布验收**：推送后等待完整 CI 自动发布新 Release 并补充版本与 Run 记录。
+- [x] **发布验收**：Run `49530858510` 全绿（test 2m18s / build-android 7m52s），自动发布 `v1.0.9`（commit `cde8bf6`，versionCode 1009）；下载 APK 校验 SHA-256 `0e6bf48cc66a4f5135d8ea2746b34fca5238898b7495b9dd97a4be008ca09e61` 通过，签名证书 SHA-256 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F` 与 v1.0.8 一致；APK 含 `INTERNET`、`USE_BIOMETRIC` 与 `lib/arm64-v8a/liblatch_core.so`，可直接覆盖安装。
 
 ---
 
