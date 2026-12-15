@@ -93,7 +93,7 @@
   - **底部固定原生输入坞**：现代 IM 风格自适应高度多行输入框，带清空/粘贴/发送动效按钮，通过 Bracketed Paste 安全发送。
 - [x] 编写三大模块核心交互逻辑与关键状态 Widget 测试：网关解析、监控订阅/下钻、命令块/风控/滑动确认/转交、Approval/终端/输入坞、工作台跨模块闭环（Flutter 测试 35 个）。
 - [x] **Step 5 门禁验收**：`cargo test`（60 passed）/ `cargo check` / `flutter analyze` / `flutter test`（35 passed）全绿通过。
-- [ ] **Git 检查点**：`feat(step-5): ...`（Commit: `待填写`）
+- [x] **Git 检查点**：`feat(step-5): monitor, command deck and agent console pages`（Commit: `8af244d`）
 
 ---
 
