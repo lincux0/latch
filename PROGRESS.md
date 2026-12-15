@@ -48,7 +48,7 @@
 - [x] 接入 `throttle` 模块实现双轨输出流：24ms/32KB 原始字节合并发给 `xterm`，同步输出结构化审批/摘要事件，FFI 已暴露。
 - [x] 编写单元测试：Bracketed Paste/中文、ANSI 去噪、spinner 过滤、典型审批提示、`Permission denied` 反例、tmux 防注入、会话/环境解析、批处理上限（新增 17 个，总计 60 个）。
 - [x] **Step 3 门禁验收**：`cargo test`（60 passed）/ `cargo check` / `flutter analyze` 全绿通过。
-- [ ] **Git 检查点**：`feat(step-3): ...`（Commit: `待填写`）
+- [x] **Git 检查点**：`feat(step-3): tmux agent engine, PTY dual-track stream and prompt detection`（Commit: `dc64936`）
 
 ---
 
