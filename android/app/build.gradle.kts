@@ -4,6 +4,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Fixed CI debug keystore so successive CI APKs share one signing certificate
+// and can be installed over previous builds. Replace with a private release
+// keystore (injected via secrets) before publishing to an app store.
+val ciDebugKeystore = file("ci-debug.p12")
+
 android {
     namespace = "com.latch.latch"
     compileSdk = flutter.compileSdkVersion
@@ -12,6 +17,16 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        create("ciDebug") {
+            storeFile = ciDebugKeystore
+            storePassword = "android"
+            keyAlias = "latch-ci"
+            keyPassword = "android"
+            storeType = "PKCS12"
+        }
     }
 
     defaultConfig {
@@ -30,9 +45,11 @@ android {
 
     buildTypes {
         release {
-            // CI artifacts are debug-signed so they can be installed directly.
-            // Configure a release keystore before publishing to an app store.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (ciDebugKeystore.exists()) {
+                signingConfigs.getByName("ciDebug")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

@@ -121,7 +121,7 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
-| Rust `cargo test` | 60 | monitor `/proc` 解析与差值/回绕/Swap=0；security 复合绕过/高危规则/确认门禁；throttle 批处理与关闭 flush；ssh FSM/退避/去重/指纹/截断；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入 |
+| Rust `cargo test` | 61 | monitor `/proc` 解析与差值/回绕/Swap=0；security 复合绕过/高危规则/确认门禁；throttle 批处理与关闭 flush；ssh FSM/退避/去重/指纹/截断；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入 |
 | Flutter `flutter test` | 36 | 设计 Token/主题跟随系统；凭证访问与生物识别；主机 CRUD；TOFU 信任/拒绝；生命周期恢复；监控订阅与下钻；命令块风控/滑动与生物识别放行；Agent 审批/终端/输入坞；跨模块转交闭环 |
 
 ## GitHub Actions 云端打包
@@ -151,10 +151,12 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 每次完整 CI 成功（非 Pull Request，且分支为 `master`/`main`）后，工作流自动执行：
 
-- Tag：`v1.0.0-build.<github.run_number>`（每次 Run 唯一；重跑同一 Run 时覆盖更新资产）
-- Release 标题：`Latch Android arm64 · build #<run_number>`
+- 版本规则：`versionName = 1.0.<github.run_number>`，`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增）
+- Tag：`v1.0.<github.run_number>`（每次 Run 唯一；重跑同一 Run 时覆盖更新资产）
+- Release 标题：`Latch Android arm64 · v1.0.<run_number>`
 - 资产：`app-release.apk`、`app-release.apk.sha256`
-- 说明：包含触发 commit SHA 与对应 Actions Run 链接
+- 说明：包含触发 commit SHA、版本号、versionCode 与对应 Actions Run 链接
+- 签名：CI 使用仓库内固定调试签名 `android/app/ci-debug.p12`（证书 SHA-256 指纹 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F`），配合递增 versionCode 可从 `v1.0.8` 起直接覆盖安装后续版本
 
 Pull Request 构建只运行测试与打包，不发布 Release。
 
@@ -162,8 +164,9 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 
 1. **GitHub Releases**：打开 <https://github.com/lincux0/latch/releases>，选择最新 `v1.0.0-build.*` 下载 `app-release.apk` 与校验文件。
 2. **Actions Artifacts**：在 `Android ARM64 CI` → `build-android` Job → Artifacts 下载 `latch-android-arm64-release`。
-3. 当前 release APK 使用 debug 签名，便于内测安装；上架应用商店前请在 `android/app/build.gradle.kts` 配置正式 release keystore。
-4. 云端构建已实测通过（Run `49506825127`），产物包含 `arm64-v8a` 的 `liblatch_core.so` / `libapp.so` / `libflutter.so`。已发布 Release：`v1.0.0-build.4`（手动回填）、`v1.0.0-build.5`（CI 自动发布并已校验 APK 与 SHA-256）。
+3. 当前 release APK 使用固定调试签名，便于内测覆盖安装；上架应用商店前请在 `android/app/build.gradle.kts` 配置私有正式 release keystore。
+4. 历史版本 `v1.0.0-build.4` ~ `v1.0.0-build.7` 为随机 debug 签名，需卸载一次后安装 `v1.0.8`；之后同一固定签名 + 递增 versionCode 可直接覆盖安装。
+5. 云端构建已实测通过（Run `49506825127`），产物包含 `arm64-v8a` 的 `liblatch_core.so` / `libapp.so` / `libflutter.so`。
 
 ## 安全边界与已知限制
 
@@ -173,5 +176,6 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 - 高危命令未显式确认（`confirmed=true`）时 Backend 直接拒绝执行。
 - 单次命令输出最多保留 512KB，超出截断并标记 `truncated`。
 - 当前未做真实 VPS 端到端集成测试；移动端断线重连后需要上层重新附着 tmux 会话。
+- `android/app/ci-debug.p12` 仅为固定 CI 调试签名密钥（密码 `android`），不是生产发布密钥；仓库公开或正式上架前必须替换为私有 release keystore。
 - Android CI 仅构建 arm64 release APK，iOS 构建与正式签名尚未纳入自动化。
 - xterm 入站原始字节按块宽松 UTF-8 解码，极端跨块中文可能产生替换字符。

@@ -110,6 +110,7 @@
 - [x] **自动 GitHub Release**：非 PR 的 `master`/`main` 完整 CI 成功后自动发布 Tag `v1.0.0-build.<run_number>`，上传 `app-release.apk` 与 `app-release.apk.sha256`；已发布 `v1.0.0-build.4`（回填）与 `v1.0.0-build.5`（Run `49510069501` 自动发布，SHA-256 校验通过）
 - [x] **真机问题修复**：Android `MainActivity` 改为 `FlutterFragmentActivity`、AppCompat DayNight 主题 + `USE_BIOMETRIC`，生物识别鉴权支持锁屏密码/PIN 回退；BottomSheet 改为仅顶部圆角并在键盘弹出时取消底部安全区留白；主页标题移除左侧图标。
 - [x] **Release 网络修复**：主 `AndroidManifest.xml` 增加 `android.permission.INTERNET`（Flutter 模板仅 debug/profile 声明，导致 release 包 SSH 连接 `PermissionDenied`）。
+- [x] **覆盖安装与认证修复**：CI 改由 `--build-name 1.0.<run_number>` / `--build-number 1000+run_number` 动态递增版本，并使用仓库固定调试签名 `android/app/ci-debug.p12`（仅内测；替换随机 debug 签名后需一次性卸载旧版）；SSH 密码认证失败时回退 keyboard-interactive（PAM），修复 `v1.0.0-build.7` 旧签名不可覆盖问题。
 
 ---
 

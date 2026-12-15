@@ -3,11 +3,14 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, bail, Result};
-use russh::client::{self, Config as RusshConfig, DisconnectReason, Handle, Handler};
+use russh::client::{
+    self, AuthResult, Config as RusshConfig, DisconnectReason, Handle, Handler,
+    KeyboardInteractiveAuthResponse,
+};
 use russh::keys::{
     decode_secret_key, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate,
 };
-use russh::Disconnect;
+use russh::{Disconnect, MethodKind};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, timeout};
 
@@ -753,27 +756,110 @@ async fn authenticate(
     username: &str,
     auth: &SecretAuth,
 ) -> Result<()> {
-    let result = if let Some(private_key_pem) = auth.private_key_pem() {
+    if let Some(private_key_pem) = auth.private_key_pem() {
         let key = decode_secret_key(private_key_pem, auth.passphrase())
             .map_err(|error| anyhow!("failed to decode private key: {error:?}"))?;
         let key = PrivateKeyWithHashAlg::new(Arc::new(key), Some(HashAlg::Sha256));
-        handle
+        let result = handle
             .authenticate_publickey(username, key)
             .await
-            .map_err(|error| anyhow!("public-key authentication failed: {error:?}"))?
-    } else if let Some(password) = auth.password() {
-        handle
-            .authenticate_password(username, password)
-            .await
-            .map_err(|error| anyhow!("password authentication failed: {error:?}"))?
-    } else {
-        bail!("no password or private key was provided");
-    };
-
-    if !result.success() {
-        bail!("SSH authentication was rejected by the server");
+            .map_err(|error| anyhow!("public-key authentication failed: {error:?}"))?;
+        if result.success() {
+            return Ok(());
+        }
+        if let Some(password) = auth.password() {
+            return authenticate_with_password(handle, username, password).await;
+        }
+        bail!("SSH public-key authentication was rejected by the server");
     }
-    Ok(())
+
+    if let Some(password) = auth.password() {
+        return authenticate_with_password(handle, username, password).await;
+    }
+
+    bail!("no password or private key was provided");
+}
+
+async fn authenticate_with_password(
+    handle: &mut Handle<ClientHandler>,
+    username: &str,
+    password: &str,
+) -> Result<()> {
+    let result = handle
+        .authenticate_password(username, password)
+        .await
+        .map_err(|error| anyhow!("password authentication failed: {error:?}"))?;
+    if result.success() {
+        return Ok(());
+    }
+
+    let keyboard_interactive_offered = matches!(
+        &result,
+        AuthResult::Failure {
+            remaining_methods,
+            ..
+        } if remaining_methods.contains(&MethodKind::KeyboardInteractive)
+    );
+    if keyboard_interactive_offered
+        && authenticate_keyboard_interactive(handle, username, password).await?
+    {
+        return Ok(());
+    }
+
+    if keyboard_interactive_offered {
+        bail!(
+            "SSH authentication was rejected by the server (password and keyboard-interactive failed)"
+        );
+    }
+    bail!("SSH authentication was rejected by the server (password authentication is disabled or credentials are invalid)");
+}
+
+async fn authenticate_keyboard_interactive(
+    handle: &mut Handle<ClientHandler>,
+    username: &str,
+    password: &str,
+) -> Result<bool> {
+    let mut response = handle
+        .authenticate_keyboard_interactive_start(username, None::<String>)
+        .await
+        .map_err(|error| anyhow!("keyboard-interactive start failed: {error:?}"))?;
+
+    for _ in 0..4 {
+        match response {
+            KeyboardInteractiveAuthResponse::Success => return Ok(true),
+            KeyboardInteractiveAuthResponse::Failure { .. } => return Ok(false),
+            KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } => {
+                let responses = keyboard_interactive_responses(&prompts, username, password);
+                response = handle
+                    .authenticate_keyboard_interactive_respond(responses)
+                    .await
+                    .map_err(|error| anyhow!("keyboard-interactive response failed: {error:?}"))?;
+            }
+        }
+    }
+    Ok(false)
+}
+
+fn keyboard_interactive_responses(
+    prompts: &[russh::client::Prompt],
+    username: &str,
+    password: &str,
+) -> Vec<String> {
+    prompts
+        .iter()
+        .map(|prompt| {
+            if prompt.echo {
+                let lower = prompt.prompt.to_ascii_lowercase();
+                if lower.contains("user") || lower.contains("login") {
+                    username.to_owned()
+                } else {
+                    String::new()
+                }
+            } else {
+                password.to_owned()
+            }
+        })
+        .collect()
 }
 
 fn now_ms() -> i64 {
@@ -967,6 +1053,28 @@ mod tests {
         let (first, _, _, _) = handle_with_events();
         let (second, _, _, _) = handle_with_events();
         assert_ne!(first.id(), second.id());
+    }
+
+    #[test]
+    fn keyboard_interactive_answers_password_and_login_prompts() {
+        let prompts = <[russh::client::Prompt; 3]>::from([
+            russh::client::Prompt {
+                prompt: "Password: ".to_owned(),
+                echo: false,
+            },
+            russh::client::Prompt {
+                prompt: "Login: ".to_owned(),
+                echo: true,
+            },
+            russh::client::Prompt {
+                prompt: "Verification code: ".to_owned(),
+                echo: true,
+            },
+        ]);
+        assert_eq!(
+            keyboard_interactive_responses(&prompts, "ubuntu", "secret"),
+            vec!["secret", "ubuntu", ""]
+        );
     }
 
     #[test]

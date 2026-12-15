@@ -115,7 +115,13 @@ jobs:
         run: cargo ndk --target arm64-v8a --platform 24 build --release --locked
 
       - name: Build Android arm64 release APK
-        run: flutter build apk --release --target-platform android-arm64
+        run: |
+          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          echo "Building Latch ${VERSION_NAME} (versionCode ${VERSION_CODE})"
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name "$VERSION_NAME" \
+            --build-number "$VERSION_CODE"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
@@ -134,11 +140,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.0-build.${GITHUB_RUN_NUMBER}"
-          TITLE="Latch Android arm64 · build #${GITHUB_RUN_NUMBER}"
+          TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          TITLE="Latch Android arm64 · v1.0.${GITHUB_RUN_NUMBER}"
           NOTES="自动构建自 commit ${GITHUB_SHA}。
+          - Version: 1.0.${GITHUB_RUN_NUMBER} (versionCode $((1000 + GITHUB_RUN_NUMBER)))
           - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
-          - APK: app-release.apk (arm64-v8a, debug-signed)
+          - APK: app-release.apk (arm64-v8a, fixed CI debug-signed)
           - SHA-256: app-release.apk.sha256"
           ASSETS=(
             "build/app/outputs/flutter-apk/app-release.apk"
