@@ -91,71 +91,71 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     final sendOnEnter = ref.watch(
       appSettingsProvider.select((settings) => settings.sendCommandOnEnter),
     );
+    final showQuickActions = ref.watch(
+      appSettingsProvider.select((settings) => settings.showQuickActions),
+    );
     return Column(
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.sm,
-            AppSpacing.md,
-            AppSpacing.xs,
+        if (showQuickActions) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.sm,
+              AppSpacing.md,
+              AppSpacing.xs,
+            ),
+            child: Row(
+              children: <Widget>[
+                Text('快捷动作', style: text.titleMedium),
+                const SizedBox(width: AppSpacing.xs),
+                Text('Action Deck', style: text.bodySmall),
+              ],
+            ),
           ),
-          child: Row(
-            children: <Widget>[
-              Text('快捷动作', style: text.titleMedium),
-              const SizedBox(width: AppSpacing.xs),
-              Text('Action Deck', style: text.bodySmall),
-            ],
-          ),
-        ),
-        SizedBox(
-          height: 98,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            itemCount: _actions.length,
-            separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
-            itemBuilder: (context, index) {
-              final action = _actions[index];
-              return SizedBox(
-                width: 164,
-                child: SurfaceCard(
-                  key: ValueKey<String>('action-card-${action.type.name}'),
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  onTap: () => _openAction(action),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Icon(action.icon, size: 20, color: colors.accent),
-                      const Spacer(),
-                      Text(
-                        action.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.titleMedium?.copyWith(fontSize: 14),
-                      ),
-                      Text(
-                        action.subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodySmall,
-                      ),
-                    ],
+          SizedBox(
+            height: 98,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              itemCount: _actions.length,
+              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+              itemBuilder: (context, index) {
+                final action = _actions[index];
+                return SizedBox(
+                  width: 164,
+                  child: SurfaceCard(
+                    key: ValueKey<String>('action-card-${action.type.name}'),
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    onTap: () => _openAction(action),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Icon(action.icon, size: 20, color: colors.accent),
+                        const Spacer(),
+                        Text(
+                          action.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleMedium?.copyWith(fontSize: 14),
+                        ),
+                        Text(
+                          action.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodySmall,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         Expanded(
           child: _entries.isEmpty
-              ? const EmptyState(
-                  icon: Icons.terminal_rounded,
-                  title: '还没有命令块',
-                  message:
-                      '从上方快捷动作开始，或在底部输入命令。只读命令直接执行，变更命令轻确认，高危命令需要滑动或生物识别放行。',
-                )
+              ? const EmptyState(icon: Icons.terminal_rounded, title: '还没有命令块')
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.md,
@@ -282,9 +282,11 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
       case CommandRiskLevel.safe:
         break;
       case CommandRiskLevel.mutating:
-        final confirmed = await _showMutatingConfirm(command, risk);
-        if (confirmed != true || !mounted) {
-          return;
+        if (!ref.read(appSettingsProvider).skipMutatingConfirmation) {
+          final confirmed = await _showMutatingConfirm(command, risk);
+          if (confirmed != true || !mounted) {
+            return;
+          }
         }
         break;
       case CommandRiskLevel.highRisk:

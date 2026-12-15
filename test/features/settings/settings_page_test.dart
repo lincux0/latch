@@ -9,9 +9,11 @@ import 'package:latch/features/settings/presentation/settings_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('adjusts sample interval and enter-to-send switch', (
-    tester,
-  ) async {
+  testWidgets('adjusts sample interval and command toggles', (tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final store = InMemorySecureKeyValueStore();
     await tester.pumpWidget(
       ProviderScope(
@@ -39,11 +41,23 @@ void main() {
       find.byKey(const ValueKey<String>('settings-send-on-enter-switch')),
     );
     await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('settings-quick-actions-switch')),
+    );
+    await tester.pump();
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('settings-skip-mutating-confirm-switch'),
+      ),
+    );
+    await tester.pump();
 
     final saved = jsonDecode(
       store.snapshot()['latch.settings.v1']!,
     ) as Map<String, dynamic>;
     expect(saved['sampleIntervalMs'], 1000);
     expect(saved['sendCommandOnEnter'], false);
+    expect(saved['showQuickActions'], false);
+    expect(saved['skipMutatingConfirmation'], true);
   });
 }

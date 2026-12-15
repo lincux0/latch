@@ -3,18 +3,38 @@ import 'package:latch/bridge/api/types.dart' as frb_types;
 import 'package:latch/core/gateway/host_console_gateway.dart';
 
 void main() {
-  test('parses systemd and docker probe output', () {
+  test('parses detected services and skips undetected ones', () {
     final services = parseServiceStatuses(
-      'systemd\tdegraded\ndocker\trunning\n',
+      'systemd\tdegraded\n'
+      'docker\trunning\n'
+      'xray\tactive\n'
+      'sing-box\tactive\n'
+      'nginx\tinactive\n'
+      'caddy\treloading\n'
+      'fail2ban\tnot-found\n'
+      'mariadb\tabsent\n',
     );
-    expect(services, hasLength(2));
-    expect(services[0].name, 'systemd');
+    expect(services.map((service) => service.name).toList(), <String>[
+      'systemd',
+      'docker',
+      'xray',
+      'sing-box',
+      'nginx',
+      'caddy',
+    ]);
     expect(services[0].health, ServiceHealth.warning);
-    expect(services[1].name, 'docker');
     expect(services[1].health, ServiceHealth.healthy);
+    expect(services[2].health, ServiceHealth.healthy);
+    expect(services[3].health, ServiceHealth.healthy);
+    expect(services[4].health, ServiceHealth.critical);
+    expect(services[5].health, ServiceHealth.warning);
 
-    final absent = parseServiceStatuses('docker\tabsent');
-    expect(absent.single.health, ServiceHealth.warning);
+    expect(
+      parseServiceStatuses(
+        'systemd\toffline\ndocker\tabsent\nxray\tnot-found\nunknown\tunknown\n',
+      ),
+      isEmpty,
+    );
   });
 
   test('parses process rows and skips malformed lines', () {

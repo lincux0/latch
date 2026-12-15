@@ -7,7 +7,7 @@ class EmptyState extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.message,
+    this.message = '',
     this.actionLabel,
     this.onAction,
     this.actionKey,
@@ -38,22 +38,22 @@ class EmptyState extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: colors.accentSoft,
                   shape: BoxShape.circle,
-                  border: Border.all(color: colors.accent.withValues(alpha: 0.3)),
+                  border: Border.all(
+                    color: colors.accent.withValues(alpha: 0.3),
+                  ),
                 ),
                 child: Icon(icon, color: colors.accent, size: 28),
               ),
               const SizedBox(height: AppSpacing.md),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: text.titleLarge,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: text.bodyMedium,
-              ),
+              Text(title, textAlign: TextAlign.center, style: text.titleLarge),
+              if (message.isNotEmpty) ...<Widget>[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: text.bodyMedium,
+                ),
+              ],
               if (actionLabel != null && onAction != null) ...<Widget>[
                 const SizedBox(height: AppSpacing.lg),
                 FilledButton(

@@ -93,6 +93,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('设备状态采样间隔'), findsOneWidget);
     expect(find.text('回车键发送命令'), findsOneWidget);
+    expect(find.text('快捷动作'), findsOneWidget);
+    expect(find.text('变更命令无需确认'), findsOneWidget);
   });
 
   testWidgets('empty state adds a host through the bottom sheet form', (
@@ -137,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('东京生产'), findsOneWidget);
-    expect(find.text('deploy@203.0.113.10:2222'), findsOneWidget);
+    expect(find.text('deploy@203.0.113.10:2222'), findsNothing);
     expect(find.text('Ubuntu 24.04'), findsOneWidget);
     expect(find.text('快捷连接'), findsOneWidget);
 
@@ -166,16 +168,36 @@ void main() {
       expect(find.text('SHA256:tofu-demo'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey<String>('tofu-trust-button')));
-      await pumpUntilFound(tester, find.text('指纹已固定'));
-      await tester.pump(const Duration(milliseconds: 400));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (find.text('首次连接信任确认').evaluate().isEmpty) {
+          break;
+        }
+      }
+      await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.text('首次连接信任确认'), findsNothing);
+      expect(find.text('指纹已固定'), findsNothing);
+      expect(find.text('deploy@203.0.113.10:22'), findsNothing);
       final hosts = await HostRepository(store).loadHosts();
       expect(hosts.single.knownFingerprint, 'SHA256:tofu-demo');
       final rawHosts = jsonDecode(store.snapshot()['latch.hosts.v1']!) as List;
       expect((rawHosts.single as Map)['knownFingerprint'], 'SHA256:tofu-demo');
     },
   );
+
+  testWidgets('host card hides fingerprint badge and endpoint info', (
+    tester,
+  ) async {
+    await seedHost(knownFingerprint: 'SHA256:known');
+    await pumpLatchApp(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('东京生产'), findsOneWidget);
+    expect(find.text('Ubuntu 24.04'), findsOneWidget);
+    expect(find.text('指纹已固定'), findsNothing);
+    expect(find.text('deploy@203.0.113.10:22'), findsNothing);
+  });
 
   testWidgets('rejecting TOFU disconnects and does not persist fingerprint', (
     tester,

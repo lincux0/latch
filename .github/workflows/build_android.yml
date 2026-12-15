@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  APP_VERSION_NAME: "1.1.0"
+
 concurrency:
   group: android-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -116,7 +119,7 @@ jobs:
 
       - name: Build Android arm64 release APK
         run: |
-          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          VERSION_NAME="$APP_VERSION_NAME"
           VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           echo "Building Latch ${VERSION_NAME} (versionCode ${VERSION_CODE})"
           flutter build apk --release --target-platform android-arm64 \
@@ -140,10 +143,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.${GITHUB_RUN_NUMBER}"
-          TITLE="Latch Android arm64 · v1.0.${GITHUB_RUN_NUMBER}"
+          TAG="v${APP_VERSION_NAME}"
+          TITLE="Latch Android arm64 · v${APP_VERSION_NAME}"
           NOTES="自动构建自 commit ${GITHUB_SHA}。
-          - Version: 1.0.${GITHUB_RUN_NUMBER} (versionCode $((1000 + GITHUB_RUN_NUMBER)))
+          - Version: ${APP_VERSION_NAME} (versionCode $((1000 + GITHUB_RUN_NUMBER)))
           - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
           - APK: app-release.apk (arm64-v8a, fixed CI debug-signed)
           - SHA-256: app-release.apk.sha256"

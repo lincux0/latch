@@ -135,7 +135,7 @@ pub async fn list_agent_sessions(
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
     let command = crate::agent::build_list_agent_sessions_command(limit);
-    let output = handle.exec(command, 20).await?;
+    let output = handle.exec(command, 35).await?;
     Ok(crate::agent::parse_agent_sessions(&output.stdout, limit))
 }
 

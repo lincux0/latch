@@ -477,50 +477,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                         ),
                 ),
               ),
-              IconButton(
-                key: const ValueKey<String>('agent-refresh-sessions'),
-                tooltip: '刷新会话',
-                onPressed: _attaching || _loadingSessions ? null : _bootstrap,
-                icon: const Icon(Icons.refresh_rounded, size: 20),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xxs),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: SegmentedButton<bool>(
-                  key: const ValueKey<String>('agent-view-segmented'),
-                  showSelectedIcon: false,
-                  style: ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                    textStyle: WidgetStatePropertyAll(text.labelLarge),
-                  ),
-                  segments: const <ButtonSegment<bool>>[
-                    ButtonSegment<bool>(
-                      value: true,
-                      label: Text(
-                        '辅助视图',
-                        key: ValueKey<String>('agent-tab-assist'),
-                      ),
-                      icon: Icon(Icons.view_agenda_outlined, size: 16),
-                    ),
-                    ButtonSegment<bool>(
-                      value: false,
-                      label: Text(
-                        '原始终端',
-                        key: ValueKey<String>('agent-tab-terminal'),
-                      ),
-                      icon: Icon(Icons.terminal_rounded, size: 16),
-                    ),
-                  ],
-                  selected: <bool>{_assistView},
-                  onSelectionChanged: (selection) {
-                    setState(() => _assistView = selection.first);
-                  },
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xxs),
               TextButton.icon(
                 key: const ValueKey<String>('agent-opencode-sessions-button'),
                 onPressed: _loadingAgentSessions ? null : _openOpencodeSessions,
@@ -531,7 +487,11 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.forum_outlined, size: 17),
-                label: Text('OpenCode ${_agentSessions.length}'),
+                label: Text(
+                  'OpenCode ${_agentSessions.length}',
+                  maxLines: 1,
+                  softWrap: false,
+                ),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(
@@ -542,7 +502,48 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                   textStyle: text.labelLarge,
                 ),
               ),
+              IconButton(
+                key: const ValueKey<String>('agent-refresh-sessions'),
+                tooltip: '刷新会话',
+                onPressed: _attaching || _loadingSessions ? null : _bootstrap,
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+              ),
             ],
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          SegmentedButton<bool>(
+            key: const ValueKey<String>('agent-view-segmented'),
+            showSelectedIcon: false,
+            style: ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              textStyle: WidgetStatePropertyAll(text.labelLarge),
+            ),
+            segments: const <ButtonSegment<bool>>[
+              ButtonSegment<bool>(
+                value: true,
+                label: Text(
+                  '辅助视图',
+                  key: ValueKey<String>('agent-tab-assist'),
+                  maxLines: 1,
+                  softWrap: false,
+                ),
+                icon: Icon(Icons.view_agenda_outlined, size: 16),
+              ),
+              ButtonSegment<bool>(
+                value: false,
+                label: Text(
+                  '原始终端',
+                  key: ValueKey<String>('agent-tab-terminal'),
+                  maxLines: 1,
+                  softWrap: false,
+                ),
+                icon: Icon(Icons.terminal_rounded, size: 16),
+              ),
+            ],
+            selected: <bool>{_assistView},
+            onSelectionChanged: (selection) {
+              setState(() => _assistView = selection.first);
+            },
           ),
         ],
       ),

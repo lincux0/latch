@@ -305,7 +305,7 @@ abstract interface class HostConsoleGateway {
 
   Future<List<AgentSessionView>> listAgentSessions(
     String hostId, {
-    int limit = 100,
+    int limit = 200,
   });
 
   Future<TmuxSessionView> ensureOpencodeTmuxSession(
@@ -330,9 +330,32 @@ abstract interface class HostConsoleGateway {
   Future<void> resizeAgentPty(String hostId, int cols, int rows);
 }
 
-const String serviceProbeCommand = '''
-printf 'systemd\\t'; systemctl is-system-running 2>/dev/null || true
-printf 'docker\\t'; if command -v docker >/dev/null 2>&1; then if docker info >/dev/null 2>&1; then echo running; else echo stopped; fi; else echo absent; fi
+const String serviceProbeCommand = r'''
+printf 'systemd\t'; systemctl is-system-running 2>/dev/null || true
+printf 'docker\t'; if command -v docker >/dev/null 2>&1; then if docker info >/dev/null 2>&1; then echo running; else state=$(systemctl is-active docker 2>/dev/null || true); if [ -n "$state" ] && [ "$state" != "inactive" ] && [ "$state" != "unknown" ]; then echo "$state"; else echo stopped; fi; fi; else echo absent; fi
+probe_unit() {
+  for name in $1; do
+    load=$(systemctl show -p LoadState --value "$name" 2>/dev/null || true)
+    if [ -n "$load" ] && [ "$load" != "not-found" ]; then
+      state=$(systemctl is-active "$name" 2>/dev/null || true)
+      [ -z "$state" ] && state="$load"
+      printf '%s\t%s\n' "$name" "$state"
+      return
+    fi
+  done
+}
+if command -v systemctl >/dev/null 2>&1; then
+  probe_unit "xray"
+  probe_unit "sing-box singbox"
+  probe_unit "nginx"
+  probe_unit "caddy"
+  probe_unit "sshd ssh"
+  probe_unit "fail2ban"
+  probe_unit "mariadb mysql"
+  probe_unit "redis-server redis"
+  probe_unit "hysteria-server hysteria"
+  probe_unit "mihomo clash"
+fi
 ''';
 
 class RustHostConsoleGateway implements HostConsoleGateway {
@@ -448,7 +471,7 @@ class RustHostConsoleGateway implements HostConsoleGateway {
   @override
   Future<List<AgentSessionView>> listAgentSessions(
     String hostId, {
-    int limit = 100,
+    int limit = 200,
   }) async {
     final sessions = await frb_session.listAgentSessions(
       hostId: hostId,
@@ -508,6 +531,14 @@ class RustHostConsoleGateway implements HostConsoleGateway {
 }
 
 List<ServiceStatusView> parseServiceStatuses(String output) {
+  const skippedStates = <String>{
+    '',
+    'absent',
+    'not-found',
+    'not found',
+    'unknown',
+    'offline',
+  };
   final services = <ServiceStatusView>[];
   for (final line in output.split('\n')) {
     final trimmed = line.trim();
@@ -521,15 +552,20 @@ List<ServiceStatusView> parseServiceStatuses(String output) {
     final name = fields.first.toLowerCase();
     final state = fields.skip(1).join(' ');
     final lower = state.toLowerCase();
+    if (skippedStates.contains(lower)) {
+      continue;
+    }
     final ServiceHealth health;
     if (name == 'systemd') {
       if (lower.contains('running')) {
         health = ServiceHealth.healthy;
       } else if (lower.contains('degraded') ||
           lower.contains('starting') ||
+          lower.contains('stopping') ||
+          lower.contains('initializing') ||
           lower.contains('maintenance')) {
         health = ServiceHealth.warning;
-      } else if (lower.contains('stopped') || lower.contains('offline')) {
+      } else if (lower.contains('stopped') || lower.contains('failed')) {
         health = ServiceHealth.critical;
       } else {
         health = ServiceHealth.unknown;
@@ -537,17 +573,32 @@ List<ServiceStatusView> parseServiceStatuses(String output) {
     } else if (name == 'docker') {
       if (lower.contains('running')) {
         health = ServiceHealth.healthy;
-      } else if (lower.contains('absent')) {
+      } else if (lower == 'active') {
+        health = ServiceHealth.healthy;
+      } else if (lower.contains('activating') || lower.contains('reloading')) {
         health = ServiceHealth.warning;
-      } else if (lower.contains('stopped')) {
+      } else if (lower.contains('stopped') ||
+          lower.contains('inactive') ||
+          lower.contains('failed')) {
         health = ServiceHealth.critical;
       } else {
         health = ServiceHealth.unknown;
       }
     } else {
-      health = lower.contains('running')
-          ? ServiceHealth.healthy
-          : ServiceHealth.unknown;
+      if (lower == 'active' || lower.contains('running')) {
+        health = ServiceHealth.healthy;
+      } else if (lower.contains('activating') ||
+          lower.contains('reloading') ||
+          lower.contains('deactivating')) {
+        health = ServiceHealth.warning;
+      } else if (lower.contains('inactive') ||
+          lower.contains('failed') ||
+          lower.contains('stopped') ||
+          lower.contains('dead')) {
+        health = ServiceHealth.critical;
+      } else {
+        health = ServiceHealth.unknown;
+      }
     }
     services.add(ServiceStatusView(name: name, health: health, detail: state));
   }

@@ -35,8 +35,11 @@ void main() {
     draftNotifier.dispose();
   });
 
-  Future<void> pumpAgent(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(430, 932);
+  Future<void> pumpAgent(
+    WidgetTester tester, {
+    Size size = const Size(430, 932),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -83,6 +86,26 @@ void main() {
     expect(find.text('+ fixed'), findsOneWidget);
     expect(find.text('- broken'), findsOneWidget);
     expect(find.text('+ added'), findsOneWidget);
+  });
+
+  testWidgets('view switcher labels stay single-line without overflow', (
+    tester,
+  ) async {
+    await pumpAgent(tester, size: const Size(360, 800));
+    expect(tester.takeException(), isNull);
+    final assist = tester.widget<Text>(
+      find.byKey(const ValueKey<String>('agent-tab-assist')),
+    );
+    final terminal = tester.widget<Text>(
+      find.byKey(const ValueKey<String>('agent-tab-terminal')),
+    );
+    expect(assist.data, '辅助视图');
+    expect(assist.maxLines, 1);
+    expect(assist.softWrap, isFalse);
+    expect(terminal.data, '原始终端');
+    expect(terminal.maxLines, 1);
+    expect(terminal.softWrap, isFalse);
+    expect(find.text('OpenCode 0'), findsOneWidget);
   });
 
   testWidgets('lists and opens discovered OpenCode sessions', (tester) async {

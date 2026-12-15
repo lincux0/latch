@@ -9,6 +9,8 @@ class AppSettings {
   const AppSettings({
     this.sampleIntervalMs = defaultSampleIntervalMs,
     this.sendCommandOnEnter = defaultSendCommandOnEnter,
+    this.showQuickActions = defaultShowQuickActions,
+    this.skipMutatingConfirmation = defaultSkipMutatingConfirmation,
   });
 
   static const int minSampleIntervalMs = 500;
@@ -16,16 +18,28 @@ class AppSettings {
   static const int sampleIntervalStepMs = 500;
   static const int defaultSampleIntervalMs = 3000;
   static const bool defaultSendCommandOnEnter = true;
+  static const bool defaultShowQuickActions = true;
+  static const bool defaultSkipMutatingConfirmation = false;
 
   final int sampleIntervalMs;
   final bool sendCommandOnEnter;
+  final bool showQuickActions;
+  final bool skipMutatingConfirmation;
 
   double get sampleIntervalSeconds => sampleIntervalMs / 1000;
 
-  AppSettings copyWith({int? sampleIntervalMs, bool? sendCommandOnEnter}) {
+  AppSettings copyWith({
+    int? sampleIntervalMs,
+    bool? sendCommandOnEnter,
+    bool? showQuickActions,
+    bool? skipMutatingConfirmation,
+  }) {
     return AppSettings(
       sampleIntervalMs: sampleIntervalMs ?? this.sampleIntervalMs,
       sendCommandOnEnter: sendCommandOnEnter ?? this.sendCommandOnEnter,
+      showQuickActions: showQuickActions ?? this.showQuickActions,
+      skipMutatingConfirmation:
+          skipMutatingConfirmation ?? this.skipMutatingConfirmation,
     );
   }
 }
@@ -58,6 +72,8 @@ class AppSettingsController extends Notifier<AppSettings> {
       }
       final interval = (decoded['sampleIntervalMs'] as num?)?.toInt();
       final sendOnEnter = decoded['sendCommandOnEnter'];
+      final showQuickActions = decoded['showQuickActions'];
+      final skipMutatingConfirmation = decoded['skipMutatingConfirmation'];
       if (_edited) {
         return;
       }
@@ -68,6 +84,12 @@ class AppSettingsController extends Notifier<AppSettings> {
         sendCommandOnEnter: sendOnEnter is bool
             ? sendOnEnter
             : AppSettings.defaultSendCommandOnEnter,
+        showQuickActions: showQuickActions is bool
+            ? showQuickActions
+            : AppSettings.defaultShowQuickActions,
+        skipMutatingConfirmation: skipMutatingConfirmation is bool
+            ? skipMutatingConfirmation
+            : AppSettings.defaultSkipMutatingConfirmation,
       );
     } catch (_) {
       // Corrupt settings fall back to defaults.
@@ -93,10 +115,30 @@ class AppSettingsController extends Notifier<AppSettings> {
     await _persist();
   }
 
+  Future<void> setShowQuickActions(bool value) async {
+    if (state.showQuickActions == value) {
+      return;
+    }
+    _edited = true;
+    state = state.copyWith(showQuickActions: value);
+    await _persist();
+  }
+
+  Future<void> setSkipMutatingConfirmation(bool value) async {
+    if (state.skipMutatingConfirmation == value) {
+      return;
+    }
+    _edited = true;
+    state = state.copyWith(skipMutatingConfirmation: value);
+    await _persist();
+  }
+
   Future<void> _persist() async {
     final encoded = jsonEncode(<String, Object>{
       'sampleIntervalMs': state.sampleIntervalMs,
       'sendCommandOnEnter': state.sendCommandOnEnter,
+      'showQuickActions': state.showQuickActions,
+      'skipMutatingConfirmation': state.skipMutatingConfirmation,
     });
     await ref.read(secureKeyValueStoreProvider).write(_storageKey, encoded);
   }

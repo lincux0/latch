@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 7`（已完成，最新发布 `v1.0.9`）
+- **当前所处阶段**：`Step 8`（进行中，目标发布 `v1.1.0`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -130,6 +130,23 @@
 
 ---
 
+## Step 8：1.1.0 体验修复与发布会话完善
+
+**目标目录**：`lib/features/{monitor,command_deck,agent_console,settings,hosts}/`、`lib/core/{settings,gateway}/`、`rust/src/agent/`、`.github/workflows/`
+
+- [x] 关键服务探测扩展：新增 xray、sing-box（兼容 singbox）、nginx、caddy、sshd/ssh、fail2ban、mariadb/mysql、redis-server/redis、hysteria-server/hysteria、mihomo/clash；解析跳过 `absent`/`not-found`/`unknown`/`offline` 等服务，未检测到不显示且移除“探测中”占位。
+- [x] 设置项扩展：新增“快捷动作”开关（默认开启）与“变更命令无需确认”开关（默认关闭），持久化到 `latch.settings.v1` 并兼容旧配置；设置页新增对应开关。
+- [x] 命令台：关闭快捷动作时隐藏顶部 Action Deck；开启“变更命令无需确认”时变更类命令直接执行（高危命令仍需滑动/生物识别）；移除空状态“从上方快捷动作开始……”提示文案。
+- [x] 首页与监控页：移除首页卡片“指纹已固定”徽章与 `user@host:port` 解释信息；监控页顶部状态卡仅保留主机名、在线徽章与运行时长。
+- [x] 监控页内存卡片：`used / total MB` 与 `Swap xx MB` 分两行显示，修复 Swap 文本被省略截断。
+- [x] Agent 页布局：`OpenCode N` 入口移至 tmux 会话行，`辅助视图 / 原始终端` 分段按钮独占一行并禁止换行，修复窄屏文字换行。
+- [x] OpenCode 会话检测修复：`opencode session list` 仅列当前项目顶层会话且不支持 `--all`；改为优先通过 python3/sqlite3 只读查询 `opencode.db`（兼容 `session_v2`/`session` 表、所有项目顶层会话、按更新时间倒序、上限 200），保留 sqlite3 CLI 与 `opencode session list` 回退；`list_agent_sessions` exec 超时调整至 35s；本机真实 DB 验证列出 12 个项目 16 个会话。
+- [x] CI 版本：工作流新增 `APP_VERSION_NAME: "1.1.0"`，versionCode 继续 `1000 + GITHUB_RUN_NUMBER`（本次 1010）自动递增，Tag/Release 使用 `v1.1.0`。
+- [x] 新增/更新测试：Rust 66 passed；Flutter 55 passed；`flutter analyze` 无问题。
+- [ ] **发布验收**：推送后等待完整 CI 自动发布 `v1.1.0` 并补充 Run 与 SHA-256 记录。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -148,6 +165,9 @@
 | Step 7 | `settings` / `monitor` / `api` | 新增 `start_monitor_stream_ms`（毫秒级间隔，clamp 100–60000ms）并保留旧 `start_monitor_stream`；新增 `AppSettings` 持久化采样间隔与回车发送开关；`watchMetrics` 改收 `intervalMs` | 支持 0.5–3.0 秒采样设置并即时生效 |
 | Step 7 | `agent` / `api` | 新增 `list_agent_sessions` / `ensure_opencode_tmux_session` FFI 与 `AgentSessionInfo`；新增 `serde_json` 解析 `opencode session list`；摘要分析跳过 tmux 状态栏行 | 解决 Agent 页只显示 tmux 会话、看不到 OpenCode 历史会话的问题 |
 | Step 7 | Android / command deck | `MainActivity` 清除 `FLAG_SECURE`；命令输入恢复普通键盘；命令输出默认展开、限高滚动、空输出隐藏 | 满足真机体验修复要求 |
+| Step 8 | `agent` | OpenCode 会话探测改为只读查询 `opencode.db`（`session_v2`/`session`，跨项目顶层会话），Python/sqlite3/CLI 多级回退 | `opencode session list` 仅返回当前项目，导致会话检测不全 |
+| Step 8 | `settings` / UI | 服务探测新增常用 VPS 服务并过滤未检测项；设置加入快捷动作与变更免确认开关；移除主页/监控页连接信息与首页指纹徽章；内存卡片 Swap 换行；Agent 分段按钮独占一行 | 1.1.0 体验修复 |
+| Step 8 | CI / docs | 版本号改为 `APP_VERSION_NAME = 1.1.0` + `versionCode = 1000 + run_number`，Tag 使用 `v${APP_VERSION_NAME}` | 发布 1.1.0 并保持覆盖安装 versionCode 递增 |
 
 ---
 

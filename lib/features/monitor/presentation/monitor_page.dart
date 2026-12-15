@@ -200,42 +200,27 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Padding(
                 padding: const EdgeInsets.only(left: 15),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: <Widget>[
-                    Text(
-                      '${widget.host.username}@${widget.host.endpoint}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.mono(
-                        size: 12,
-                        color: colors.textSecondary,
-                      ),
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 13,
+                      color: colors.textMuted,
                     ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: <Widget>[
-                        Icon(
-                          Icons.schedule_rounded,
-                          size: 13,
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        _formatUptime(_uptimeSeconds),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.mono(
+                          size: 11.5,
                           color: colors.textMuted,
                         ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            _formatUptime(_uptimeSeconds),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.mono(
-                              size: 11.5,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
@@ -284,7 +269,8 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                   : '${latest.memoryPercent.toStringAsFixed(1)}%',
               subtitle: latest == null
                   ? '等待采样'
-                  : '${latest.memUsedMb} / ${latest.memTotalMb} MB · Swap ${latest.swapUsedMb} MB',
+                  : '${latest.memUsedMb} / ${latest.memTotalMb} MB\nSwap ${latest.swapUsedMb} MB',
+              subtitleMaxLines: 2,
               values: memSeries,
               maxY: 100,
               onTap: () => _openDetails('内存与 Top 进程'),
@@ -387,6 +373,7 @@ class _MetricCard extends StatelessWidget {
     required this.values,
     required this.onTap,
     this.maxY,
+    this.subtitleMaxLines = 1,
   });
 
   final String title;
@@ -397,6 +384,7 @@ class _MetricCard extends StatelessWidget {
   final List<double> values;
   final double? maxY;
   final VoidCallback onTap;
+  final int subtitleMaxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -449,7 +437,7 @@ class _MetricCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             subtitle,
-            maxLines: 1,
+            maxLines: subtitleMaxLines,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyles.mono(size: 10.5, color: colors.textMuted),
           ),
@@ -472,17 +460,7 @@ class _ServicePills extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.latchColors;
     if (services.isEmpty) {
-      return SizedBox(
-        height: 34,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: PillBadge(
-            label: '探测中',
-            color: colors.textMuted,
-            icon: Icons.hourglass_empty_rounded,
-          ),
-        ),
-      );
+      return const SizedBox.shrink();
     }
     return SizedBox(
       height: 34,

@@ -78,16 +78,6 @@ class HostCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${host.username}@${host.endpoint}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.mono(
-                        size: 12.5,
-                        color: colors.textSecondary,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -121,14 +111,21 @@ class HostCard extends StatelessWidget {
                     value: 'delete',
                     child: Row(
                       children: <Widget>[
-                        Icon(Icons.delete_outline_rounded, size: 18, color: colors.danger),
+                        Icon(
+                          Icons.delete_outline_rounded,
+                          size: 18,
+                          color: colors.danger,
+                        ),
                         const SizedBox(width: AppSpacing.xs),
                         Text('删除主机', style: TextStyle(color: colors.danger)),
                       ],
                     ),
                   ),
                 ],
-                icon: Icon(Icons.more_horiz_rounded, color: colors.textSecondary),
+                icon: Icon(
+                  Icons.more_horiz_rounded,
+                  color: colors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -153,14 +150,10 @@ class HostCard extends StatelessWidget {
                 color: colors.info,
                 icon: Icons.memory_rounded,
               ),
-              if (host.knownFingerprint != null)
-                PillBadge(
-                  label: '指纹已固定',
-                  color: colors.success,
-                  icon: Icons.verified_user_outlined,
-                ),
               PillBadge(
-                label: runtime.latencyMs == null ? '-- ms' : '${runtime.latencyMs} ms',
+                label: runtime.latencyMs == null
+                    ? '-- ms'
+                    : '${runtime.latencyMs} ms',
                 color: colors.textSecondary,
                 icon: Icons.speed_rounded,
                 monospace: true,
@@ -188,38 +181,36 @@ class HostCard extends StatelessWidget {
                     ),
                   )
                 : connected
-                    ? Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: FilledButton.icon(
-                              key: ValueKey<String>('host-open-${host.id}'),
-                              onPressed: onOpen,
-                              icon: const Icon(
-                                Icons.dashboard_customize_outlined,
-                                size: 18,
-                              ),
-                              label: const Text('进入控制台'),
-                            ),
+                ? Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: FilledButton.icon(
+                          key: ValueKey<String>('host-open-${host.id}'),
+                          onPressed: onOpen,
+                          icon: const Icon(
+                            Icons.dashboard_customize_outlined,
+                            size: 18,
                           ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              key: ValueKey<String>(
-                                'host-disconnect-${host.id}',
-                              ),
-                              onPressed: onDisconnect,
-                              icon: const Icon(Icons.link_off_rounded, size: 18),
-                              label: const Text('断开连接'),
-                            ),
-                          ),
-                        ],
-                      )
-                    : FilledButton.icon(
-                        key: ValueKey<String>('host-connect-${host.id}'),
-                        onPressed: onConnect,
-                        icon: const Icon(Icons.bolt_rounded, size: 18),
-                        label: const Text('快捷连接'),
+                          label: const Text('进入控制台'),
+                        ),
                       ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: ValueKey<String>('host-disconnect-${host.id}'),
+                          onPressed: onDisconnect,
+                          icon: const Icon(Icons.link_off_rounded, size: 18),
+                          label: const Text('断开连接'),
+                        ),
+                      ),
+                    ],
+                  )
+                : FilledButton.icon(
+                    key: ValueKey<String>('host-connect-${host.id}'),
+                    onPressed: onConnect,
+                    icon: const Icon(Icons.bolt_rounded, size: 18),
+                    label: const Text('快捷连接'),
+                  ),
           ),
         ],
       ),
@@ -235,10 +226,10 @@ class HostCard extends StatelessWidget {
       HostConnectionPhase.connecting => (colors.warning, '连接中', true),
       HostConnectionPhase.connected => (colors.success, '在线', true),
       HostConnectionPhase.reconnecting => (
-          colors.warning,
-          '恢复中 #${status.attempt}',
-          true,
-        ),
+        colors.warning,
+        '恢复中 #${status.attempt}',
+        true,
+      ),
       HostConnectionPhase.failed => (colors.danger, '连接失败', false),
     };
   }

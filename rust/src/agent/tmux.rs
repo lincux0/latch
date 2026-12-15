@@ -47,20 +47,88 @@ const OPENCODE_START: &str = "@@LATCH_OPENCODE@@";
 const OPENCODE_END: &str = "@@LATCH_OPENCODE_END@@";
 
 pub fn build_list_agent_sessions_command(limit: u32) -> String {
-    let limit = limit.clamp(1, 200);
+    let limit = limit.clamp(1, 500);
+    let body = r#"cd "$HOME" 2>/dev/null || true
+printf '@@LATCH_OPENCODE@@\n'
+OPENCODE_OUT=""
+DB=""
+for candidate in "${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db" "$HOME/.local/share/opencode/opencode.db" "$HOME/.opencode/opencode.db"; do
+  if [ -f "$candidate" ]; then
+    DB="$candidate"
+    break
+  fi
+done
+if command -v python3 >/dev/null 2>&1 && [ -n "$DB" ]; then
+  OPENCODE_OUT=$(timeout 8 python3 - "$DB" "__LIMIT__" 2>/dev/null <<'LATCH_PY'
+import json
+import sqlite3
+import sys
+
+try:
+    db = sys.argv[1]
+    limit = int(sys.argv[2])
+    con = sqlite3.connect(db, timeout=3)
+    con.execute("PRAGMA busy_timeout = 2000")
+    cur = con.cursor()
+    tables = {row[0] for row in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    table = "session_v2" if "session_v2" in tables else ("session" if "session" in tables else None)
+    if table is not None:
+        cols = {row[1] for row in cur.execute("PRAGMA table_info(" + table + ")")}
+        title_expr = "title" if "title" in cols else "''"
+        if "directory" in cols:
+            directory_expr = "directory"
+        elif "project_id" in cols and "project" in tables:
+            directory_expr = "(SELECT worktree FROM project WHERE project.id = " + table + ".project_id)"
+        else:
+            directory_expr = "''"
+        updated_col = "time_updated" if "time_updated" in cols else ("updated" if "updated" in cols else None)
+        updated_expr = updated_col if updated_col is not None else "0"
+        where = "WHERE parent_id IS NULL" if "parent_id" in cols else ""
+        order = ("ORDER BY " + updated_expr + " DESC") if updated_col is not None else ""
+        query = (
+            "SELECT id, " + title_expr + ", " + directory_expr + ", " + updated_expr +
+            " FROM " + table + " " + where + " " + order + " LIMIT ?"
+        )
+        sessions = []
+        for sid, title, directory, updated in cur.execute(query, (limit,)):
+            sid = str(sid or "").strip()
+            if not sid:
+                continue
+            title = str(title or "").strip() or sid
+            directory = str(directory or "").strip()
+            try:
+                updated = int(updated or 0)
+            except Exception:
+                updated = 0
+            sessions.append({
+                "id": sid,
+                "title": title,
+                "directory": directory,
+                "updated": updated,
+            })
+        json.dump(sessions, sys.stdout, ensure_ascii=False)
+except Exception:
+    pass
+LATCH_PY
+)
+fi
+if [ -z "$OPENCODE_OUT" ] && command -v sqlite3 >/dev/null 2>&1 && [ -n "$DB" ]; then
+  TABLE=$(timeout 5 sqlite3 -readonly "$DB" "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('session_v2','session') ORDER BY CASE name WHEN 'session_v2' THEN 0 ELSE 1 END LIMIT 1;" 2>/dev/null || true)
+  if [ "$TABLE" = "session_v2" ] || [ "$TABLE" = "session" ]; then
+    OPENCODE_OUT=$(timeout 8 sqlite3 -readonly -json "$DB" "SELECT id, COALESCE(NULLIF(title,''), id) AS title, COALESCE(directory,'') AS directory, time_updated AS updated FROM $TABLE WHERE parent_id IS NULL ORDER BY time_updated DESC LIMIT __LIMIT__" 2>/dev/null || true)
+  fi
+fi
+if [ -z "$OPENCODE_OUT" ] && command -v opencode >/dev/null 2>&1; then
+  OPENCODE_OUT=$(timeout 8 opencode session list --format json --max-count __LIMIT__ 2>/dev/null || true)
+  [ -z "$OPENCODE_OUT" ] && OPENCODE_OUT=$(timeout 8 opencode session list --max-count __LIMIT__ 2>/dev/null || true)
+  [ -z "$OPENCODE_OUT" ] && OPENCODE_OUT=$(timeout 8 opencode session list 2>/dev/null || true)
+fi
+printf '%s\n' "$OPENCODE_OUT"
+printf '@@LATCH_OPENCODE_END@@\n'
+"#;
     format!(
-        "{AGENT_PATH_PRELUDE}\n\
-         cd \"$HOME\" 2>/dev/null || true\n\
-         if command -v opencode >/dev/null 2>&1; then\n\
-         \x20 printf '{OPENCODE_START}\\n'\n\
-         \x20 OPENCODE_OUT=$(timeout 8 opencode session list --all --format json --max-count {limit} 2>/dev/null) || OPENCODE_OUT=\n\
-         \x20 [ -z \"$OPENCODE_OUT\" ] && OPENCODE_OUT=$(timeout 8 opencode session list --format json --max-count {limit} 2>/dev/null)\n\
-         \x20 [ -z \"$OPENCODE_OUT\" ] && OPENCODE_OUT=$(timeout 8 opencode session list --all --max-count {limit} 2>/dev/null)\n\
-         \x20 [ -z \"$OPENCODE_OUT\" ] && OPENCODE_OUT=$(timeout 8 opencode session list --max-count {limit} 2>/dev/null)\n\
-         \x20 [ -z \"$OPENCODE_OUT\" ] && OPENCODE_OUT=$(timeout 8 opencode session list 2>/dev/null)\n\
-         \x20 printf '%s\\n' \"$OPENCODE_OUT\"\n\
-         \x20 printf '{OPENCODE_END}\\n'\n\
-         fi"
+        "{AGENT_PATH_PRELUDE}\n{}",
+        body.replace("__LIMIT__", &limit.to_string())
     )
 }
 
@@ -77,7 +145,7 @@ struct OpenCodeSessionJson {
 }
 
 pub fn parse_agent_sessions(output: &str, limit: u32) -> Vec<AgentSessionInfo> {
-    let limit = limit.clamp(1, 200) as usize;
+    let limit = limit.clamp(1, 500) as usize;
     let Some(start) = output.find(OPENCODE_START) else {
         return Vec::new();
     };
@@ -301,6 +369,19 @@ mod tests {
         assert_eq!(sessions[0].windows, 3);
         assert!(!sessions[1].attached);
         assert_eq!(sessions[1].windows, 1);
+    }
+
+    #[test]
+    fn lists_opencode_sessions_from_all_projects_before_cli_fallback() {
+        let command = build_list_agent_sessions_command(200);
+        assert!(command.contains("opencode.db"));
+        assert!(command.contains("session_v2"));
+        assert!(command.contains("parent_id IS NULL"));
+        assert!(command.contains("LATCH_PY"));
+        assert!(command.contains("opencode session list --format json --max-count 200"));
+        assert!(command.contains("@@LATCH_OPENCODE@@"));
+        assert!(command.contains("@@LATCH_OPENCODE_END@@"));
+        assert!(!command.contains("--all"));
     }
 
     #[test]

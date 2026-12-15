@@ -80,7 +80,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('东京生产'), findsOneWidget);
-    expect(find.text('deploy@203.0.113.10:22'), findsOneWidget);
+    expect(find.text('deploy@203.0.113.10:22'), findsNothing);
     expect(find.text('运行 1天 1小时'), findsOneWidget);
     expect(gateway.lastMetricsIntervalMs, 3000);
     expect(find.text('25.0%'), findsOneWidget);
@@ -88,7 +88,13 @@ void main() {
     expect(find.text('32.0%'), findsOneWidget);
     expect(find.text('8.2 KB/s'), findsOneWidget);
     expect(find.text('systemd · running'), findsOneWidget);
-    expect(find.text('docker · absent'), findsOneWidget);
+    expect(find.text('xray · active'), findsOneWidget);
+    expect(find.text('docker · absent'), findsNothing);
+    expect(find.text('1024 / 2048 MB\nSwap 256 MB'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('1024 / 2048 MB\nSwap 256 MB')).maxLines,
+      2,
+    );
     expect(
       find.byKey(const ValueKey<String>('metric-card-cpu')),
       findsOneWidget,
@@ -107,17 +113,19 @@ void main() {
     );
   });
 
-  testWidgets('narrow header keeps host, endpoint and uptime aligned', (
+  testWidgets('narrow header keeps host and uptime aligned without overflow', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 640);
     await pumpMonitor(tester);
-    tester.view.physicalSize = const Size(320, 640);
+    gateway.emitMetrics(metrics);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
     expect(find.text('东京生产'), findsOneWidget);
-    expect(find.text('deploy@203.0.113.10:22'), findsOneWidget);
+    expect(find.text('deploy@203.0.113.10:22'), findsNothing);
     expect(find.text('运行 1天 1小时'), findsOneWidget);
+    expect(find.text('1024 / 2048 MB\nSwap 256 MB'), findsOneWidget);
   });
 
   testWidgets('monitor resubscribes when sample interval setting changes', (

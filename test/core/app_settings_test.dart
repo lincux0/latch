@@ -16,17 +16,30 @@ void main() {
 
     expect(container.read(appSettingsProvider).sampleIntervalMs, 3000);
     expect(container.read(appSettingsProvider).sendCommandOnEnter, isTrue);
+    expect(container.read(appSettingsProvider).showQuickActions, isTrue);
+    expect(
+      container.read(appSettingsProvider).skipMutatingConfirmation,
+      isFalse,
+    );
 
     await container.read(appSettingsProvider.notifier).setSampleIntervalMs(500);
     await container
         .read(appSettingsProvider.notifier)
         .setSendCommandOnEnter(false);
+    await container
+        .read(appSettingsProvider.notifier)
+        .setShowQuickActions(false);
+    await container
+        .read(appSettingsProvider.notifier)
+        .setSkipMutatingConfirmation(true);
 
     final saved = jsonDecode(
       store.snapshot()['latch.settings.v1']!,
     ) as Map<String, dynamic>;
     expect(saved['sampleIntervalMs'], 500);
     expect(saved['sendCommandOnEnter'], false);
+    expect(saved['showQuickActions'], false);
+    expect(saved['skipMutatingConfirmation'], true);
 
     final restored = ProviderContainer(
       overrides: [secureKeyValueStoreProvider.overrideWithValue(store)],
@@ -36,6 +49,30 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(restored.read(appSettingsProvider).sampleIntervalMs, 500);
     expect(restored.read(appSettingsProvider).sendCommandOnEnter, isFalse);
+    expect(restored.read(appSettingsProvider).showQuickActions, isFalse);
+    expect(restored.read(appSettingsProvider).skipMutatingConfirmation, isTrue);
+  });
+
+  test('older stored settings keep defaults for new toggles', () async {
+    final store = InMemorySecureKeyValueStore(<String, String>{
+      'latch.settings.v1': jsonEncode(<String, Object>{
+        'sampleIntervalMs': 1000,
+        'sendCommandOnEnter': false,
+      }),
+    });
+    final container = ProviderContainer(
+      overrides: [secureKeyValueStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(container.dispose);
+    container.read(appSettingsProvider);
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(appSettingsProvider).sampleIntervalMs, 1000);
+    expect(container.read(appSettingsProvider).sendCommandOnEnter, isFalse);
+    expect(container.read(appSettingsProvider).showQuickActions, isTrue);
+    expect(
+      container.read(appSettingsProvider).skipMutatingConfirmation,
+      isFalse,
+    );
   });
 
   test('clamps sample interval into 0.5-3.0 second range', () async {

@@ -19,9 +19,9 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
       detail: 'running',
     ),
     ServiceStatusView(
-      name: 'docker',
-      health: ServiceHealth.warning,
-      detail: 'absent',
+      name: 'xray',
+      health: ServiceHealth.healthy,
+      detail: 'active',
     ),
   ];
   MonitorDetailsView details = const MonitorDetailsView(
@@ -166,7 +166,7 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
   @override
   Future<List<AgentSessionView>> listAgentSessions(
     String hostId, {
-    int limit = 100,
+    int limit = 200,
   }) async {
     return agentSessions;
   }

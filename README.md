@@ -8,8 +8,9 @@
 - **主机指纹 TOFU**：首次连接展示 SHA-256 指纹确认抽屉；已知指纹不一致时直接阻断连接。
 - **命令风控**：Rust 词法级预检，识别 `sudo`、管道/串联、子 Shell、命令替换与常见高危模式；只读直发、变更轻确认、高危红色毛玻璃抽屉需滑动确认或生物识别放行。
 - **双轨 Agent 输出**：`vt100` 无头终端解析提取摘要/Diff 与审批提示（自动过滤 tmux 状态栏），同时以 24ms / 32KB 节流批次向 `xterm` 输出原始字节。
-- **OpenCode 会话接入**：除 tmux 会话外，自动探测 VPS 上的 `opencode session list`（JSON/TSV 兼容），在 Agent 页以可搜索列表展示并点击后在 tmux 中恢复附着。
-- **可调采样与输入偏好**：设置页支持 0.5–3.0 秒监控采样间隔与“回车键发送命令”开关（持久化到安全存储）；命令台使用普通键盘联想，命令输出默认展开、限高滚动，无输出时不显示输出框。
+- **OpenCode 会话接入**：除 tmux 会话外，优先只读查询目标主机 `opencode.db`（兼容 `session_v2`/`session` 表），汇总所有项目的顶层会话，并在 Agent 页以可搜索列表展示、点击后在 tmux 中恢复附着；缺少 python3/sqlite3 时回退到 `opencode session list`。
+- **关键服务探测**：检测 systemd、Docker 以及 xray、sing-box、nginx、caddy、SSH、fail2ban、MariaDB/MySQL、Redis、Hysteria、mihomo 等常用服务；未检测到的服务不显示。
+- **可调采样与偏好设置**：设置页支持 0.5–3.0 秒监控采样间隔、“回车键发送命令”、“快捷动作”与“变更命令无需确认”开关（持久化到安全存储）；命令台使用普通键盘联想，命令输出默认展开、限高滚动，无输出时不显示输出框。
 - **允许截屏**：Android `MainActivity` 显式清除 `FLAG_SECURE`，整个 App 内不限制截屏与录屏。
 
 ## 技术栈
@@ -126,8 +127,8 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
-| Rust `cargo test` | 65 | monitor `/proc` 解析与差值/回绕/Swap=0；security 复合绕过/高危规则/确认门禁；throttle 批处理与关闭 flush；ssh FSM/退避/去重/指纹/截断；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入/tmux 状态栏摘要过滤/OpenCode 会话 JSON 与 TSV 解析排序/分钟级监控间隔 |
-| Flutter `flutter test` | 49 | 设计 Token/主题跟随系统；凭证访问与生物识别；主机 CRUD；TOFU 信任/拒绝；生命周期恢复；设置持久化与设置页；监控订阅与采样间隔重订阅/窄屏头部；命令块默认展开/限高滚动/空输出隐藏/普通键盘/回车发送；Agent 审批/终端/输入坞/OpenCode 会话发现与恢复；跨模块转交闭环 |
+| Rust `cargo test` | 66 | monitor `/proc` 解析与差值/回绕/Swap=0；security 复合绕过/高危规则/确认门禁；throttle 批处理与关闭 flush；ssh FSM/退避/去重/指纹/截断；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入/tmux 状态栏摘要过滤/OpenCode 全项目 DB 探测命令与 JSON/TSV 解析排序/分钟级监控间隔 |
+| Flutter `flutter test` | 55 | 设计 Token/主题跟随系统；凭证访问与生物识别；主机 CRUD；TOFU 信任/拒绝；生命周期恢复；设置持久化与设置页（含快捷动作/变更免确认开关）；监控订阅与采样间隔重订阅/窄屏头部/内存 Swap 两行；服务探测过滤与未检测隐藏；首页/监控页移除指纹与连接信息；命令块默认展开/限高滚动/空输出隐藏/普通键盘/回车发送/快捷动作开关/变更免确认；Agent 审批/终端/输入坞/分段按钮不换行/OpenCode 会话发现与恢复；跨模块转交闭环 |
 
 ## GitHub Actions 云端打包
 
@@ -156,9 +157,9 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 每次完整 CI 成功（非 Pull Request，且分支为 `master`/`main`）后，工作流自动执行：
 
-- 版本规则：`versionName = 1.0.<github.run_number>`，`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增）
-- Tag：`v1.0.<github.run_number>`（每次 Run 唯一；重跑同一 Run 时覆盖更新资产）
-- Release 标题：`Latch Android arm64 · v1.0.<run_number>`
+- 版本规则：`versionName` 取工作流环境变量 `APP_VERSION_NAME`（当前 `1.1.0`），`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增，保障覆盖安装）；后续发布新版本时更新 `APP_VERSION_NAME`
+- Tag：`v${APP_VERSION_NAME}`（当前 `v1.1.0`；重跑或重复推送同一版本时覆盖更新资产）
+- Release 标题：`Latch Android arm64 · v${APP_VERSION_NAME}`
 - 资产：`app-release.apk`、`app-release.apk.sha256`
 - 说明：包含触发 commit SHA、版本号、versionCode 与对应 Actions Run 链接
 - 签名：CI 使用仓库内固定调试签名 `android/app/ci-debug.p12`（证书 SHA-256 指纹 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F`），配合递增 versionCode 可从 `v1.0.8` 起直接覆盖安装后续版本
@@ -182,9 +183,10 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 - 高危命令未显式确认（`confirmed=true`）时 Backend 直接拒绝执行。
 - 单次命令输出最多保留 512KB，超出截断并标记 `truncated`。
 - 当前未做真实 VPS 端到端集成测试；移动端断线重连后需要上层重新附着 tmux 会话。
-- OpenCode 会话发现依赖目标主机可执行 `opencode session list`（支持 `--format json` 或 TSV 回退，上限 100 条）；若会话目录已不存在则回退到 `$HOME`。Claude Code / Codex 等其他 CLI Agent 若未运行在 tmux 会话中，暂不会出现在会话列表。
+- OpenCode 会话发现优先通过目标主机的 `python3` 或 `sqlite3` 只读查询 `opencode.db`（`~/.local/share/opencode/opencode.db` 等路径），汇总所有项目的顶层会话（上限 200 条，不含子会话）；两者都不可用时回退 `opencode session list`，此时仅能列出 `$HOME` 当前项目的会话。若会话目录已不存在则回退到 `$HOME`。Claude Code / Codex 等其他 CLI Agent 若未运行在 tmux 会话中，暂不会出现在会话列表。
+- 关键服务探测通过一次 SSH `exec` 查询 systemd unit 与 Docker 状态；未安装或未加载的服务不会显示。
 - 监控采样间隔可设为 0.5–3.0 秒，较短的间隔会增加 SSH `exec` 频率与设备耗电。
-- 设置项与主机配置保存在系统安全存储（`latch.settings.v1`）；命令台“回车键发送命令”默认开启，关闭后回车换行并使用发送按钮。
+- 设置项与主机配置保存在系统安全存储（`latch.settings.v1`）；“回车键发送命令”“快捷动作”默认开启，“变更命令无需确认”默认关闭，开启后仅跳过变更类命令的轻确认，高危命令仍拦截并要求滑动或生物识别放行。
 - `android/app/ci-debug.p12` 仅为固定 CI 调试签名密钥（密码 `android`），不是生产发布密钥；仓库公开或正式上架前必须替换为私有 release keystore。
 - Android CI 仅构建 arm64 release APK，iOS 构建与正式签名尚未纳入自动化。
 - xterm 入站原始字节按块宽松 UTF-8 解码，极端跨块中文可能产生替换字符。

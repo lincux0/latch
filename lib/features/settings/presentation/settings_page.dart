@@ -22,7 +22,7 @@ class SettingsPage extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text('设置', style: text.titleLarge),
-            Text('设备状态采样与命令输入偏好', style: text.bodySmall),
+            Text('采样间隔与命令台偏好', style: text.bodySmall),
           ],
         ),
       ),
@@ -100,6 +100,49 @@ class SettingsPage extends ConsumerWidget {
               ),
               value: settings.sendCommandOnEnter,
               onChanged: (value) => controller.setSendCommandOnEnter(value),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: EdgeInsets.zero,
+            child: SwitchListTile(
+              key: const ValueKey<String>('settings-quick-actions-switch'),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              title: Text('快捷动作', style: text.titleMedium),
+              subtitle: Text(
+                settings.showQuickActions
+                    ? '在命令台顶部显示快捷动作卡片'
+                    : '已隐藏命令台顶部的快捷动作卡片',
+                style: text.bodySmall,
+              ),
+              value: settings.showQuickActions,
+              onChanged: (value) => controller.setShowQuickActions(value),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: EdgeInsets.zero,
+            child: SwitchListTile(
+              key: const ValueKey<String>(
+                'settings-skip-mutating-confirm-switch',
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              title: Text('变更命令无需确认', style: text.titleMedium),
+              subtitle: Text(
+                settings.skipMutatingConfirmation
+                    ? '变更类命令将直接执行，高危命令仍需滑动或生物识别放行'
+                    : '变更类命令执行前需要轻确认',
+                style: text.bodySmall,
+              ),
+              value: settings.skipMutatingConfirmation,
+              onChanged: (value) =>
+                  controller.setSkipMutatingConfirmation(value),
             ),
           ),
         ],

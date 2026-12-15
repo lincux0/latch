@@ -234,6 +234,58 @@ void main() {
     expect(gateway.executed, isEmpty);
   });
 
+  testWidgets('quick actions show by default without empty helper text', (
+    tester,
+  ) async {
+    await pumpDeck(tester);
+    expect(find.text('快捷动作'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('action-card-serviceLogs')),
+      findsOneWidget,
+    );
+    expect(find.text('还没有命令块'), findsOneWidget);
+    expect(find.textContaining('从上方快捷动作开始'), findsNothing);
+  });
+
+  testWidgets('quick actions can be hidden from settings', (tester) async {
+    await pumpDeck(
+      tester,
+      storedSettings: <String, String>{
+        'latch.settings.v1': jsonEncode(<String, Object>{
+          'showQuickActions': false,
+        }),
+      },
+    );
+    expect(find.text('快捷动作'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('action-card-serviceLogs')),
+      findsNothing,
+    );
+    expect(find.text('还没有命令块'), findsOneWidget);
+  });
+
+  testWidgets(
+    'mutating command skips confirmation when enabled while high-risk still blocks',
+    (tester) async {
+      await pumpDeck(
+        tester,
+        storedSettings: <String, String>{
+          'latch.settings.v1': jsonEncode(<String, Object>{
+            'skipMutatingConfirmation': true,
+          }),
+        },
+      );
+      await runCommand(tester, 'systemctl restart nginx');
+      expect(gateway.executed.single.command, 'systemctl restart nginx');
+      expect(gateway.executed.single.confirmed, isFalse);
+      expect(find.text('确认执行变更命令'), findsNothing);
+
+      await runCommand(tester, 'rm -rf /tmp/cache');
+      expect(find.text('高危命令拦截'), findsOneWidget);
+      expect(gateway.executed, hasLength(1));
+    },
+  );
+
   testWidgets('failed command exposes handoff action with error context', (
     tester,
   ) async {
