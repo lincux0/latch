@@ -1,0 +1,38 @@
+[package]
+name = "latch_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.13.0"
+anyhow = "=1.0.105"
+dashmap = "=6.2.1"
+russh = { version = "=0.66.1", default-features = false, features = [
+    "ring",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "key-ecdsa",
+    "key-rsa",
+    "key-encryption",
+    "hash-sha1",
+] }
+serde = { version = "=1.0.230", features = ["derive"] }
+tokio = { version = "=1.54.2", features = [
+    "rt-multi-thread",
+    "macros",
+    "sync",
+    "time",
+    "net",
+    "io-util",
+] }
+vt100 = "=0.18.1"
+zeroize = { version = "=1.9.2", features = ["derive"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

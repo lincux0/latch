@@ -1,0 +1,126 @@
+# 项目开发进度追踪（PROGRESS.md）
+
+> **使用说明（致 AI 编码代理）**：每完成一个子任务，立即将 `- [ ]` 更新为 `- [x]` 并补充简短说明；每次通过阶段门禁并 `git commit` 后，更新对应阶段状态与 Commit Hash。若上下文发生压缩，请先阅读本文件与最新 `git log` 再继续推进。
+
+## 当前总览
+
+- **当前所处阶段**：`Step 2`（待开始）
+- **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
+- **环境红线提醒**：
+  - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
+  - 严禁引入 `openssl` / `libssh2` / `ssh2` / `aws-lc-rs`；严禁手改 `frb_generated.*`。
+  - 同一报错连续修复 **3 轮** 仍未收敛时，立刻停机并写入 `BLOCKERS.md`。
+
+---
+
+## 基线阶段（已完成）
+
+- [x] **Step 0**：Flutter + `flutter_rust_bridge v2` + Rust 工程骨架初始化、纯 Rust 依赖锁定、空壳 FFI 绑定生成、`cargo check` & `flutter analyze` 通过。
+- [x] **Step 1**：清理 `material_ui`、确认 `AuthPayload -> SecretAuth` 纯 move 无明文残留；完成 `monitor`、`security`、`throttle` 纯逻辑模块与 27 个单元测试全绿通过。
+- [ ] **Git 基线提交**：确认已初始化 Git 仓库并提交 Step 0–1 基线（Commit: `待填写`）。
+
+---
+
+## Step 2：SSH 单连接 Actor 与监控/命令接线
+
+**目标目录**：`rust/src/ssh/`、`rust/src/api/`
+
+- [ ] 前置检查：查阅本地 `~/.cargo/registry/src/` 中 `russh-0.66.1` 的真实 API 签名。
+- [ ] 实现全局 `SessionRegistry`（`DashMap<HostId, SessionHandle>`）与独立 `tokio::spawn` `SessionActor`（`mpsc` 驱动，无跨 `.await` `Mutex`）。
+- [ ] 实现主机指纹校验钩子（TOFU / 已知指纹比对，变更即阻断）。
+- [ ] 实现 5 态重连状态机（`Disconnected` / `Connecting` / `Connected` / `Reconnecting` / `Error`，支持指数退避、前台即时重连与并发去重）。
+- [ ] 封装复用 `exec` 通道（超时控制、收集 `stdout`/`stderr`/`exit_code`、显式关通道）。
+- [ ] 打通 FFI：`connect` / `disconnect` / `reconnect`、按需订阅式性能监控流、带 `security` 前置拦截的安全命令执行接口。
+- [ ] 编写单元测试：状态机流转、并发重连去重、指纹变更阻断、`HighRisk` 未确认直接拦截。
+- [ ] **Step 2 门禁验收**：`cargo test` / `cargo check` / `flutter analyze` 全绿通过。
+- [ ] **Git 检查点**：`feat(step-2): ...`（Commit: `待填写`）
+
+---
+
+## Step 3：CLI Agent 后端引擎
+
+**目标目录**：`rust/src/agent/`、`rust/src/api/`
+
+- [ ] 前置检查：查阅本地 `vt100-0.18.1` 真实 API 签名。
+- [ ] 实现 `tmux` 会话管理：会话列表探测、按工作目录自动附着/新建、登录 Shell 路径探测（兼容 `~/.local/bin`、`~/.cargo/bin`）。
+- [ ] 封装交互式 PTY 通道：支持 80–100 列虚拟宽屏、窗口 Resize、Bracketed Paste 多行/中文安全写入。
+- [ ] 基于 `vt100` 实现无头终端解析：过滤刷屏噪声、提取输出/Diff 摘要、识别 `[y/N]` 与权限审批提示并抛出结构化事件。
+- [ ] 接入 `throttle` 模块实现双轨输出流（节流原始字节流供 `xterm` + 结构化审批事件流）并暴露 FFI。
+- [ ] 编写单元测试：Bracketed Paste 转义、ANSI 去噪、典型审批提示识别、`tmux` 防注入转义。
+- [ ] **Step 3 门禁验收**：`cargo test` / `cargo check` / `flutter analyze` 全绿通过。
+- [ ] **Git 检查点**：`feat(step-3): ...`（Commit: `待填写`）
+
+---
+
+## Step 4：Flutter 底座与安全凭证管理
+
+**目标目录**：`lib/core/`、`lib/features/hosts/`
+
+- [ ] 前置检查：查阅本地 `flutter_riverpod 3.5.0`、`flutter_secure_storage 11.2.0`、`local_auth 3.0.3` 真实 API。
+- [ ] **建立统一设计系统（`lib/core/theme/`）**：
+  - 打造现代专业开发者工具美学（参考 Linear / Raycast / Warp），默认提供深邃 OLED 暗色主题（主背景 `#0B0F14`、卡片层级 `#121821` / `#18202C`、`1px` 极细半透明描边、柔和强调色与语义状态色）及高对比度亮色主题。
+  - 统一规范圆角层级（卡片 `14–16dp`、按钮/输入框 `10–12dp`、胶囊徽章全圆角）、4/8pt 间距网格、数字等宽对齐（`tabularFigures`）与代码/终端等宽字体排版，**严禁直接套用默认紫色 Material 3 样板样式或廉价高饱和纯色渐变**。
+  - 封装统一的基础组件（`SurfaceCard`、呼吸感连接状态灯 `StatusPulseDot`、优雅骨架屏/空状态页与底部安全区 BottomSheet）。
+- [ ] 实现本地凭证库（`flutter_secure_storage`）与生物识别鉴权封装（`local_auth`，支持测试 Mock 注入）。
+- [ ] 实现主机配置 CRUD（卡片化主机列表，一眼展示延迟/在线状态、系统标签与快捷连接按钮）、已知指纹持久化、TOFU 首次信任安全抽屉弹窗。
+- [ ] 实现 `AppLifecycleListener` 切回前台无感自动重连逻辑，断线重连期间以顶部非遮挡式细腻状态条提示（不打断当前页面布局）。
+- [ ] 编写 Riverpod 状态流转测试与主机/信任交互 Widget 测试。
+- [ ] **Step 4 门禁验收**：`cargo test` / `cargo check` / `flutter analyze` / `flutter test` 全绿通过。
+- [ ] **Git 检查点**：`feat(step-4): ...`（Commit: `待填写`）
+
+---
+
+## Step 5：三大核心页面与排障闭环
+
+**目标目录**：`lib/features/{monitor,command_deck,agent_console}/`、`lib/widgets/`
+
+- [ ] 前置检查：查阅本地 `xterm 4.0.0`、`fl_chart 1.3.2` 真实 API。
+- [ ] **UI 品质通用约束（贯穿三页）**：
+  - 信息层级清晰、留白克制、单手拇指热区友好；过渡动画细腻克制（`180–250ms` `Curves.easeOutCubic`），数字刷新使用平滑过渡，避免生硬闪烁与视觉堆砌。
+  - 严格适配移动端口袋/刘海安全区（`SafeArea`）与软键盘弹出高度（`viewInsets.bottom`），防止输入框遮挡或溢出报错（`RenderFlex overflow`）。
+- [ ] **性能监控页（`monitor`）**：
+  - 顶部紧凑服务器概览头（主机名、运行时长、在线呼吸灯）；下方 2x2 精致 Bento 网格卡片（CPU/负载、内存/Swap、磁盘、网络吞吐），核心指标采用大号等宽粗体数字配合低饱和渐变面积微图（`fl_chart`，隐藏杂乱网格线，仅保留柔和基线与最新值高亮）。
+  - 中部横滑 systemd / Docker 服务状态胶囊徽章（绿/琥珀/红语义点缀）；点击任意卡片平滑弹出下钻详情抽屉（Top 进程与监听端口列表）。
+- [ ] **安全命令台（`command_deck`）**：
+  - 仿 Warp 现代卡片式命令流：每条命令块带左侧状态色条、指令标题、耗时胶囊、退出码徽章与默认折叠的等宽终端输出区（支持一键复制、展开与搜索）。
+  - 顶部横滑参数化快捷动作（Action Deck）精选卡片，点击弹出紧凑表单抽屉单手执行。
+  - 三级风控分级视觉反馈（只读直发 / 变更轻确认条 / 高危红色警示毛玻璃抽屉 + 滑动确认或生物识别放行）。
+  - **跨模块闭环**：当命令块退出码非零时，卡片底部高亮呈现精致的“转交 CLI Agent 排查”主操作条，一键携带报错上下文跳转至 Agent 控制台。
+- [ ] **CLI Agent 移动控制台（`agent_console`）**：
+  - 顶部精简状态栏（`tmux` 会话切换胶囊 + “辅助视图 / 原始终端”分段滑块切换器）。
+  - **默认辅助视图**：高可读性的气泡/事件流卡片（清晰区分用户输入、Agent 思考/输出摘要与语法高亮代码 Diff 块）；检测到审批请求时，输入框上方平滑浮出高对比度原生悬浮审批条（“批准 / 拒绝 / 终止”）。
+  - **兜底完整终端视图**：与暗色主题融为一体的 `xterm` 画布，支持虚拟宽屏横向平滑滚动，并在软键盘上方固定一层半透明毛玻璃紧凑快捷按键栏（`Esc`、`Ctrl+C`、`Tab`、`Shift+Tab`、方向键）。
+  - **底部固定原生输入坞**：现代 IM 风格自适应高度多行输入框，带清空/粘贴/发送动效按钮，通过 Bracketed Paste 安全发送。
+- [ ] 编写三大模块核心交互逻辑与关键状态 Widget 测试。
+- [ ] **Step 5 门禁验收**：`cargo test` / `cargo check` / `flutter analyze` / `flutter test` 全绿通过。
+- [ ] **Git 检查点**：`feat(step-5): ...`（Commit: `待填写`）
+
+---
+
+## Step 6：云端 CI 打包与交付收尾
+
+**目标目录**：`.github/workflows/`、`README.md`
+
+- [ ] 编写 `.github/workflows/build_android.yml`（Ubuntu Runner 跑 Rust 单测 + Android NDK/`cargo-ndk`/Flutter 编译 `android-arm64` APK + 上传 Artifact）。
+- [ ] 编写完整 `README.md`（项目架构、本地开发指南、GitHub Actions 云端打包说明）。
+- [ ] 全库扫描清理遗留 `TODO` / 占位桩代码，执行全量门禁回归验证。
+- [ ] **Git 检查点**：`feat(step-6): ...`（Commit: `待填写`）
+
+---
+
+## 关键设计决策与 FFI 变更记录
+
+| 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
+| :--- | :--- | :--- | :--- |
+| Step 0 | `security` / `api` | 将 `ZeroizeOnDrop` 移至内部 `SecretAuth`，`AuthPayload` 保持纯 FFI DTO | 规避 FRB 按值移动字段与 `Drop` 的编译冲突 |
+| | | | |
+
+---
+
+## 熔断与阻塞记录区（三轮未收敛时填写）
+
+> 若触发三轮熔断，请在此登记摘要，并将完整原始报错与排查过程写入根目录 `BLOCKERS.md` 后立即停机。
+
+| 阶段 | 阻塞问题描述 | 已尝试次数 | 状态 | 备注 / `BLOCKERS.md` 索引 |
+| :--- | :--- | :---: | :---: | :--- |
+| *（暂无）* | | | | |

@@ -1,0 +1,761 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// coverage:ignore-file
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
+// ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
+
+part of 'types.dart';
+
+// **************************************************************************
+// FreezedGenerator
+// **************************************************************************
+
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format off
+T _$identity<T>(T value) => value;
+/// @nodoc
+mixin _$AgentUiEvent {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is AgentUiEvent);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'AgentUiEvent()';
+}
+
+
+}
+
+/// @nodoc
+class $AgentUiEventCopyWith<$Res>  {
+$AgentUiEventCopyWith(AgentUiEvent _, $Res Function(AgentUiEvent) __);
+}
+
+
+/// Adds pattern-matching-related methods to [AgentUiEvent].
+extension AgentUiEventPatterns on AgentUiEvent {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AgentUiEvent_RawPtyChunk value)?  rawPtyChunk,TResult Function( AgentUiEvent_PromptDetected value)?  promptDetected,TResult Function( AgentUiEvent_PromptCleared value)?  promptCleared,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
+return rawPtyChunk(_that);case AgentUiEvent_PromptDetected() when promptDetected != null:
+return promptDetected(_that);case AgentUiEvent_PromptCleared() when promptCleared != null:
+return promptCleared(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AgentUiEvent_RawPtyChunk value)  rawPtyChunk,required TResult Function( AgentUiEvent_PromptDetected value)  promptDetected,required TResult Function( AgentUiEvent_PromptCleared value)  promptCleared,}){
+final _that = this;
+switch (_that) {
+case AgentUiEvent_RawPtyChunk():
+return rawPtyChunk(_that);case AgentUiEvent_PromptDetected():
+return promptDetected(_that);case AgentUiEvent_PromptCleared():
+return promptCleared(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AgentUiEvent_RawPtyChunk value)?  rawPtyChunk,TResult? Function( AgentUiEvent_PromptDetected value)?  promptDetected,TResult? Function( AgentUiEvent_PromptCleared value)?  promptCleared,}){
+final _that = this;
+switch (_that) {
+case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
+return rawPtyChunk(_that);case AgentUiEvent_PromptDetected() when promptDetected != null:
+return promptDetected(_that);case AgentUiEvent_PromptCleared() when promptCleared != null:
+return promptCleared(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( Uint8List field0)?  rawPtyChunk,TResult Function( String promptType,  String summary)?  promptDetected,TResult Function()?  promptCleared,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
+return rawPtyChunk(_that.field0);case AgentUiEvent_PromptDetected() when promptDetected != null:
+return promptDetected(_that.promptType,_that.summary);case AgentUiEvent_PromptCleared() when promptCleared != null:
+return promptCleared();case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( Uint8List field0)  rawPtyChunk,required TResult Function( String promptType,  String summary)  promptDetected,required TResult Function()  promptCleared,}) {final _that = this;
+switch (_that) {
+case AgentUiEvent_RawPtyChunk():
+return rawPtyChunk(_that.field0);case AgentUiEvent_PromptDetected():
+return promptDetected(_that.promptType,_that.summary);case AgentUiEvent_PromptCleared():
+return promptCleared();}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( Uint8List field0)?  rawPtyChunk,TResult? Function( String promptType,  String summary)?  promptDetected,TResult? Function()?  promptCleared,}) {final _that = this;
+switch (_that) {
+case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
+return rawPtyChunk(_that.field0);case AgentUiEvent_PromptDetected() when promptDetected != null:
+return promptDetected(_that.promptType,_that.summary);case AgentUiEvent_PromptCleared() when promptCleared != null:
+return promptCleared();case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class AgentUiEvent_RawPtyChunk extends AgentUiEvent {
+  const AgentUiEvent_RawPtyChunk(this.field0): super._();
+  
+
+ final  Uint8List field0;
+
+/// Create a copy of AgentUiEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$AgentUiEvent_RawPtyChunkCopyWith<AgentUiEvent_RawPtyChunk> get copyWith => _$AgentUiEvent_RawPtyChunkCopyWithImpl<AgentUiEvent_RawPtyChunk>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is AgentUiEvent_RawPtyChunk&&const DeepCollectionEquality().equals(other.field0, field0));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(field0));
+}
+
+@override
+String toString() {
+    return 'AgentUiEvent.rawPtyChunk(field0: $field0)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $AgentUiEvent_RawPtyChunkCopyWith<$Res> implements $AgentUiEventCopyWith<$Res> {
+  factory $AgentUiEvent_RawPtyChunkCopyWith(AgentUiEvent_RawPtyChunk value, $Res Function(AgentUiEvent_RawPtyChunk) _then) = _$AgentUiEvent_RawPtyChunkCopyWithImpl;
+@useResult
+$Res call({
+ Uint8List field0
+});
+
+
+
+
+}
+/// @nodoc
+class _$AgentUiEvent_RawPtyChunkCopyWithImpl<$Res>
+    implements $AgentUiEvent_RawPtyChunkCopyWith<$Res> {
+  _$AgentUiEvent_RawPtyChunkCopyWithImpl(this._self, this._then);
+
+  final AgentUiEvent_RawPtyChunk _self;
+  final $Res Function(AgentUiEvent_RawPtyChunk) _then;
+
+/// Create a copy of AgentUiEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+  return _then(AgentUiEvent_RawPtyChunk(
+null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
+as Uint8List,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class AgentUiEvent_PromptDetected extends AgentUiEvent {
+  const AgentUiEvent_PromptDetected({required this.promptType, required this.summary}): super._();
+  
+
+ final  String promptType;
+ final  String summary;
+
+/// Create a copy of AgentUiEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$AgentUiEvent_PromptDetectedCopyWith<AgentUiEvent_PromptDetected> get copyWith => _$AgentUiEvent_PromptDetectedCopyWithImpl<AgentUiEvent_PromptDetected>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is AgentUiEvent_PromptDetected&&(identical(other.promptType, promptType) || other.promptType == promptType)&&(identical(other.summary, summary) || other.summary == summary));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,promptType,summary);
+}
+
+@override
+String toString() {
+    return 'AgentUiEvent.promptDetected(promptType: $promptType, summary: $summary)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $AgentUiEvent_PromptDetectedCopyWith<$Res> implements $AgentUiEventCopyWith<$Res> {
+  factory $AgentUiEvent_PromptDetectedCopyWith(AgentUiEvent_PromptDetected value, $Res Function(AgentUiEvent_PromptDetected) _then) = _$AgentUiEvent_PromptDetectedCopyWithImpl;
+@useResult
+$Res call({
+ String promptType, String summary
+});
+
+
+
+
+}
+/// @nodoc
+class _$AgentUiEvent_PromptDetectedCopyWithImpl<$Res>
+    implements $AgentUiEvent_PromptDetectedCopyWith<$Res> {
+  _$AgentUiEvent_PromptDetectedCopyWithImpl(this._self, this._then);
+
+  final AgentUiEvent_PromptDetected _self;
+  final $Res Function(AgentUiEvent_PromptDetected) _then;
+
+/// Create a copy of AgentUiEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? promptType = null,Object? summary = null,}) {
+  return _then(AgentUiEvent_PromptDetected(
+promptType: null == promptType ? _self.promptType : promptType // ignore: cast_nullable_to_non_nullable
+as String,summary: null == summary ? _self.summary : summary // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class AgentUiEvent_PromptCleared extends AgentUiEvent {
+  const AgentUiEvent_PromptCleared(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is AgentUiEvent_PromptCleared);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'AgentUiEvent.promptCleared()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+mixin _$ConnectionState {
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ConnectionState);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'ConnectionState()';
+}
+
+
+}
+
+/// @nodoc
+class $ConnectionStateCopyWith<$Res>  {
+$ConnectionStateCopyWith(ConnectionState _, $Res Function(ConnectionState) __);
+}
+
+
+/// Adds pattern-matching-related methods to [ConnectionState].
+extension ConnectionStatePatterns on ConnectionState {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ConnectionState_Disconnected value)?  disconnected,TResult Function( ConnectionState_Connecting value)?  connecting,TResult Function( ConnectionState_Connected value)?  connected,TResult Function( ConnectionState_Reconnecting value)?  reconnecting,TResult Function( ConnectionState_Failed value)?  failed,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case ConnectionState_Disconnected() when disconnected != null:
+return disconnected(_that);case ConnectionState_Connecting() when connecting != null:
+return connecting(_that);case ConnectionState_Connected() when connected != null:
+return connected(_that);case ConnectionState_Reconnecting() when reconnecting != null:
+return reconnecting(_that);case ConnectionState_Failed() when failed != null:
+return failed(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ConnectionState_Disconnected value)  disconnected,required TResult Function( ConnectionState_Connecting value)  connecting,required TResult Function( ConnectionState_Connected value)  connected,required TResult Function( ConnectionState_Reconnecting value)  reconnecting,required TResult Function( ConnectionState_Failed value)  failed,}){
+final _that = this;
+switch (_that) {
+case ConnectionState_Disconnected():
+return disconnected(_that);case ConnectionState_Connecting():
+return connecting(_that);case ConnectionState_Connected():
+return connected(_that);case ConnectionState_Reconnecting():
+return reconnecting(_that);case ConnectionState_Failed():
+return failed(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ConnectionState_Disconnected value)?  disconnected,TResult? Function( ConnectionState_Connecting value)?  connecting,TResult? Function( ConnectionState_Connected value)?  connected,TResult? Function( ConnectionState_Reconnecting value)?  reconnecting,TResult? Function( ConnectionState_Failed value)?  failed,}){
+final _that = this;
+switch (_that) {
+case ConnectionState_Disconnected() when disconnected != null:
+return disconnected(_that);case ConnectionState_Connecting() when connecting != null:
+return connecting(_that);case ConnectionState_Connected() when connected != null:
+return connected(_that);case ConnectionState_Reconnecting() when reconnecting != null:
+return reconnecting(_that);case ConnectionState_Failed() when failed != null:
+return failed(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  disconnected,TResult Function()?  connecting,TResult Function()?  connected,TResult Function( int attempt)?  reconnecting,TResult Function( String reason)?  failed,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case ConnectionState_Disconnected() when disconnected != null:
+return disconnected();case ConnectionState_Connecting() when connecting != null:
+return connecting();case ConnectionState_Connected() when connected != null:
+return connected();case ConnectionState_Reconnecting() when reconnecting != null:
+return reconnecting(_that.attempt);case ConnectionState_Failed() when failed != null:
+return failed(_that.reason);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  disconnected,required TResult Function()  connecting,required TResult Function()  connected,required TResult Function( int attempt)  reconnecting,required TResult Function( String reason)  failed,}) {final _that = this;
+switch (_that) {
+case ConnectionState_Disconnected():
+return disconnected();case ConnectionState_Connecting():
+return connecting();case ConnectionState_Connected():
+return connected();case ConnectionState_Reconnecting():
+return reconnecting(_that.attempt);case ConnectionState_Failed():
+return failed(_that.reason);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  disconnected,TResult? Function()?  connecting,TResult? Function()?  connected,TResult? Function( int attempt)?  reconnecting,TResult? Function( String reason)?  failed,}) {final _that = this;
+switch (_that) {
+case ConnectionState_Disconnected() when disconnected != null:
+return disconnected();case ConnectionState_Connecting() when connecting != null:
+return connecting();case ConnectionState_Connected() when connected != null:
+return connected();case ConnectionState_Reconnecting() when reconnecting != null:
+return reconnecting(_that.attempt);case ConnectionState_Failed() when failed != null:
+return failed(_that.reason);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class ConnectionState_Disconnected extends ConnectionState {
+  const ConnectionState_Disconnected(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ConnectionState_Disconnected);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'ConnectionState.disconnected()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class ConnectionState_Connecting extends ConnectionState {
+  const ConnectionState_Connecting(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ConnectionState_Connecting);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'ConnectionState.connecting()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class ConnectionState_Connected extends ConnectionState {
+  const ConnectionState_Connected(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ConnectionState_Connected);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'ConnectionState.connected()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class ConnectionState_Reconnecting extends ConnectionState {
+  const ConnectionState_Reconnecting({required this.attempt}): super._();
+  
+
+ final  int attempt;
+
+/// Create a copy of ConnectionState
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ConnectionState_ReconnectingCopyWith<ConnectionState_Reconnecting> get copyWith => _$ConnectionState_ReconnectingCopyWithImpl<ConnectionState_Reconnecting>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ConnectionState_Reconnecting&&(identical(other.attempt, attempt) || other.attempt == attempt));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,attempt);
+}
+
+@override
+String toString() {
+    return 'ConnectionState.reconnecting(attempt: $attempt)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ConnectionState_ReconnectingCopyWith<$Res> implements $ConnectionStateCopyWith<$Res> {
+  factory $ConnectionState_ReconnectingCopyWith(ConnectionState_Reconnecting value, $Res Function(ConnectionState_Reconnecting) _then) = _$ConnectionState_ReconnectingCopyWithImpl;
+@useResult
+$Res call({
+ int attempt
+});
+
+
+
+
+}
+/// @nodoc
+class _$ConnectionState_ReconnectingCopyWithImpl<$Res>
+    implements $ConnectionState_ReconnectingCopyWith<$Res> {
+  _$ConnectionState_ReconnectingCopyWithImpl(this._self, this._then);
+
+  final ConnectionState_Reconnecting _self;
+  final $Res Function(ConnectionState_Reconnecting) _then;
+
+/// Create a copy of ConnectionState
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? attempt = null,}) {
+  return _then(ConnectionState_Reconnecting(
+attempt: null == attempt ? _self.attempt : attempt // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class ConnectionState_Failed extends ConnectionState {
+  const ConnectionState_Failed({required this.reason}): super._();
+  
+
+ final  String reason;
+
+/// Create a copy of ConnectionState
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ConnectionState_FailedCopyWith<ConnectionState_Failed> get copyWith => _$ConnectionState_FailedCopyWithImpl<ConnectionState_Failed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ConnectionState_Failed&&(identical(other.reason, reason) || other.reason == reason));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,reason);
+}
+
+@override
+String toString() {
+    return 'ConnectionState.failed(reason: $reason)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ConnectionState_FailedCopyWith<$Res> implements $ConnectionStateCopyWith<$Res> {
+  factory $ConnectionState_FailedCopyWith(ConnectionState_Failed value, $Res Function(ConnectionState_Failed) _then) = _$ConnectionState_FailedCopyWithImpl;
+@useResult
+$Res call({
+ String reason
+});
+
+
+
+
+}
+/// @nodoc
+class _$ConnectionState_FailedCopyWithImpl<$Res>
+    implements $ConnectionState_FailedCopyWith<$Res> {
+  _$ConnectionState_FailedCopyWithImpl(this._self, this._then);
+
+  final ConnectionState_Failed _self;
+  final $Res Function(ConnectionState_Failed) _then;
+
+/// Create a copy of ConnectionState
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? reason = null,}) {
+  return _then(ConnectionState_Failed(
+reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+// dart format on
