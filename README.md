@@ -122,7 +122,7 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
 | Rust `cargo test` | 60 | monitor `/proc` 解析与差值/回绕/Swap=0；security 复合绕过/高危规则/确认门禁；throttle 批处理与关闭 flush；ssh FSM/退避/去重/指纹/截断；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入 |
-| Flutter `flutter test` | 35 | 设计 Token/主题跟随系统；凭证访问与生物识别；主机 CRUD；TOFU 信任/拒绝；生命周期恢复；监控订阅与下钻；命令块风控/滑动与生物识别放行；Agent 审批/终端/输入坞；跨模块转交闭环 |
+| Flutter `flutter test` | 36 | 设计 Token/主题跟随系统；凭证访问与生物识别；主机 CRUD；TOFU 信任/拒绝；生命周期恢复；监控订阅与下钻；命令块风控/滑动与生物识别放行；Agent 审批/终端/输入坞；跨模块转交闭环 |
 
 ## GitHub Actions 云端打包
 
@@ -168,6 +168,7 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 ## 安全边界与已知限制
 
 - 凭证不落盘明文：仅通过系统安全存储保存；Rust 侧 `SecretAuth` 实现 `ZeroizeOnDrop`，不打印凭证日志。
+- Android 身份验证使用 `FlutterFragmentActivity` + `Theme.AppCompat.DayNight.NoActionBar` 并声明 `USE_BIOMETRIC`；优先指纹/面容，设备未录入生物识别时回退到系统锁屏密码/PIN/图案。
 - 首次连接采用 TOFU（握手后展示指纹，拒绝会立即断开且不持久化指纹）；已知主机指纹变更直接阻断。
 - 高危命令未显式确认（`confirmed=true`）时 Backend 直接拒绝执行。
 - 单次命令输出最多保留 512KB，超出截断并标记 `truncated`。

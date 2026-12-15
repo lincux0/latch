@@ -72,7 +72,7 @@ class CredentialVault {
       return null;
     }
     if (requireBiometric && !await _biometrics.authenticate(reason)) {
-      throw const CredentialAccessDeniedException('生物识别验证未通过，已拒绝读取凭证');
+      throw const CredentialAccessDeniedException('生物识别或锁屏密码验证未通过，已拒绝读取凭证');
     }
     final decoded = jsonDecode(raw);
     if (decoded is! Map<String, dynamic>) {

@@ -29,8 +29,11 @@ class AppBottomSheet {
       constraints: BoxConstraints(maxWidth: 560, maxHeight: maxHeight),
       builder: (sheetContext) {
         final insets = MediaQuery.viewInsetsOf(sheetContext);
-        final sheetRadius = BorderRadius.circular(AppRadii.sheet);
+        final sheetRadius = BorderRadius.vertical(
+          top: Radius.circular(AppRadii.sheet),
+        );
         Widget panel = Container(
+          key: const ValueKey<String>('app-bottom-sheet-panel'),
           decoration: BoxDecoration(
             color: frosted
                 ? colors.surface.withValues(alpha: 0.88)
@@ -40,6 +43,7 @@ class AppBottomSheet {
           ),
           child: SafeArea(
             top: false,
+            bottom: insets.bottom == 0,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[

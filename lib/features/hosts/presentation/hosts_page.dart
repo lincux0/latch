@@ -27,45 +27,21 @@ class _HostsPageState extends ConsumerState<HostsPage> {
   Widget build(BuildContext context) {
     final hostsAsync = ref.watch(hostListProvider);
     final runtimes = ref.watch(hostConnectionProvider);
-    final colors = context.latchColors;
     final hosts = hostsAsync.value;
     final reconnecting = _findReconnectingHost(hosts, runtimes);
 
     return Scaffold(
       appBar: AppBar(
         titleSpacing: AppSpacing.md,
-        title: Row(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: colors.accentSoft,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-                border: Border.all(
-                  color: colors.accent.withValues(alpha: 0.25),
-                ),
-              ),
-              child: Icon(
-                Icons.terminal_rounded,
-                size: 20,
-                color: colors.accent,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text('Latch', style: context.latchText.titleLarge),
-                  Text(
-                    '主机 · VPS 运维与 CLI Agent 控制台',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.latchText.bodySmall,
-                  ),
-                ],
-              ),
+            Text('Latch', style: context.latchText.titleLarge),
+            Text(
+              '主机 · VPS 运维与 CLI Agent 控制台',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.latchText.bodySmall,
             ),
           ],
         ),

@@ -14,7 +14,9 @@ class LocalAuthBiometricAuthenticator implements BiometricAuthenticator {
   @override
   Future<bool> isAvailable() async {
     try {
-      return await _auth.isDeviceSupported() && await _auth.canCheckBiometrics;
+      // isDeviceSupported() also covers secure lock-screen credentials (PIN,
+      // pattern, passcode), not only enrolled biometrics.
+      return await _auth.isDeviceSupported();
     } catch (_) {
       return false;
     }
