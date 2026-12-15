@@ -111,6 +111,7 @@
 - [x] **真机问题修复**：Android `MainActivity` 改为 `FlutterFragmentActivity`、AppCompat DayNight 主题 + `USE_BIOMETRIC`，生物识别鉴权支持锁屏密码/PIN 回退；BottomSheet 改为仅顶部圆角并在键盘弹出时取消底部安全区留白；主页标题移除左侧图标。
 - [x] **Release 网络修复**：主 `AndroidManifest.xml` 增加 `android.permission.INTERNET`（Flutter 模板仅 debug/profile 声明，导致 release 包 SSH 连接 `PermissionDenied`）。
 - [x] **覆盖安装与认证修复**：CI 改由 `--build-name 1.0.<run_number>` / `--build-number 1000+run_number` 动态递增版本，并使用仓库固定调试签名 `android/app/ci-debug.p12`（仅内测；替换随机 debug 签名后需一次性卸载旧版）；SSH 密码认证失败时回退 keyboard-interactive（PAM），修复 `v1.0.0-build.7` 旧签名不可覆盖问题。
+- [x] **v1.0.8 验证**：Run `49522734218` 成功发布 `v1.0.8`（versionCode 1008）；下载 APK 校验 SHA-256 通过，签名指纹 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F` 与固定密钥一致；后续版本可覆盖安装。
 
 ---
 
