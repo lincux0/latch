@@ -12,17 +12,30 @@ pub async fn connect_host(
     auth: AuthPayload,
     state_sink: StreamSink<ConnectionState>,
 ) -> anyhow::Result<()> {
-    let secret_auth = crate::security::SecretAuth::from(auth);
-    let _ = (host_id, config, state_sink);
-    drop(secret_auth);
-    Err(anyhow::anyhow!("connect_host is not implemented yet"))
+    let auth = crate::security::SecretAuth::from(auth);
+    let handle = crate::ssh::global_registry().get_or_create(&host_id, || {
+        crate::ssh::spawn_session_actor(host_id.clone())
+    });
+    handle.connect(config, auth, state_sink).await?;
+    Ok(())
+}
+
+pub async fn disconnect_host(host_id: String) -> anyhow::Result<()> {
+    let Some(handle) = crate::ssh::global_registry().get(&host_id) else {
+        return Ok(());
+    };
+    handle.disconnect().await
+}
+
+pub async fn reconnect_host(host_id: String) -> anyhow::Result<ConnectionState> {
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    handle.reconnect().await
 }
 
 pub async fn probe_or_reconnect(host_id: String) -> anyhow::Result<ConnectionState> {
-    let _ = host_id;
-    Err(anyhow::anyhow!(
-        "probe_or_reconnect is not implemented yet"
-    ))
+    reconnect_host(host_id).await
 }
 
 pub async fn start_monitor_stream(
@@ -30,10 +43,10 @@ pub async fn start_monitor_stream(
     interval_secs: u64,
     metrics_sink: StreamSink<SystemMetrics>,
 ) -> anyhow::Result<()> {
-    let _ = (host_id, interval_secs, metrics_sink);
-    Err(anyhow::anyhow!(
-        "start_monitor_stream is not implemented yet"
-    ))
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    handle.subscribe_monitor(interval_secs, metrics_sink).await
 }
 
 #[frb(sync)]
@@ -45,11 +58,20 @@ pub async fn execute_command_block(
     host_id: String,
     command: String,
     timeout_secs: u64,
+    confirmed: bool,
 ) -> anyhow::Result<CommandBlockResult> {
-    let _ = (host_id, command, timeout_secs);
-    Err(anyhow::anyhow!(
-        "execute_command_block is not implemented yet"
-    ))
+    crate::security::ensure_execution_allowed(&command, confirmed)?;
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    handle.exec(command, timeout_secs).await
+}
+
+pub async fn host_fingerprint(host_id: String) -> anyhow::Result<Option<String>> {
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    handle.fingerprint().await
 }
 
 pub async fn attach_agent_tmux(

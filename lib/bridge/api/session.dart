@@ -19,6 +19,12 @@ Stream<ConnectionState> connectHost({
   auth: auth,
 );
 
+Future<void> disconnectHost({required String hostId}) =>
+    RustLib.instance.api.crateApiSessionDisconnectHost(hostId: hostId);
+
+Future<ConnectionState> reconnectHost({required String hostId}) =>
+    RustLib.instance.api.crateApiSessionReconnectHost(hostId: hostId);
+
 Future<ConnectionState> probeOrReconnect({required String hostId}) =>
     RustLib.instance.api.crateApiSessionProbeOrReconnect(hostId: hostId);
 
@@ -37,11 +43,16 @@ Future<CommandBlockResult> executeCommandBlock({
   required String hostId,
   required String command,
   required BigInt timeoutSecs,
+  required bool confirmed,
 }) => RustLib.instance.api.crateApiSessionExecuteCommandBlock(
   hostId: hostId,
   command: command,
   timeoutSecs: timeoutSecs,
+  confirmed: confirmed,
 );
+
+Future<String?> hostFingerprint({required String hostId}) =>
+    RustLib.instance.api.crateApiSessionHostFingerprint(hostId: hostId);
 
 Stream<AgentUiEvent> attachAgentTmux({
   required String hostId,

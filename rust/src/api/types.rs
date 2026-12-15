@@ -1,5 +1,6 @@
 use zeroize::Zeroize;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConnectionState {
     Disconnected,
     Connecting,
@@ -8,18 +9,21 @@ pub enum ConnectionState {
     Failed { reason: String },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RiskLevel {
     SafeReadOnly,
     StateMutating,
     HighDanger,
 }
 
+#[derive(Debug, Clone)]
 pub struct RiskCheckResult {
     pub level: RiskLevel,
     pub reason: String,
     pub matched_rule: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
 pub struct SystemMetrics {
     pub timestamp_ms: i64,
     pub cpu_usage_percent: f32,
@@ -32,6 +36,7 @@ pub struct SystemMetrics {
     pub net_tx_kbps: f32,
 }
 
+#[derive(Debug, Clone)]
 pub struct CommandBlockResult {
     pub command: String,
     pub exit_code: i32,
@@ -41,16 +46,19 @@ pub struct CommandBlockResult {
     pub truncated: bool,
 }
 
+#[derive(Debug, Clone)]
 pub enum AgentUiEvent {
     RawPtyChunk(Vec<u8>),
     PromptDetected { prompt_type: String, summary: String },
     PromptCleared,
 }
 
+#[derive(Debug, Clone)]
 pub struct HostConfig {
     pub host: String,
     pub port: u16,
     pub username: String,
+    pub known_host_fingerprint: Option<String>,
 }
 
 #[derive(Zeroize)]

@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 2`（待开始）
+- **当前所处阶段**：`Step 2`（已完成，待 Step 3）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -17,7 +17,7 @@
 
 - [x] **Step 0**：Flutter + `flutter_rust_bridge v2` + Rust 工程骨架初始化、纯 Rust 依赖锁定、空壳 FFI 绑定生成、`cargo check` & `flutter analyze` 通过。
 - [x] **Step 1**：清理 `material_ui`、确认 `AuthPayload -> SecretAuth` 纯 move 无明文残留；完成 `monitor`、`security`、`throttle` 纯逻辑模块与 27 个单元测试全绿通过。
-- [ ] **Git 基线提交**：确认已初始化 Git 仓库并提交 Step 0–1 基线（Commit: `待填写`）。
+- [x] **Git 基线提交**：已初始化 Git 仓库并提交 Step 0–1 基线（Commit: `3d561fb`）。
 
 ---
 
@@ -25,14 +25,14 @@
 
 **目标目录**：`rust/src/ssh/`、`rust/src/api/`
 
-- [ ] 前置检查：查阅本地 `~/.cargo/registry/src/` 中 `russh-0.66.1` 的真实 API 签名。
-- [ ] 实现全局 `SessionRegistry`（`DashMap<HostId, SessionHandle>`）与独立 `tokio::spawn` `SessionActor`（`mpsc` 驱动，无跨 `.await` `Mutex`）。
-- [ ] 实现主机指纹校验钩子（TOFU / 已知指纹比对，变更即阻断）。
-- [ ] 实现 5 态重连状态机（`Disconnected` / `Connecting` / `Connected` / `Reconnecting` / `Error`，支持指数退避、前台即时重连与并发去重）。
-- [ ] 封装复用 `exec` 通道（超时控制、收集 `stdout`/`stderr`/`exit_code`、显式关通道）。
-- [ ] 打通 FFI：`connect` / `disconnect` / `reconnect`、按需订阅式性能监控流、带 `security` 前置拦截的安全命令执行接口。
-- [ ] 编写单元测试：状态机流转、并发重连去重、指纹变更阻断、`HighRisk` 未确认直接拦截。
-- [ ] **Step 2 门禁验收**：`cargo test` / `cargo check` / `flutter analyze` 全绿通过。
+- [x] 前置检查：查阅本地 `~/.cargo/registry/src/` 中 `russh-0.66.1` 的真实 API 签名（`client::connect` / `Handler::check_server_key` / `Channel::exec` / `ChannelMsg`）。
+- [x] 实现全局 `SessionRegistry`（`DashMap<HostId, SessionHandle>`）与独立 `tokio::spawn` `SessionActor`（`mpsc` 驱动，无跨 `.await` `Mutex`）。
+- [x] 实现主机指纹校验钩子（TOFU / 已知指纹比对，变更即阻断）；`HostConfig.known_host_fingerprint` 已接入。
+- [x] 实现 5 态重连状态机（`Disconnected` / `Connecting` / `Connected` / `Reconnecting` / `Failed`，指数退避 + 心跳探测 + `ReconnectGate` 并发去重）。
+- [x] 封装复用 `exec` 通道（超时控制、收集 `stdout`/`stderr`/`exit_code`、显式关通道、512KB 截断）。
+- [x] 打通 FFI：`connect` / `disconnect` / `reconnect`、按需订阅式性能监控流、带 `security` 前置拦截的安全命令执行接口（新增 `confirmed` 参数与 `host_fingerprint`）。
+- [x] 编写单元测试：状态机流转、并发重连去重、指纹变更阻断、`HighRisk` 未确认直接拦截（新增 16 个，总计 43 个）。
+- [x] **Step 2 门禁验收**：`cargo test`（43 passed）/ `cargo check` / `flutter analyze` 全绿通过。
 - [ ] **Git 检查点**：`feat(step-2): ...`（Commit: `待填写`）
 
 ---
@@ -113,7 +113,8 @@
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
 | :--- | :--- | :--- | :--- |
 | Step 0 | `security` / `api` | 将 `ZeroizeOnDrop` 移至内部 `SecretAuth`，`AuthPayload` 保持纯 FFI DTO | 规避 FRB 按值移动字段与 `Drop` 的编译冲突 |
-| | | | |
+| Step 2 | `ssh` / `api` | `HostConfig` 增加 `known_host_fingerprint`；`execute_command_block` 增加 `confirmed`；新增 disconnect/reconnect/host_fingerprint FFI | 支持 TOFU/指纹阻断、高危确认门禁与前台恢复 |
+| Step 2 | `ssh` | `SecretAuth` 仅由 Actor 持有以支持静默重连，手动断开/替换/销毁时 ZeroizeOnDrop，全程无 clone | 兼顾弱网自动重连与凭证内存生命周期 |
 
 ---
 

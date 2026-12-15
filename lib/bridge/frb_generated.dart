@@ -68,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 350979563;
+  int get rustContentHash => 1235907079;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -93,15 +93,24 @@ abstract class RustLibApi extends BaseApi {
     required AuthPayload auth,
   });
 
+  Future<void> crateApiSessionDisconnectHost({required String hostId});
+
   RiskCheckResult crateApiSessionEvaluateCommandRisk({required String command});
 
   Future<CommandBlockResult> crateApiSessionExecuteCommandBlock({
     required String hostId,
     required String command,
     required BigInt timeoutSecs,
+    required bool confirmed,
   });
 
+  Future<String?> crateApiSessionHostFingerprint({required String hostId});
+
   Future<ConnectionState> crateApiSessionProbeOrReconnect({
+    required String hostId,
+  });
+
+  Future<ConnectionState> crateApiSessionReconnectHost({
     required String hostId,
   });
 
@@ -217,6 +226,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiSessionDisconnectHost({required String hostId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(hostId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSessionDisconnectHostConstMeta,
+        argValues: [hostId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionDisconnectHostConstMeta =>
+      const TaskConstMeta(debugName: "disconnect_host", argNames: ["hostId"]);
+
+  @override
   RiskCheckResult crateApiSessionEvaluateCommandRisk({
     required String command,
   }) {
@@ -225,7 +262,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(command, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_risk_check_result,
@@ -249,6 +286,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String hostId,
     required String command,
     required BigInt timeoutSecs,
+    required bool confirmed,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -257,10 +295,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(hostId, serializer);
           sse_encode_String(command, serializer);
           sse_encode_u_64(timeoutSecs, serializer);
+          sse_encode_bool(confirmed, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -269,7 +308,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiSessionExecuteCommandBlockConstMeta,
-        argValues: [hostId, command, timeoutSecs],
+        argValues: [hostId, command, timeoutSecs, confirmed],
         apiImpl: this,
       ),
     );
@@ -278,8 +317,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionExecuteCommandBlockConstMeta =>
       const TaskConstMeta(
         debugName: "execute_command_block",
-        argNames: ["hostId", "command", "timeoutSecs"],
+        argNames: ["hostId", "command", "timeoutSecs", "confirmed"],
       );
+
+  @override
+  Future<String?> crateApiSessionHostFingerprint({required String hostId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(hostId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 6,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSessionHostFingerprintConstMeta,
+        argValues: [hostId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionHostFingerprintConstMeta =>
+      const TaskConstMeta(debugName: "host_fingerprint", argNames: ["hostId"]);
 
   @override
   Future<ConnectionState> crateApiSessionProbeOrReconnect({
@@ -293,7 +360,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 7,
             port: port_,
           );
         },
@@ -315,6 +382,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<ConnectionState> crateApiSessionReconnectHost({
+    required String hostId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(hostId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_connection_state,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSessionReconnectHostConstMeta,
+        argValues: [hostId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionReconnectHostConstMeta =>
+      const TaskConstMeta(debugName: "reconnect_host", argNames: ["hostId"]);
+
+  @override
   Future<void> crateApiSessionResizeAgentPty({
     required String hostId,
     required int cols,
@@ -330,7 +427,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 9,
             port: port_,
           );
         },
@@ -367,7 +464,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 10,
             port: port_,
           );
         },
@@ -405,7 +502,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 8,
+              funcId: 11,
               port: port_,
             );
           },
@@ -560,12 +657,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   HostConfig dco_decode_host_config(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return HostConfig(
       host: dco_decode_String(arr[0]),
       port: dco_decode_u_16(arr[1]),
       username: dco_decode_String(arr[2]),
+      knownHostFingerprint: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -817,7 +915,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_host = sse_decode_String(deserializer);
     var var_port = sse_decode_u_16(deserializer);
     var var_username = sse_decode_String(deserializer);
-    return HostConfig(host: var_host, port: var_port, username: var_username);
+    var var_knownHostFingerprint = sse_decode_opt_String(deserializer);
+    return HostConfig(
+      host: var_host,
+      port: var_port,
+      username: var_username,
+      knownHostFingerprint: var_knownHostFingerprint,
+    );
   }
 
   @protected
@@ -1096,6 +1200,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.host, serializer);
     sse_encode_u_16(self.port, serializer);
     sse_encode_String(self.username, serializer);
+    sse_encode_opt_String(self.knownHostFingerprint, serializer);
   }
 
   @protected

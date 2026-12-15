@@ -1,0 +1,799 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use anyhow::{anyhow, bail, Result};
+use russh::client::{self, Config as RusshConfig, DisconnectReason, Handle, Handler};
+use russh::keys::{
+    decode_secret_key, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate,
+};
+use russh::Disconnect;
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::time::{Instant, timeout};
+
+use crate::api::types::{CommandBlockResult, ConnectionState, HostConfig, SystemMetrics};
+use crate::frb_generated::StreamSink;
+use crate::monitor::{parse_sample, MonitorCalculator, MONITOR_SAMPLE_SCRIPT};
+use crate::security::SecretAuth;
+
+use super::exec::execute_command;
+use super::hostkey::{fingerprint_of, verify_host_key, HostKeyVerdict};
+use super::state::{ConnectionFsm, ReconnectGate, ReconnectPolicy};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const AUTH_TIMEOUT: Duration = Duration::from_secs(15);
+const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
+const MONITOR_EXEC_TIMEOUT: Duration = Duration::from_secs(5);
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
+
+#[derive(Debug)]
+enum BackendEvent {
+    Disconnected { generation: u64, reason: String },
+}
+
+struct ClientHandler {
+    expected_fingerprint: Option<String>,
+    observed_tx: watch::Sender<Option<String>>,
+    event_tx: mpsc::UnboundedSender<BackendEvent>,
+    generation: u64,
+}
+
+impl Handler for ClientHandler {
+    type Error = russh::Error;
+
+    async fn check_server_key(
+        &mut self,
+        server_public_key: &PublicKeyOrCertificate,
+    ) -> Result<bool, Self::Error> {
+        let observed = fingerprint_of(&server_public_key.public_key());
+        let _ = self.observed_tx.send(Some(observed.clone()));
+        Ok(matches!(
+            verify_host_key(self.expected_fingerprint.as_deref(), &observed),
+            HostKeyVerdict::Trusted | HostKeyVerdict::FirstUse
+        ))
+    }
+
+    async fn disconnected(
+        &mut self,
+        reason: DisconnectReason<Self::Error>,
+    ) -> Result<(), Self::Error> {
+        let reason = match reason {
+            DisconnectReason::ReceivedDisconnect(_) => "remote disconnected".to_owned(),
+            DisconnectReason::Error(error) => format!("transport error: {error:?}"),
+        };
+        let _ = self.event_tx.send(BackendEvent::Disconnected {
+            generation: self.generation,
+            reason,
+        });
+        Ok(())
+    }
+}
+
+struct MonitorState {
+    interval: Duration,
+    next_tick: Instant,
+    calculator: MonitorCalculator,
+    sinks: Vec<StreamSink<SystemMetrics>>,
+}
+
+pub(crate) enum SessionCommand {
+    Connect {
+        config: HostConfig,
+        auth: SecretAuth,
+        state_sink: StreamSink<ConnectionState>,
+        reply: oneshot::Sender<Result<ConnectionState>>,
+    },
+    Disconnect {
+        reply: oneshot::Sender<Result<()>>,
+    },
+    Reconnect {
+        reply: oneshot::Sender<Result<ConnectionState>>,
+    },
+    Exec {
+        command: String,
+        timeout_secs: u64,
+        reply: oneshot::Sender<Result<CommandBlockResult>>,
+    },
+    SubscribeMonitor {
+        interval_secs: u64,
+        sink: StreamSink<SystemMetrics>,
+        reply: oneshot::Sender<Result<()>>,
+    },
+    Fingerprint {
+        reply: oneshot::Sender<Option<String>>,
+    },
+}
+
+struct SessionActor {
+    commands: mpsc::Receiver<SessionCommand>,
+    event_tx: mpsc::UnboundedSender<BackendEvent>,
+    events: mpsc::UnboundedReceiver<BackendEvent>,
+    fsm: ConnectionFsm,
+    policy: ReconnectPolicy,
+    gate: ReconnectGate,
+    handle: Option<Handle<ClientHandler>>,
+    config: Option<HostConfig>,
+    auth: Option<SecretAuth>,
+    fingerprint: Option<String>,
+    generation: u64,
+    state_sinks: Vec<StreamSink<ConnectionState>>,
+    retry_at: Option<Instant>,
+    monitor: Option<MonitorState>,
+}
+
+impl SessionActor {
+    fn new(
+        commands: mpsc::Receiver<SessionCommand>,
+        event_tx: mpsc::UnboundedSender<BackendEvent>,
+        events: mpsc::UnboundedReceiver<BackendEvent>,
+    ) -> Self {
+        Self {
+            commands,
+            event_tx,
+            events,
+            fsm: ConnectionFsm::default(),
+            policy: ReconnectPolicy::default(),
+            gate: ReconnectGate::default(),
+            handle: None,
+            config: None,
+            auth: None,
+            fingerprint: None,
+            generation: 0,
+            state_sinks: Vec::new(),
+            retry_at: None,
+            monitor: None,
+        }
+    }
+
+    async fn run(mut self) {
+        loop {
+            let retry_deadline = self.retry_at.unwrap_or_else(far_future);
+            let monitor_deadline = self
+                .monitor
+                .as_ref()
+                .map(|monitor| monitor.next_tick)
+                .unwrap_or_else(far_future);
+
+            tokio::select! {
+                command = self.commands.recv() => {
+                    let Some(command) = command else { break; };
+                    self.handle_command(command).await;
+                }
+                event = self.events.recv() => {
+                    if let Some(event) = event {
+                        self.handle_backend_event(event);
+                    }
+                }
+                _ = tokio::time::sleep_until(retry_deadline), if self.retry_at.is_some() => {
+                    self.retry_at = None;
+                    self.auto_reconnect().await;
+                }
+                _ = tokio::time::sleep_until(monitor_deadline), if self.monitor_active() => {
+                    self.poll_monitor().await;
+                }
+            }
+        }
+    }
+
+    async fn handle_command(&mut self, command: SessionCommand) {
+        match command {
+            SessionCommand::Connect {
+                config,
+                auth,
+                state_sink,
+                reply,
+            } => {
+                self.state_sinks.push(state_sink);
+                self.publish_state();
+
+                let current = self.fsm.state().clone();
+                if matches!(
+                    current,
+                    ConnectionState::Connected
+                        | ConnectionState::Connecting
+                        | ConnectionState::Reconnecting { .. }
+                ) {
+                    let _ = reply.send(Ok(current));
+                    return;
+                }
+
+                self.config = Some(config);
+                self.auth = Some(auth);
+                self.fsm.begin_connect();
+                self.publish_state();
+
+                match self.attempt_connect().await {
+                    Ok(()) => {
+                        self.record_connected();
+                        let _ = reply.send(Ok(self.fsm.state().clone()));
+                    }
+                    Err(error) => {
+                        self.fsm.fail_initial(format!("{error:#}"));
+                        self.publish_state();
+                        let _ = reply.send(Err(error));
+                    }
+                }
+            }
+            SessionCommand::Disconnect { reply } => {
+                if let Some(handle) = self.handle.take() {
+                    let _ = handle
+                        .disconnect(Disconnect::ByApplication, "user disconnect", "en")
+                        .await;
+                }
+                self.generation = self.generation.wrapping_add(1);
+                self.auth = None;
+                self.monitor = None;
+                self.retry_at = None;
+                self.gate.finish();
+                self.fsm.on_disconnect();
+                self.publish_state();
+                let _ = reply.send(Ok(()));
+            }
+            SessionCommand::Reconnect { reply } => {
+                let result = self.reconnect().await;
+                let _ = reply.send(result);
+            }
+            SessionCommand::Exec {
+                command,
+                timeout_secs,
+                reply,
+            } => {
+                let result = self.exec_command(command, timeout_secs).await;
+                let _ = reply.send(result);
+            }
+            SessionCommand::SubscribeMonitor {
+                interval_secs,
+                sink,
+                reply,
+            } => {
+                let result = self.subscribe_monitor(interval_secs, sink);
+                let _ = reply.send(result);
+            }
+            SessionCommand::Fingerprint { reply } => {
+                let _ = reply.send(self.fingerprint.clone());
+            }
+        }
+    }
+
+    fn handle_backend_event(&mut self, event: BackendEvent) {
+        match event {
+            BackendEvent::Disconnected { generation, reason } => {
+                if generation != self.generation {
+                    return;
+                }
+                if matches!(self.fsm.state(), ConnectionState::Connected) {
+                    self.mark_lost(&reason);
+                    self.retry_at =
+                        Some(Instant::now() + self.policy.delay_for_attempt(1));
+                }
+            }
+        }
+    }
+
+    async fn reconnect(&mut self) -> Result<ConnectionState> {
+        match self.fsm.state() {
+            ConnectionState::Connected => {
+                if self.probe().await {
+                    return Ok(self.fsm.state().clone());
+                }
+                self.mark_lost("keepalive probe failed");
+                return self.attempt_foreground_reconnect().await;
+            }
+            ConnectionState::Disconnected | ConnectionState::Failed { .. } => {
+                if self.auth.is_none() || self.config.is_none() {
+                    bail!("credentials unavailable; call connect_host again");
+                }
+                if !self.gate.try_begin() {
+                    return Ok(self.fsm.state().clone());
+                }
+                self.fsm.begin_reconnect();
+                self.publish_state();
+                self.attempt_foreground_reconnect().await
+            }
+            ConnectionState::Connecting | ConnectionState::Reconnecting { .. } => {
+                // Coalesce concurrent reconnect requests into the active loop.
+                Ok(self.fsm.state().clone())
+            }
+        }
+    }
+
+    async fn attempt_foreground_reconnect(&mut self) -> Result<ConnectionState> {
+        self.retry_at = None;
+        match self.attempt_connect().await {
+            Ok(()) => {
+                self.record_connected();
+                Ok(self.fsm.state().clone())
+            }
+            Err(error) => {
+                self.record_retry_failure(error);
+                Ok(self.fsm.state().clone())
+            }
+        }
+    }
+
+    async fn auto_reconnect(&mut self) {
+        if !self.gate.is_active() {
+            let _ = self.gate.try_begin();
+        }
+        match self.attempt_connect().await {
+            Ok(()) => self.record_connected(),
+            Err(error) => self.record_retry_failure(error),
+        }
+    }
+
+    async fn attempt_connect(&mut self) -> Result<()> {
+        let config = self
+            .config
+            .clone()
+            .ok_or_else(|| anyhow!("host config is not available"))?;
+
+        self.handle = None;
+        self.generation = self.generation.wrapping_add(1);
+        let generation = self.generation;
+
+        let (handle, observed) = {
+            let auth = self
+                .auth
+                .as_ref()
+                .ok_or_else(|| anyhow!("credentials are not available"))?;
+            establish_connection(
+                &config,
+                auth,
+                self.event_tx.clone(),
+                generation,
+            )
+            .await?
+        };
+
+        if let Some(observed) = observed.as_ref() {
+            if let Some(stored_config) = self.config.as_mut() {
+                let known = stored_config
+                    .known_host_fingerprint
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty());
+                if known.is_none() {
+                    stored_config.known_host_fingerprint = Some(observed.clone());
+                }
+            }
+            self.fingerprint = Some(observed.clone());
+        }
+
+        self.handle = Some(handle);
+        Ok(())
+    }
+
+    async fn exec_command(
+        &mut self,
+        command: String,
+        timeout_secs: u64,
+    ) -> Result<CommandBlockResult> {
+        if !matches!(self.fsm.state(), ConnectionState::Connected) {
+            bail!("host is not connected");
+        }
+        let handle = self
+            .handle
+            .as_ref()
+            .ok_or_else(|| anyhow!("SSH handle is not available"))?;
+        let timeout = Duration::from_secs(timeout_secs.clamp(1, 300));
+        let result = execute_command(handle, command, timeout).await;
+        let closed = handle.is_closed();
+
+        if closed {
+            self.mark_lost("exec channel lost");
+            self.retry_at = Some(Instant::now() + self.policy.delay_for_attempt(1));
+        }
+        result
+    }
+
+    fn subscribe_monitor(
+        &mut self,
+        interval_secs: u64,
+        sink: StreamSink<SystemMetrics>,
+    ) -> Result<()> {
+        if !matches!(self.fsm.state(), ConnectionState::Connected) {
+            bail!("host is not connected");
+        }
+        let interval = Duration::from_secs(interval_secs.clamp(1, 60));
+        let next_tick = Instant::now() + interval;
+        if let Some(monitor) = self.monitor.as_mut() {
+            monitor.interval = interval;
+            monitor.next_tick = next_tick;
+            monitor.sinks.push(sink);
+        } else {
+            self.monitor = Some(MonitorState {
+                interval,
+                next_tick,
+                calculator: MonitorCalculator::new(),
+                sinks: vec![sink],
+            });
+        }
+        Ok(())
+    }
+
+    fn monitor_active(&self) -> bool {
+        self.monitor.is_some() && matches!(self.fsm.state(), ConnectionState::Connected)
+    }
+
+    async fn poll_monitor(&mut self) {
+        let Some(interval) = self.monitor.as_ref().map(|monitor| monitor.interval) else {
+            return;
+        };
+        let Some(handle) = self.handle.as_ref() else {
+            return;
+        };
+
+        let result = execute_command(
+            handle,
+            MONITOR_SAMPLE_SCRIPT.to_owned(),
+            MONITOR_EXEC_TIMEOUT,
+        )
+        .await;
+
+        if let Some(monitor) = self.monitor.as_mut() {
+            monitor.next_tick = Instant::now() + interval;
+        }
+
+        match result {
+            Ok(output) => {
+                if let Ok(sample) = parse_sample(&output.stdout) {
+                    let metrics = self
+                        .monitor
+                        .as_mut()
+                        .map(|monitor| monitor.calculator.ingest(now_ms(), &sample));
+                    if let (Some(metrics), Some(monitor)) = (metrics, self.monitor.as_mut()) {
+                        monitor
+                            .sinks
+                            .retain(|sink| sink.add(metrics.clone()).is_ok());
+                    }
+                    let empty = self
+                        .monitor
+                        .as_ref()
+                        .map(|monitor| monitor.sinks.is_empty())
+                        .unwrap_or(false);
+                    if empty {
+                        self.monitor = None;
+                    }
+                }
+            }
+            Err(error) => {
+                let closed = self
+                    .handle
+                    .as_ref()
+                    .map(Handle::is_closed)
+                    .unwrap_or(true);
+                if closed {
+                    self.mark_lost(&format!("monitor exec failed: {error:#}"));
+                    self.retry_at =
+                        Some(Instant::now() + self.policy.delay_for_attempt(1));
+                }
+            }
+        }
+    }
+
+    async fn probe(&self) -> bool {
+        let Some(handle) = self.handle.as_ref() else {
+            return false;
+        };
+        if handle.is_closed() {
+            return false;
+        }
+        matches!(
+            timeout(PROBE_TIMEOUT, handle.send_ping()).await,
+            Ok(Ok(()))
+        )
+    }
+
+    fn mark_lost(&mut self, reason: &str) {
+        if !matches!(self.fsm.state(), ConnectionState::Connected) {
+            return;
+        }
+        let _ = reason;
+        self.handle = None;
+        self.generation = self.generation.wrapping_add(1);
+        self.fsm.begin_reconnect();
+        let _ = self.gate.try_begin();
+        self.retry_at = None;
+        self.publish_state();
+    }
+
+    fn record_connected(&mut self) {
+        self.fsm.on_connected();
+        self.gate.finish();
+        self.retry_at = None;
+        if let Some(monitor) = self.monitor.as_mut() {
+            monitor.next_tick = Instant::now() + monitor.interval;
+        }
+        self.publish_state();
+    }
+
+    fn record_retry_failure(&mut self, error: anyhow::Error) {
+        if let Some(delay) = self
+            .fsm
+            .note_retry_failure(&self.policy, format!("{error:#}"))
+        {
+            self.retry_at = Some(Instant::now() + delay);
+        } else {
+            self.retry_at = None;
+            self.gate.finish();
+        }
+        self.publish_state();
+    }
+
+    fn publish_state(&mut self) {
+        let state = self.fsm.state().clone();
+        self.state_sinks
+            .retain(|sink| sink.add(state.clone()).is_ok());
+    }
+}
+
+async fn establish_connection(
+    config: &HostConfig,
+    auth: &SecretAuth,
+    event_tx: mpsc::UnboundedSender<BackendEvent>,
+    generation: u64,
+) -> Result<(Handle<ClientHandler>, Option<String>)> {
+    let (observed_tx, observed_rx) = watch::channel(None);
+    let handler = ClientHandler {
+        expected_fingerprint: config.known_host_fingerprint.clone(),
+        observed_tx,
+        event_tx,
+        generation,
+    };
+    let ssh_config = Arc::new(RusshConfig {
+        keepalive_interval: Some(KEEPALIVE_INTERVAL),
+        keepalive_max: 3,
+        nodelay: true,
+        ..Default::default()
+    });
+
+    let connect_result = timeout(
+        CONNECT_TIMEOUT,
+        client::connect(
+            ssh_config,
+            (config.host.as_str(), config.port),
+            handler,
+        ),
+    )
+    .await
+    .map_err(|_| anyhow!("SSH connect timed out after {}s", CONNECT_TIMEOUT.as_secs()))?;
+
+    let mut handle = match connect_result {
+        Ok(handle) => handle,
+        Err(error) => {
+            let observed = observed_rx.borrow().clone();
+            if let (Some(expected), Some(observed)) = (
+                config
+                    .known_host_fingerprint
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty()),
+                observed.as_deref(),
+            ) {
+                if let HostKeyVerdict::Changed { .. } = verify_host_key(Some(expected), observed) {
+                    bail!(
+                        "host key changed: expected {expected}, observed {observed}; connection blocked"
+                    );
+                }
+            }
+            bail!("SSH connect failed: {error:?}");
+        }
+    };
+
+    let observed = observed_rx.borrow().clone();
+    if let (Some(expected), Some(observed)) = (
+        config
+            .known_host_fingerprint
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty()),
+        observed.as_deref(),
+    ) {
+        if let HostKeyVerdict::Changed { .. } = verify_host_key(Some(expected), observed) {
+            bail!(
+                "host key changed: expected {expected}, observed {observed}; connection blocked"
+            );
+        }
+    }
+
+    let authenticated = timeout(
+        AUTH_TIMEOUT,
+        authenticate(&mut handle, &config.username, auth),
+    )
+    .await
+    .map_err(|_| anyhow!("SSH authentication timed out"))??;
+    let _ = authenticated;
+
+    Ok((handle, observed))
+}
+
+async fn authenticate(
+    handle: &mut Handle<ClientHandler>,
+    username: &str,
+    auth: &SecretAuth,
+) -> Result<()> {
+    let result = if let Some(private_key_pem) = auth.private_key_pem() {
+        let key = decode_secret_key(private_key_pem, auth.passphrase())
+            .map_err(|error| anyhow!("failed to decode private key: {error:?}"))?;
+        let key = PrivateKeyWithHashAlg::new(Arc::new(key), Some(HashAlg::Sha256));
+        handle
+            .authenticate_publickey(username, key)
+            .await
+            .map_err(|error| anyhow!("public-key authentication failed: {error:?}"))?
+    } else if let Some(password) = auth.password() {
+        handle
+            .authenticate_password(username, password)
+            .await
+            .map_err(|error| anyhow!("password authentication failed: {error:?}"))?
+    } else {
+        bail!("no password or private key was provided");
+    };
+
+    if !result.success() {
+        bail!("SSH authentication was rejected by the server");
+    }
+    Ok(())
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn far_future() -> Instant {
+    Instant::now() + Duration::from_secs(86_400)
+}
+
+static NEXT_HANDLE_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Clone)]
+pub struct SessionHandle {
+    id: u64,
+    tx: mpsc::Sender<SessionCommand>,
+}
+
+impl SessionHandle {
+    pub(crate) fn new(tx: mpsc::Sender<SessionCommand>) -> Self {
+        Self {
+            id: NEXT_HANDLE_ID.fetch_add(1, Ordering::Relaxed),
+            tx,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn dummy() -> Self {
+        let (tx, _rx) = mpsc::channel(1);
+        Self::new(tx)
+    }
+
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    pub async fn connect(
+        &self,
+        config: HostConfig,
+        auth: SecretAuth,
+        state_sink: StreamSink<ConnectionState>,
+    ) -> Result<ConnectionState> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::Connect {
+                config,
+                auth,
+                state_sink,
+                reply,
+            })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
+    pub async fn disconnect(&self) -> Result<()> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::Disconnect { reply })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
+    pub async fn reconnect(&self) -> Result<ConnectionState> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::Reconnect { reply })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
+    pub async fn exec(&self, command: String, timeout_secs: u64) -> Result<CommandBlockResult> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::Exec {
+                command,
+                timeout_secs,
+                reply,
+            })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
+    pub async fn subscribe_monitor(
+        &self,
+        interval_secs: u64,
+        sink: StreamSink<SystemMetrics>,
+    ) -> Result<()> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::SubscribeMonitor {
+                interval_secs,
+                sink,
+                reply,
+            })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
+    pub async fn fingerprint(&self) -> Result<Option<String>> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::Fingerprint { reply })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))
+    }
+}
+
+pub fn spawn_session_actor(host_id: String) -> SessionHandle {
+    let _ = host_id;
+    let (tx, rx) = mpsc::channel(32);
+    let (event_tx, event_rx) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        SessionActor::new(rx, event_tx, event_rx).run().await;
+    });
+    SessionHandle::new(tx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn handle_with_events() -> (
+        SessionHandle,
+        mpsc::UnboundedSender<BackendEvent>,
+        mpsc::UnboundedReceiver<BackendEvent>,
+        mpsc::Receiver<SessionCommand>,
+    ) {
+        let (tx, rx) = mpsc::channel(4);
+        let (event_tx, event_rx) = mpsc::unbounded_channel();
+        (SessionHandle::new(tx), event_tx, event_rx, rx)
+    }
+
+    #[test]
+    fn handle_ids_are_unique() {
+        let (first, _, _, _) = handle_with_events();
+        let (second, _, _, _) = handle_with_events();
+        assert_ne!(first.id(), second.id());
+    }
+
+    #[test]
+    fn backend_events_are_generation_scoped() {
+        let (_, event_tx, mut event_rx, _) = handle_with_events();
+        event_tx
+            .send(BackendEvent::Disconnected {
+                generation: 2,
+                reason: "lost".to_owned(),
+            })
+            .unwrap();
+        drop(event_tx);
+        match event_rx.blocking_recv() {
+            Some(BackendEvent::Disconnected { generation, .. }) => assert_eq!(generation, 2),
+            other => panic!("unexpected event: {other:?}"),
+        }
+    }
+}

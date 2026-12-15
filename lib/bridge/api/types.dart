@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`, `zeroize`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `zeroize`
 
 @freezed
 sealed class AgentUiEvent with _$AgentUiEvent {
@@ -101,15 +101,21 @@ class HostConfig {
   final String host;
   final int port;
   final String username;
+  final String? knownHostFingerprint;
 
   const HostConfig({
     required this.host,
     required this.port,
     required this.username,
+    this.knownHostFingerprint,
   });
 
   @override
-  int get hashCode => host.hashCode ^ port.hashCode ^ username.hashCode;
+  int get hashCode =>
+      host.hashCode ^
+      port.hashCode ^
+      username.hashCode ^
+      knownHostFingerprint.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -118,7 +124,8 @@ class HostConfig {
           runtimeType == other.runtimeType &&
           host == other.host &&
           port == other.port &&
-          username == other.username;
+          username == other.username &&
+          knownHostFingerprint == other.knownHostFingerprint;
 }
 
 class RiskCheckResult {

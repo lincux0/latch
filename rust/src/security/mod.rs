@@ -27,6 +27,37 @@ impl From<AuthPayload> for SecretAuth {
     }
 }
 
+impl SecretAuth {
+    pub(crate) fn password(&self) -> Option<&str> {
+        self.password.as_deref()
+    }
+
+    pub(crate) fn private_key_pem(&self) -> Option<&str> {
+        self.private_key_pem.as_deref()
+    }
+
+    pub(crate) fn passphrase(&self) -> Option<&str> {
+        self.passphrase.as_deref()
+    }
+}
+
+/// Safety gate used by the FFI command execution path.
+///
+/// `HighDanger` commands are rejected unless the caller explicitly confirms.
+pub fn ensure_execution_allowed(
+    command: &str,
+    confirmed: bool,
+) -> anyhow::Result<RiskCheckResult> {
+    let result = evaluate_command(command);
+    if !confirmed && matches!(&result.level, RiskLevel::HighDanger) {
+        anyhow::bail!(
+            "high-risk command requires explicit confirmation: {}",
+            result.reason
+        );
+    }
+    Ok(result)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Severity {
     Mutating,
@@ -1907,5 +1938,25 @@ mod tests {
         );
         let unknown = assert_level("frobnicate --all", "mutating");
         assert_eq!(unknown.matched_rule.as_deref(), Some("mutating.unknown"));
+    }
+
+    #[test]
+    fn high_risk_execution_requires_confirmation() {
+        let blocked = ensure_execution_allowed("rm -rf /srv", false);
+        assert!(blocked.is_err(), "high-risk command must be blocked");
+
+        let confirmed = ensure_execution_allowed("rm -rf /srv", true)
+            .expect("confirmed high-risk command should pass the gate");
+        assert!(matches!(confirmed.level, RiskLevel::HighDanger));
+
+        let safe = ensure_execution_allowed("df -P", false).expect("safe command should pass");
+        assert!(matches!(safe.level, RiskLevel::SafeReadOnly));
+    }
+
+    #[test]
+    fn mutating_command_passes_without_high_risk_confirmation() {
+        let result = ensure_execution_allowed("systemctl restart nginx", false)
+            .expect("mutating command should be confirmed by the UI layer, not blocked here");
+        assert!(matches!(result.level, RiskLevel::StateMutating));
     }
 }
