@@ -33,7 +33,7 @@
 - [x] 打通 FFI：`connect` / `disconnect` / `reconnect`、按需订阅式性能监控流、带 `security` 前置拦截的安全命令执行接口（新增 `confirmed` 参数与 `host_fingerprint`）。
 - [x] 编写单元测试：状态机流转、并发重连去重、指纹变更阻断、`HighRisk` 未确认直接拦截（新增 16 个，总计 43 个）。
 - [x] **Step 2 门禁验收**：`cargo test`（43 passed）/ `cargo check` / `flutter analyze` 全绿通过。
-- [ ] **Git 检查点**：`feat(step-2): ...`（Commit: `待填写`）
+- [x] **Git 检查点**：`feat(step-2): SSH session actor, host key trust and secure exec wiring`（Commit: `264187e`）
 
 ---
 
