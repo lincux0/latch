@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 10`（进行中，目标发布 `v1.1.2`）
+- **当前所处阶段**：`Step 10`（已完成，最新发布 `v1.1.2`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -175,7 +175,7 @@
 - [x] 行内代码高亮样式：Markdown 行内代码由方块底色改为圆角高亮块，背景透明度降低（亮色 10% / 暗色 16% accent），文字加粗提高对比度。
 - [x] 测试：Rust 67 passed；Flutter 63 passed（多 Agent 切换与恢复、上次会话记忆、会话选择、工作过程设置/折叠、圆角行内代码等）；`flutter analyze` 无问题；合成 Claude Code / Codex / Antigravity 数据与真实 OpenCode 数据验证四类探测与对话命令。
 - [x] CI 版本：`APP_VERSION_NAME` 更新为 `1.1.2`（下次 run #12，versionCode 1012，Tag `v1.1.2`）。
-- [ ] **发布验收**：推送后等待完整 CI 自动发布 `v1.1.2` 并补充 Run 与 SHA-256 记录。
+- [x] **发布验收**：Run `49554307515`（run #12）全绿（test 2m4s / build-android 9m4s），自动发布 `v1.1.2`（commit `77e8a81`，versionCode 1012）；下载 APK 校验 SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8` 通过，签名证书 SHA-256 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F` 与 v1.1.1 一致；APK 含 versionName `1.1.2`、`INTERNET`、`USE_BIOMETRIC` 与 `lib/arm64-v8a/liblatch_core.so`，可直接覆盖安装。
 
 ---
 
