@@ -56,6 +56,8 @@ jobs:
     name: Build Android arm64 release APK
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       ANDROID_NDK_VERSION: 28.2.13676358
     steps:
@@ -122,3 +124,33 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Generate APK checksum
+        working-directory: build/app/outputs/flutter-apk
+        run: sha256sum app-release.apk > app-release.apk.sha256
+
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0-build.${GITHUB_RUN_NUMBER}"
+          TITLE="Latch Android arm64 · build #${GITHUB_RUN_NUMBER}"
+          NOTES="自动构建自 commit ${GITHUB_SHA}。
+          - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          - APK: app-release.apk (arm64-v8a, debug-signed)
+          - SHA-256: app-release.apk.sha256"
+          ASSETS=(
+            "build/app/outputs/flutter-apk/app-release.apk"
+            "build/app/outputs/flutter-apk/app-release.apk.sha256"
+          )
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes "$NOTES"
+          fi
