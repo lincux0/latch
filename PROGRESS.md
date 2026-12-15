@@ -104,7 +104,7 @@
 - [x] 编写 `.github/workflows/build_android.yml`：`test` job 跑 Rust test/check + Flutter analyze/test；`build-android` job 配置 JDK 17、Flutter 3.50.3、NDK r28c、`cargo-ndk` 交叉编译 arm64，并构建上传 `android-arm64` release APK Artifact。
 - [x] 编写完整 `README.md`（项目架构图、技术栈、目录结构、本地开发命令、测试矩阵、GitHub Actions 云端打包与 Artifact 下载说明、安全边界与已知限制）。
 - [x] 全库扫描清理遗留待办注释 / 占位桩代码（仅保留 frb 生成文件内部生成逻辑与 iOS storyboard 系统 placeholder）；执行全量门禁回归验证。
-- [ ] **Git 检查点**：`feat(step-6): ...`（Commit: `待填写`）
+- [x] **Git 检查点**：`feat(step-6): GitHub Actions Android build and project documentation`（Commit: `ebcc420`）
 
 ---
 
