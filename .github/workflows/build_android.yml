@@ -272,8 +272,11 @@ jobs:
       - name: Free disk space for Android emulator
         run: |
           df -h
-          rm -rf "$ANDROID_NDK_HOME" "$ANDROID_NDK_ROOT" /home/runner/.gradle /home/runner/.cargo/registry /home/runner/.cargo/git rust/target /home/runner/.pub-cache
-          rm -rf build/app/intermediates build/rust_builder
+          mkdir -p /tmp/latch-apk
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/latch-apk/app-release.apk
+          rm -rf "$ANDROID_NDK_HOME" "$ANDROID_NDK_ROOT" /home/runner/.gradle /home/runner/.cargo/registry /home/runner/.cargo/git rust/target /home/runner/.pub-cache build
+          mkdir -p build/app/outputs/flutter-apk
+          mv /tmp/latch-apk/app-release.apk build/app/outputs/flutter-apk/app-release.apk
           df -h
 
       - name: Enable KVM for Android emulator
@@ -291,6 +294,7 @@ jobs:
           profile: pixel_6
           cores: 2
           ram-size: 2048M
+          disk-size: 2048M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: ./tool/smoke_test_android_apk.sh build/app/outputs/flutter-apk/app-release.apk build/smoke
