@@ -33,8 +33,11 @@ class FakeHostSessionGateway implements HostSessionGateway {
   int? probePortValue;
   Object? probeError;
   int? handshakeLatencyValue = 42;
+  bool autoEmitConnectStates = true;
   HostConnectionStatus reconnectStatus = const HostConnectionStatus.connected();
   Completer<HostConnectionStatus>? reconnectCompleter;
+  final Map<String, Completer<HostConnectionStatus>> reconnectCompleters =
+      <String, Completer<HostConnectionStatus>>{};
 
   final List<String> connectCalls = <String>[];
   final List<String?> connectFingerprints = <String?>[];
@@ -71,7 +74,7 @@ class FakeHostSessionGateway implements HostSessionGateway {
     final controller = StreamController<HostConnectionStatus>.broadcast();
     _controllers[host.id] = controller;
     scheduleMicrotask(() {
-      if (controller.isClosed) {
+      if (controller.isClosed || !autoEmitConnectStates) {
         return;
       }
       for (final state in connectStates) {
@@ -113,6 +116,10 @@ class FakeHostSessionGateway implements HostSessionGateway {
   @override
   Future<HostConnectionStatus> reconnect(String hostId) async {
     reconnectCalls.add(hostId);
+    final hostCompleter = reconnectCompleters[hostId];
+    if (hostCompleter != null) {
+      return hostCompleter.future;
+    }
     final completer = reconnectCompleter;
     if (completer != null) {
       return completer.future;

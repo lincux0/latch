@@ -259,6 +259,75 @@ void main() {
     },
   );
 
+  testWidgets(
+    'editing connected host keeps session for rename and disconnects on endpoint change',
+    (tester) async {
+      await seedHost(knownFingerprint: 'SHA256:known');
+      await pumpLatchApp(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
+      await pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey<String>('host-disconnect-h1')),
+      );
+
+      Future<void> settleUi() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+
+      Future<void> openEdit() async {
+        await tester.tap(find.byKey(const ValueKey<String>('host-menu-h1')));
+        await settleUi();
+        await tester.tap(find.text('编辑主机'));
+        await settleUi();
+      }
+
+      await openEdit();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('host-name-field')),
+        '东京生产二号',
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('save-host-button')),
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('save-host-button')));
+      await settleUi();
+
+      expect(gateway.disconnectCalls, isEmpty);
+      expect(
+        find.byKey(const ValueKey<String>('host-disconnect-h1')),
+        findsOneWidget,
+      );
+      expect(find.text('东京生产二号'), findsOneWidget);
+
+      await openEdit();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('host-address-field')),
+        '203.0.113.20',
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('save-host-button')),
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('save-host-button')));
+      await pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey<String>('host-connect-h1')),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(gateway.disconnectCalls, ['h1']);
+      expect(
+        find.byKey(const ValueKey<String>('host-connect-h1')),
+        findsOneWidget,
+      );
+      final hosts = await HostRepository(store).loadHosts();
+      expect(hosts.single.host, '203.0.113.20');
+      expect(hosts.single.knownFingerprint, isNull);
+    },
+  );
+
   testWidgets('host card hides fingerprint badge and endpoint info', (
     tester,
   ) async {

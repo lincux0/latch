@@ -245,6 +245,21 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     if (submission == null || !mounted) {
       return;
     }
+    if (host != null && _connectionChanged(host, submission)) {
+      try {
+        await ref
+            .read(hostConnectionProvider.notifier)
+            .disconnect(host.id, requireClosed: true);
+      } catch (error) {
+        if (mounted) {
+          _showError('关闭旧连接失败，未保存修改：$error');
+        }
+        return;
+      }
+      if (!mounted) {
+        return;
+      }
+    }
     try {
       await ref
           .read(hostListProvider.notifier)
@@ -309,6 +324,14 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     }
   }
 
+  bool _connectionChanged(HostProfile original, HostFormSubmission submission) {
+    final updated = submission.profile;
+    return original.host != updated.host ||
+        original.port != updated.port ||
+        original.username != updated.username ||
+        submission.credential != null;
+  }
+
   Future<bool> _confirmHostKey(HostProfile host, String fingerprint) async {
     if (!mounted) {
       return false;
@@ -318,20 +341,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       host: host,
       fingerprint: fingerprint,
     );
-    if (!mounted || trusted != true) {
-      return false;
-    }
-    try {
-      await ref
-          .read(hostListProvider.notifier)
-          .trustFingerprint(host.id, fingerprint);
-    } catch (error) {
-      if (mounted) {
-        _showError('保存主机指纹失败：$error');
-      }
-      return false;
-    }
-    return mounted;
+    return mounted && trusted == true;
   }
 
   void _showError(String message) {

@@ -221,9 +221,6 @@ impl SessionActor {
                 state_sink,
                 reply,
             } => {
-                self.state_sinks.push(state_sink);
-                self.publish_state();
-
                 let current = self.fsm.state().clone();
                 if matches!(
                     current,
@@ -231,6 +228,8 @@ impl SessionActor {
                         | ConnectionState::Connecting
                         | ConnectionState::Reconnecting { .. }
                 ) {
+                    self.state_sinks.push(state_sink);
+                    self.publish_state();
                     let _ = reply.send(Ok(current));
                     return;
                 }
@@ -238,6 +237,7 @@ impl SessionActor {
                 self.config = Some(config);
                 self.auth = Some(auth);
                 self.fsm.begin_connect();
+                self.state_sinks.push(state_sink);
                 self.publish_state();
 
                 match self.attempt_connect().await {
@@ -260,7 +260,10 @@ impl SessionActor {
                         .await;
                 }
                 self.generation = self.generation.wrapping_add(1);
+                self.config = None;
                 self.auth = None;
+                self.fingerprint = None;
+                self.last_handshake_ms = None;
                 self.monitor = None;
                 self.agent = None;
                 self.retry_at = None;

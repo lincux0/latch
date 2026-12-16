@@ -462,6 +462,169 @@ void main() {
     },
   );
 
+  test('retry after failed connect succeeds with fresh generation', () async {
+    await seedHost();
+    final connection = container.read(hostConnectionProvider.notifier);
+    gateway.connectStates = <HostConnectionStatus>[
+      const HostConnectionStatus.connecting(),
+      const HostConnectionStatus.failed(reason: 'temporary failure'),
+    ];
+    final first = await connection.connect(host, confirmHostKey: acceptHostKey);
+    expect(first.isConnected, isFalse);
+    expect(first.error, 'temporary failure');
+
+    gateway.connectStates = <HostConnectionStatus>[
+      const HostConnectionStatus.connecting(),
+      const HostConnectionStatus.connected(),
+    ];
+    final second = await connection.connect(
+      host,
+      confirmHostKey: acceptHostKey,
+    );
+    expect(second.isConnected, isTrue);
+    expect(second.fingerprint, 'SHA256:test-fingerprint');
+    expect(gateway.connectCalls, ['host-1', 'host-1']);
+    expect(
+      container.read(hostConnectionProvider)['host-1']!.status.phase,
+      HostConnectionPhase.connected,
+    );
+    expect(container.read(hostConnectionProvider)['host-1']!.latencyMs, 42);
+  });
+
+  test(
+    'disconnect cancels in-flight connect and ignores stale result',
+    () async {
+      await seedHost();
+      gateway.connectStates = const <HostConnectionStatus>[];
+      gateway.autoEmitConnectStates = false;
+      final connection = container.read(hostConnectionProvider.notifier);
+
+      final pending = connection.connect(host, confirmHostKey: acceptHostKey);
+      for (var i = 0; i < 20 && gateway.connectCalls.isEmpty; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(gateway.connectCalls, ['host-1']);
+
+      await connection.disconnect('host-1');
+      final result = await pending;
+
+      expect(result.isConnected, isFalse);
+      expect(result.error, contains('取消'));
+      expect(
+        container.read(hostConnectionProvider)['host-1']!.status.phase,
+        HostConnectionPhase.disconnected,
+      );
+      gateway.emit('host-1', const HostConnectionStatus.connected());
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        container.read(hostConnectionProvider)['host-1']!.status.phase,
+        HostConnectionPhase.disconnected,
+      );
+    },
+  );
+
+  test(
+    'disconnect during TOFU confirmation prevents auth and persistence',
+    () async {
+      await seedHost();
+      final connection = container.read(hostConnectionProvider.notifier);
+      final confirmation = Completer<bool>();
+      var prompted = false;
+
+      final pending = connection.connect(
+        host,
+        confirmHostKey: (candidate, fingerprint) {
+          prompted = true;
+          return confirmation.future;
+        },
+      );
+      for (var i = 0; i < 20 && !prompted; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(prompted, isTrue);
+
+      await connection.disconnect(host.id);
+      confirmation.complete(true);
+      final result = await pending;
+
+      expect(result.isConnected, isFalse);
+      expect(result.error, contains('取消'));
+      expect(gateway.connectCalls, isEmpty);
+      expect(biometrics.authenticateCalls, 0);
+      final saved = await HostRepository(store).loadHosts();
+      expect(saved.single.knownFingerprint, isNull);
+      expect(
+        container.read(hostConnectionProvider)['host-1']!.status.phase,
+        HostConnectionPhase.disconnected,
+      );
+    },
+  );
+
+  test('trustFingerprint rejects a changed endpoint', () async {
+    await seedHost();
+    final hostsController = container.read(hostListProvider.notifier);
+    await hostsController.saveHost(
+      profile: host.copyWith(host: '203.0.113.99'),
+      credential: null,
+    );
+
+    final saved = await hostsController.trustFingerprint(
+      host.id,
+      'SHA256:late',
+      expectedEndpoint: host.endpoint,
+    );
+
+    expect(saved, isFalse);
+    final hosts = await HostRepository(store).loadHosts();
+    expect(hosts.single.knownFingerprint, isNull);
+  });
+
+  test(
+    'resume skips host disconnected while another host reconnect is pending',
+    () async {
+      const secondHost = HostProfile(
+        id: 'host-2',
+        name: '欧洲节点',
+        host: '203.0.113.20',
+        port: 22,
+        username: 'deploy',
+        osTag: 'Debian 12',
+      );
+      await container.read(hostListProvider.future);
+      final hostsController = container.read(hostListProvider.notifier);
+      await hostsController.saveHost(profile: host, credential: credential);
+      await hostsController.saveHost(
+        profile: secondHost,
+        credential: credential,
+      );
+      final connection = container.read(hostConnectionProvider.notifier);
+      await connection.connect(host, confirmHostKey: acceptHostKey);
+      await connection.connect(secondHost, confirmHostKey: acceptHostKey);
+
+      final firstReconnect = Completer<HostConnectionStatus>();
+      gateway.reconnectCompleters['host-1'] = firstReconnect;
+      final resume = connection.reconnectActiveHosts();
+      for (var i = 0; i < 20 && gateway.reconnectCalls.isEmpty; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(gateway.reconnectCalls, ['host-1']);
+
+      await connection.disconnect('host-2');
+      firstReconnect.complete(const HostConnectionStatus.connected());
+      await resume;
+
+      expect(gateway.reconnectCalls, ['host-1']);
+      expect(
+        container.read(hostConnectionProvider)['host-2']!.status.phase,
+        HostConnectionPhase.disconnected,
+      );
+      expect(
+        container.read(hostConnectionProvider)['host-1']!.status.phase,
+        HostConnectionPhase.connected,
+      );
+    },
+  );
+
   test(
     'foreground resume reconnects active hosts and coalesces concurrent calls',
     () async {
