@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 20`（v1.2.0 开源前 P0/P1 修复已实现并通过本地门禁，历史重写/远端同步与 v1.2.0 候选验收进行中）
+- **当前所处阶段**：`Step 20`（v1.2.0 开源前 P0/P1 修复已完成、历史重写与远端旧资产清理已完成并通过临时分支云端 CI；v1.2.0 候选正式发布与真机/真实 VPS 验收待后续执行）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -326,15 +326,15 @@
 ## Step 20：v1.2.0 开源发布前 P0/P1 修复
 
 - [x] **P0-01 许可证**：新增根目录 `LICENSE`（Apache License 2.0，Copyright 2026 赵泽玮）与 `NOTICE`（声明 Cargokit 第三方 MIT/Apache-2.0 及原创品牌资产范围），README 增加许可证与版权章节。
-- [x] **P0-02 旧签名与历史清理配置**：生成仓库外新内测签名密钥（PKCS12，SHA-256 指纹 `5B:11:59:99:CF:24:83:63:BD:24:F3:70:FA:FD:99:21:EE:A4:91:86:AB:AE:11:0D:D5:FF:F8:DB:D8:5D:7B:33`）并写入 GitHub Actions Secrets（`LATCH_INTERNAL_*`）；删除 `android/app/ci-debug.p12`；Gradle 与 CI 改为从 Secrets 注入内测/正式签名，正式分支缺少生产签名直接失败，PR 使用一次性临时签名；新增 `docs/SIGNING_MIGRATION.md` 说明旧共享签名（`v1.1.5` 及更早）风险与卸载重装迁移步骤；执行 Git 历史重写、强制推送及撤下历史 Release 资产（见后续发布记录）。
+- [x] **P0-02 旧签名与历史清理**：生成仓库外新内测签名密钥（PKCS12，SHA-256 指纹 `5B:11:59:99:CF:24:83:63:BD:24:F3:70:FA:FD:99:21:EE:A4:91:86:AB:AE:11:0D:D5:FF:F8:DB:D8:5D:7B:33`），私钥与口令保存于 `/home/ubuntu/secure/latch-internal-signing/` 及备份，写入 GitHub Actions Secrets（`LATCH_INTERNAL_*`）；删除 `android/app/ci-debug.p12`；Gradle 与 CI 改为从 Secrets 注入内测/正式签名，正式分支缺少生产签名直接失败，PR 使用一次性临时签名；新增 `docs/SIGNING_MIGRATION.md` 说明旧共享签名（`v1.1.5` 及更早）风险与卸载重装迁移步骤；使用 `git filter-branch` 重写全部历史（含 `master`、全部标签、`feat/product-website`、`feat/ui-polish-flclash` 分支），所有本地/远端分支与标签验证不含旧签名对象；强制推送 `master`、全部标签及历史分支；撤下全部 17 个历史 Release 的 34 个 APK/校验资产并追加安全/迁移提示；重写前完整仓库 bundle 备份保存在 `/home/ubuntu/latch-pre-history-rewrite-20261216.bundle`。
 - [x] **P1-01 APK ABI 与安装崩溃**：Gradle `defaultConfig.ndk.abiFilters` 限定 `arm64-v8a` 且 `packaging.jniLibs.excludes` 排除其他 ABI 目录；新增 `tool/verify_apk_native_libs.sh` 校验 ABI 目录集合仅 `arm64-v8a` 且 `libflutter.so`/`libapp.so`/`liblatch_core.so`/`libdartjni.so` 齐全非空；CI `test` job 增加完整/混合/缺失 ABI 三个合成样本的负向门禁，`build-android` 使用脚本校验正式 APK 并 `aapt` 核对 `native-code: 'arm64-v8a'`。
 - [x] **P1-02 / P2-02 后台保活超时与状态同步**：`ConnectionKeepAliveService` 实现 Android 15+ `onTimeout(startId, fgsType)`，记录超时标记并 `stopSelf()` 释放唤醒锁/移除通知；`MainActivity` 增加 `getStatus`/`clearTimeout`、Android 13+ `POST_NOTIFICATIONS` 权限请求与前台服务启动异常回传；`ConnectionKeepAliveScope` 区分 `MissingPluginException` 与真实失败（失败不确认、提示并在状态变化/回前台重试）、回前台查询超时并提示、自动重启保活；新增设置页“后台保持连接”开关（默认开启并持久化），README 注明 Android 15+ `dataSync` 6 小时限制。
 - [x] **P1-03 Agent 写回执与防重**：`AgentPtyCommand::Input/Resize` 携带 `oneshot` 回执，PTY 实际写入/窗口调整成功或失败回传；`SessionActor` 对输入/尺寸等待回执并设 15 秒总超时；Dart 发送与审批记录附着内请求状态、禁止重复提交（允许编辑草稿）、仅在同代次/同附着/同文本条件下清理草稿或审批，失败保留状态并提示，旧回执不影响新会话；成功语义为“写入 PTY 通道”而非远端执行完成。
 - [x] **P1-04 PTY 附着/输入非阻塞与超时**：`AttachAgent` 改为后台任务 + 请求 ID/代次事件回传，整个开通道/PTY/exec 流程 15 秒超时；`SendAgentInput`/`ResizeAgent` 移出 Actor 主循环并支持超时/取消；投递/附着/切换/断线时中止 pending 任务并回复错误，迟到结果按 generation/attachmentId 丢弃；Agent 页错误条新增“重试附着”入口。
 - [x] **P1-05 主机配置/指纹/凭证一致性**：`HostListController` 所有保存/删除/指纹更新进入串行队列并基于最新列表操作；`HostProfile` 增加 `credentialRef`，凭证写入 `latch.credential.v2.<hostId>.<ref>` 版本化键，先写新凭证再写主机列表、列表失败清理新凭证回滚；删除先写主机列表再清理凭证（删除失败进入 `latch.credential.cleanup.v1` 队列下次加载重试）；旧 `latch.credential.v1` 自动复制迁移为新引用并保留 `latch.hosts.v1.migration-backup` 备份；`HostConnectionController` 连接时解析最新持久化主机配置并使用对应 credentialRef；HostsPage 在保存/删除期间禁用对应主机按钮与批量连接入口。
-- [x] **测试与本地验证**：新增/更新 Flutter 测试覆盖 ABI 脚本负样本、保活超时/重试/开关/权限策略、凭证迁移/故障注入/并发写入、Agent 回执/防重/失败保留/旧回执隔离/重试附着；`flutter analyze` 无问题；Flutter `flutter test` 128 passed；Rust `cargo test --locked` 81 passed；`cargo check --locked` 通过；Android XML 与 workflow YAML 解析通过；`git diff --check` 干净。未执行本地 Gradle 构建。
-- [ ] **历史重写/远端同步与旧 Release 资产撤下**：待执行并记录结果。
-- [ ] **v1.2.0 候选包 CI/真机/真实 VPS 验收**：待完成后续验收清单 A–E。
+- [x] **测试与本地验证**：新增/更新 Flutter 测试覆盖保活超时/重试/开关/权限策略、凭证迁移/故障注入/并发写入、Agent 回执/防重/失败保留/旧回执隔离/重试附着；`flutter analyze` 无问题；Flutter `flutter test` 128 passed；Rust `cargo test --locked` 81 passed；`cargo check --locked` 通过；Android XML 与 workflow YAML 解析通过；`git diff --check` 干净。未执行本地 Gradle 构建。
+- [x] **云端构建与签名验证**：在临时分支 `v1.2.0-prep` 通过 `workflow_dispatch` 触发 CI Run `49800551563`：Rust + Flutter tests 与 Build Android arm64 release APK 均成功（首次 Run `49797843266` 仅因新增 `aapt` 校验只读取首行而失败，已改为读取完整 badging 并增加证书指纹核对）；CI 证明新内测签名 Secrets 注入、新内测证书指纹校验、Kotlin 前台服务 `onTimeout` 编译与 `tool/verify_apk_native_libs.sh` 校验均通过；临时分支已删除且 `master` 推送因 HEAD `[skip ci]` 未触发误发布。
+- [ ] **v1.2.0 候选包正式发布与真机/真实 VPS 验收**：待完成后续验收清单 A–E（本轮未升级版本号、未发布 1.2.0；当前版本仍为 1.1.11，历史 Release 资产已撤下）。
 
 ---
 
