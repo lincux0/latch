@@ -5,7 +5,7 @@
 - **正式发布**：`v1.2.0`（versionCode `1031`），提交 `876f542`，CI Run `49825746934`（#31）；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（SHA-256 `05b525fc5f3b09762a34d5a7da3f841ac942adfa18ac922c6a5b6bb8b044b983`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过（进程 `2306` 存活 20 秒、首页可见、日志无致命异常）；用户确认真机验收已完成。
 
 - **许可证**：项目代码、文档与原创品牌资产改用 Apache License 2.0（Copyright 2026 赵泽玮），新增 `NOTICE` 与第三方 Cargokit 许可说明。
-- **签名与历史**：废弃并清除仓库内旧共享签名 `android/app/ci-debug.p12`，重写全部 Git 历史与标签；正式与内测签名仅通过受保护 GitHub Actions Secrets 注入。移除了历史 Release 中的旧 APK/校验资产，新增 [`docs/SIGNING_MIGRATION.md`](docs/SIGNING_MIGRATION.md)。
+- **签名与历史**：废弃并清除仓库内旧共享签名 `android/app/ci-debug.p12`，重写全部 Git 历史与标签；正式与内测签名仅通过受保护 GitHub Actions Secrets 注入。移除了历史 Release 中的旧 APK/校验资产，新增 [`SIGNING_MIGRATION.md`](SIGNING_MIGRATION.md)。
 - **Android 构建**：APK 仅支持/仅包含 `arm64-v8a`；新增 `tool/verify_apk_native_libs.sh` 校验原生库完整性，CI 增加 ABI 负样本门禁与 Android 16 / API 36 模拟器默认安装、冷启动 20 秒烟雾测试（`tool/smoke_test_android_apk.sh`）。
 - **后台保活**：实现 Android 15+ `dataSync` 前台服务 `onTimeout(startId, fgsType)` 超时停止与唤醒锁释放；回前台自动检查状态、提示并重试保活；设置页新增“后台保持连接”开关。
 - **Agent 与主机一致性**：PTY 输入/尺寸写入带回执与 15 秒超时，附着/输入移出 Actor 主循环并支持取消；UI 防重复提交、失败保留草稿/审批并提供“重试附着”。主机配置变更串行化，凭证改用版本化引用并支持旧数据自动迁移与失败清理队列。
@@ -14,7 +14,7 @@
 
 ## 历史版本构建与发布记录
 
-> 说明：以下记录保留自历次发布说明。`v1.1.5` 及更早版本使用的旧共享签名（正式包）已退役，相关历史 GitHub Release 资产已撤下，请按 [`docs/SIGNING_MIGRATION.md`](docs/SIGNING_MIGRATION.md) 迁移；`v1.1.6` 至 `v1.1.11` 使用当前生产证书，但历史 Release 资产也已在公开仓库前撤下。构建号/哈希仅作历史追溯，不代表仍可下载。
+> 说明：以下记录保留自历次发布说明。`v1.1.5` 及更早版本使用的旧共享签名（正式包）已退役，相关历史 GitHub Release 资产已撤下，请按 [`SIGNING_MIGRATION.md`](SIGNING_MIGRATION.md) 迁移；`v1.1.6` 至 `v1.1.11` 使用当前生产证书，但历史 Release 资产也已在公开仓库前撤下。构建号/哈希仅作历史追溯，不代表仍可下载。
 
 - **v1.1.11**（Run `49783354392`，versionCode `1023`，commit `7ccda9a`）：versionName `1.1.11` / 包名 `com.latch.latch`；APK SHA-256 `eea140259b8ffe2d4a7857130069408ffa1ec161ffb8a89492968a081ca68630`；生产证书 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C`；包含 5 套配色/深浅调节/独立外观页、液态玻璃、144 高监控卡片、透明应用内图标（SHA-256 `942ffefb501c535f6bd4d4828421ae6e12ec9b1ca3dc53202b957e0468075cd6`）与 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`。
 - **v1.1.10**（Run `49775809409`，versionCode `1022`，commit `8090321`）：APK SHA-256 `f61770363996ff6b370c3c34c1729a6d50b8496ea0ca8297287a5c1beb036103`；包含悬浮控件、移除原始终端、Android 后台保活与缩小启动器图形；生产证书与 `v1.1.11` 一致。

@@ -1,4 +1,4 @@
-> **后续进展（2026-12-16）**：P0、P1、P2 修复与开源前文档/CI 门禁已实施，详见 [`PROGRESS.md`](PROGRESS.md) Step 20。`v1.2.0` 已正式发布（CI Run `49825746934`，versionCode `1031`），用户确认真机验收已完成，仓库已公开（Apache-2.0）。本文保留审查时结论与验收清单原貌，具体发布与验证记录以 `PROGRESS.md` 为准。
+> **后续进展（2026-12-16）**：P0、P1、P2 修复与开源前文档/CI 门禁已实施，详见 [`PROGRESS.md`](../PROGRESS.md) Step 20。`v1.2.0` 已正式发布（CI Run `49825746934`，versionCode `1031`），用户确认真机验收已完成，仓库已公开（Apache-2.0）。本文保留审查时结论与验收清单原貌，具体发布与验证记录以 `PROGRESS.md` 为准。
 
 # Latch 第二轮代码审查与 v1.2.0 开源发布验收清单
 
@@ -10,7 +10,7 @@
 
 ## 1. 审查范围与验证结果
 
-审查覆盖 v1.1.6 至 v1.1.11。最新正式标签 [v1.1.11](https://github.com/lincux0/latch/releases/tag/v1.1.11) 指向 `7ccda9a`，与审查基线 `e48b8a8` 仅相差 `README.md` 和 `PROGRESS.md`。下文行号均对应审查基线。证据来自源码、提交记录、[工程进度](PROGRESS.md)、[设计规范](UI_SPEC.md)、Windows 测试和下载的正式 APK。
+审查覆盖 v1.1.6 至 v1.1.11。最新正式标签 [v1.1.11](https://github.com/lincux0/latch/releases/tag/v1.1.11) 指向 `7ccda9a`，与审查基线 `e48b8a8` 仅相差 `README.md` 和 `PROGRESS.md`。下文行号均对应审查基线。证据来自源码、提交记录、[工程进度](../PROGRESS.md)、[设计规范](../UI_SPEC.md)、Windows 测试和下载的正式 APK。
 
 | 检查 | 本轮结果 |
 |---|---|
@@ -67,7 +67,7 @@
 
 #### P0-01　项目没有明确的开源许可
 
-- **证据**　审查时 GitHub 返回 `visibility=PRIVATE`、`licenseInfo=null`。仓库仅有 [Cargokit 许可证](rust_builder/cargokit/LICENSE)，其版权声明属于第三方。项目根目录和 README 未声明 Latch 自身许可。
+- **证据**　审查时 GitHub 返回 `visibility=PRIVATE`、`licenseInfo=null`。仓库仅有 [Cargokit 许可证](../../rust_builder/cargokit/LICENSE)，其版权声明属于第三方。项目根目录和 README 未声明 Latch 自身许可。
 - **影响**　公开可见本身不授予使用者修改和再分发项目的许可。见 [GitHub 仓库许可说明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)。
 - **建议**　由权利人确认许可范围，可优先评估 Apache-2.0。根目录加入完整许可证，README 标明适用范围，核对图标、字体和第三方代码的授权与署名。当前报告不代替许可决定。
 
