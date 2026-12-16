@@ -282,7 +282,7 @@ class LatchTheme {
         surfaceTintColor: Colors.transparent,
         indicatorColor: colors.selectionFill,
         elevation: 0,
-        height: 64,
+        height: 72,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           return TextStyle(

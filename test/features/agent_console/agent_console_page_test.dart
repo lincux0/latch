@@ -1217,6 +1217,40 @@ void main() {
     expect(gateway.sentInputs.last.data, utf8.encode('y\r'));
   });
 
+  testWidgets('keyboard insets keep the same input dock layout and glass', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+    await pumpAgent(tester, size: const Size(430, 700));
+    await pumpUntil(tester, () => gateway.attachedAttachmentIds.isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final bar = find.byKey(const ValueKey<String>('agent-input-bar'));
+    final field = find.byKey(const ValueKey<String>('agent-input-field'));
+    final send = find.byKey(const ValueKey<String>('agent-send-button'));
+    expect(
+      find.descendant(of: bar, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+    );
+    final button = tester.widget<FilledButton>(send);
+    expect(button.style?.shape?.resolve(<WidgetState>{}), isA<CircleBorder>());
+
+    final barSizeBefore = tester.getSize(bar);
+    final fieldSizeBefore = tester.getSize(field);
+    final sendSizeBefore = tester.getSize(send);
+    expect(barSizeBefore.width, 430 - 24);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(bar), barSizeBefore);
+    expect(tester.getSize(field), fieldSizeBefore);
+    expect(tester.getSize(send), sendSizeBefore);
+    expect(tester.getSize(send), const Size(44, 44));
+  });
+
   testWidgets('terminal shortcut bar scrolls with comfortable touch targets', (
     tester,
   ) async {

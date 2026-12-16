@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../widgets/liquid_glass.dart';
 import '../../../widgets/status_pulse_dot.dart';
 import '../../agent_console/presentation/agent_console_page.dart';
 import '../../command_deck/presentation/command_deck_page.dart';
@@ -38,6 +40,9 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
   Widget build(BuildContext context) {
     final colors = context.latchColors;
     final text = context.latchText;
+    final liquidGlass = ref.watch(
+      appSettingsProvider.select((settings) => settings.liquidGlass),
+    );
     final runtime = ref.watch(hostConnectionProvider)[widget.host.id];
     final phase = runtime?.status.phase ?? HostConnectionPhase.disconnected;
     final online = phase == HostConnectionPhase.connected;
@@ -65,10 +70,7 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
               widget.host.endpoint,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.mono(
-                size: 11,
-                color: colors.textMuted,
-              ),
+              style: AppTextStyles.mono(size: 11, color: colors.textMuted),
             ),
           ],
         ),
@@ -114,14 +116,8 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
         index: _index,
         children: <Widget>[
           MonitorPage(host: widget.host, isActive: true),
-          CommandDeckPage(
-            host: widget.host,
-            onHandoffToAgent: _handoffToAgent,
-          ),
-          AgentConsolePage(
-            host: widget.host,
-            draftNotifier: _agentDraft,
-          ),
+          CommandDeckPage(host: widget.host, onHandoffToAgent: _handoffToAgent),
+          AgentConsolePage(host: widget.host, draftNotifier: _agentDraft),
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -132,42 +128,37 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
           AppSpacing.md,
           AppSpacing.xs,
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(AppRadii.sheet),
-            boxShadow: AppShadows.floating(context),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadii.sheet),
-            child: NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: (index) =>
-                  setState(() => _index = index),
-              height: 64,
-              elevation: 0,
-              backgroundColor: Colors.transparent,
-              destinations: const <NavigationDestination>[
-                NavigationDestination(
-                  key: ValueKey<String>('workspace-tab-monitor'),
-                  icon: Icon(Icons.monitor_heart_outlined),
-                  selectedIcon: Icon(Icons.monitor_heart_rounded),
-                  label: '监控',
-                ),
-                NavigationDestination(
-                  key: ValueKey<String>('workspace-tab-command'),
-                  icon: Icon(Icons.terminal_outlined),
-                  selectedIcon: Icon(Icons.terminal_rounded),
-                  label: '命令台',
-                ),
-                NavigationDestination(
-                  key: ValueKey<String>('workspace-tab-agent'),
-                  icon: Icon(Icons.smart_toy_outlined),
-                  selectedIcon: Icon(Icons.smart_toy_rounded),
-                  label: 'Agent',
-                ),
-              ],
-            ),
+        child: LiquidGlass(
+          key: const ValueKey<String>('workspace-navigation-glass'),
+          enabled: liquidGlass,
+          borderRadius: BorderRadius.circular(AppRadii.sheet),
+          shadow: AppShadows.floating(context),
+          child: NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: (index) => setState(() => _index = index),
+            height: 72,
+            elevation: 0,
+            backgroundColor: Colors.transparent,
+            destinations: const <NavigationDestination>[
+              NavigationDestination(
+                key: ValueKey<String>('workspace-tab-monitor'),
+                icon: Icon(Icons.monitor_heart_outlined),
+                selectedIcon: Icon(Icons.monitor_heart_rounded),
+                label: '监控',
+              ),
+              NavigationDestination(
+                key: ValueKey<String>('workspace-tab-command'),
+                icon: Icon(Icons.terminal_outlined),
+                selectedIcon: Icon(Icons.terminal_rounded),
+                label: '命令台',
+              ),
+              NavigationDestination(
+                key: ValueKey<String>('workspace-tab-agent'),
+                icon: Icon(Icons.smart_toy_outlined),
+                selectedIcon: Icon(Icons.smart_toy_rounded),
+                label: 'Agent',
+              ),
+            ],
           ),
         ),
       ),

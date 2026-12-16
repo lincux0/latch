@@ -4,6 +4,7 @@ import 'package:latch/core/gateway/gateway_providers.dart';
 import 'package:latch/core/gateway/host_console_gateway.dart';
 import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
+import 'package:latch/core/settings/app_settings.dart';
 import 'package:latch/core/theme/app_theme.dart';
 import 'package:latch/features/workspace/presentation/host_workspace_page.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
@@ -105,6 +106,52 @@ void main() {
     );
     expect(find.text('工作台会话'), findsOneWidget);
     expect(gateway.metricsHasListener, isTrue);
+  });
+
+  testWidgets('workspace navigation is taller and switches glass blur', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          hostConsoleGatewayProvider.overrideWithValue(gateway),
+          secureKeyValueStoreProvider.overrideWithValue(
+            InMemorySecureKeyValueStore(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: LatchTheme.dark(),
+          home: const HostWorkspacePage(host: host),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(nav.height, 72);
+    final glass = find.byKey(
+      const ValueKey<String>('workspace-navigation-glass'),
+    );
+    expect(
+      find.descendant(of: glass, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+    );
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HostWorkspacePage)),
+    );
+    await container.read(appSettingsProvider.notifier).setLiquidGlass(false);
+    await tester.pump();
+    expect(
+      find.descendant(of: glass, matching: find.byType(BackdropFilter)),
+      findsNothing,
+    );
   });
 
   testWidgets(

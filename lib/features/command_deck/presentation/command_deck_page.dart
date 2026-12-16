@@ -11,6 +11,7 @@ import '../../../core/security/security_providers.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
+import '../../../widgets/console_input_bar.dart';
 import '../../../widgets/empty_state.dart';
 import '../../../widgets/pill_badge.dart';
 import '../../../widgets/surface_card.dart';
@@ -102,6 +103,9 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     );
     final showQuickActions = ref.watch(
       appSettingsProvider.select((settings) => settings.showQuickActions),
+    );
+    final liquidGlass = ref.watch(
+      appSettingsProvider.select((settings) => settings.liquidGlass),
     );
     final entries = _history.entries;
     final evicted = _history.evictedCount;
@@ -262,81 +266,37 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
             AppSpacing.sm,
             AppSpacing.xs,
           ),
-          child: Container(
-            padding: const EdgeInsets.all(AppSpacing.xs),
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(AppRadii.card),
-              boxShadow: AppShadows.floating(context),
+          child: ConsoleInputBar(
+            key: const ValueKey<String>('command-input-bar'),
+            glassEnabled: liquidGlass,
+            fieldKey: const ValueKey<String>('command-input-field'),
+            sendButtonKey: const ValueKey<String>('run-command-button'),
+            controller: _commandController,
+            hintText: sendOnEnter ? '输入命令，回车执行…' : '输入命令…',
+            enabled: true,
+            busy: _running,
+            sendEnabled: !_running,
+            minLines: 1,
+            maxLines: sendOnEnter ? 1 : 3,
+            keyboardType: sendOnEnter
+                ? TextInputType.text
+                : TextInputType.multiline,
+            textInputAction: sendOnEnter
+                ? TextInputAction.send
+                : TextInputAction.newline,
+            autocorrect: true,
+            enableSuggestions: true,
+            style: AppTextStyles.mono(
+              size: 13.5,
+              color: colors.textPrimary,
+              height: 1.3,
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey<String>('command-input-field'),
-                    controller: _commandController,
-                    minLines: 1,
-                    maxLines: sendOnEnter ? 1 : 3,
-                    keyboardType: sendOnEnter
-                        ? TextInputType.text
-                        : TextInputType.multiline,
-                    textInputAction: sendOnEnter
-                        ? TextInputAction.send
-                        : TextInputAction.newline,
-                    autocorrect: true,
-                    enableSuggestions: true,
-                    style: AppTextStyles.mono(
-                      size: 13,
-                      color: colors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: sendOnEnter ? '输入命令，回车执行…' : '输入命令…',
-                      prefixIcon: const Icon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                      ),
-                    ),
-                    onSubmitted: sendOnEnter
-                        ? (_) => _submitCommand(
-                            _commandController.text,
-                            fromInput: true,
-                          )
-                        : null,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: FilledButton(
-                    key: const ValueKey<String>('run-command-button'),
-                    onPressed: _running
-                        ? null
-                        : () => _submitCommand(
-                            _commandController.text,
-                            fromInput: true,
-                          ),
-                    style: FilledButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadii.control),
-                      ),
-                    ),
-                    child: _running
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: colors.textMuted,
-                            ),
-                          )
-                        : const Icon(Icons.send_rounded, size: 20),
-                  ),
-                ),
-              ],
-            ),
+            onSend: () =>
+                _submitCommand(_commandController.text, fromInput: true),
+            onSubmitted: sendOnEnter
+                ? (_) =>
+                      _submitCommand(_commandController.text, fromInput: true)
+                : null,
           ),
         ),
       ],

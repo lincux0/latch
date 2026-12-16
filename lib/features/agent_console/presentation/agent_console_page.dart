@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +10,9 @@ import '../../../core/gateway/host_console_gateway.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
+import '../../../widgets/console_input_bar.dart';
 import '../../../widgets/empty_state.dart';
+import '../../../widgets/liquid_glass.dart';
 import '../../../widgets/surface_card.dart';
 import '../../hosts/models/host_connection.dart';
 import '../../hosts/models/host_profile.dart';
@@ -768,6 +769,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         (settings) => settings.collapseAgentWorkProcess,
       ),
     );
+    final liquidGlass = ref.watch(
+      appSettingsProvider.select((settings) => settings.liquidGlass),
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact =
@@ -817,8 +821,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             ),
             if (_prompt != null)
               _buildApprovalBar(context, _prompt!, compact: compact),
-            if (!_assistView && !compact) _buildShortcutBar(context),
-            _buildInputDock(context, compact: compact),
+            if (!_assistView && !compact)
+              _buildShortcutBar(context, glassEnabled: liquidGlass),
+            _buildInputDock(context, glassEnabled: liquidGlass),
           ],
         );
       },
@@ -1589,7 +1594,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     );
   }
 
-  Widget _buildShortcutBar(BuildContext context) {
+  Widget _buildShortcutBar(BuildContext context, {required bool glassEnabled}) {
     final colors = context.latchColors;
     final entries = <(String, String, List<int>)>[
       ('esc', 'Esc', <int>[0x1b]),
@@ -1608,142 +1613,87 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         AppSpacing.md,
         AppSpacing.xs,
       ),
-      child: ClipRRect(
+      child: LiquidGlass(
+        enabled: glassEnabled,
         borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.xs,
-              vertical: 5,
-            ),
-            decoration: BoxDecoration(
-              color: colors.surface.withValues(alpha: 0.84),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: SingleChildScrollView(
-              key: const ValueKey<String>('agent-shortcut-scroll'),
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: <Widget>[
-                  for (
-                    var index = 0;
-                    index < entries.length;
-                    index++
-                  ) ...<Widget>[
-                    if (index > 0) const SizedBox(width: AppSpacing.xs),
-                    SizedBox(
-                      height: 42,
-                      child: TextButton(
-                        key: ValueKey<String>('shortcut-${entries[index].$1}'),
-                        onPressed: _canSendInput
-                            ? () => _sendRaw(entries[index].$3)
-                            : null,
-                        style: TextButton.styleFrom(
-                          backgroundColor: colors.surfaceRaised.withValues(
-                            alpha: 0.9,
-                          ),
-                          foregroundColor: colors.textPrimary,
-                          minimumSize: const Size(56, 42),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          textStyle: AppTextStyles.mono(
-                            size: 12,
-                            weight: FontWeight.w600,
-                            color: colors.textPrimary,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: Text(entries[index].$2),
+        blurSigma: 16,
+        color: colors.surface.withValues(alpha: 0.84),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xs,
+          vertical: 5,
+        ),
+        child: SingleChildScrollView(
+          key: const ValueKey<String>('agent-shortcut-scroll'),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: <Widget>[
+              for (var index = 0; index < entries.length; index++) ...<Widget>[
+                if (index > 0) const SizedBox(width: AppSpacing.xs),
+                SizedBox(
+                  height: 42,
+                  child: TextButton(
+                    key: ValueKey<String>('shortcut-${entries[index].$1}'),
+                    onPressed: _canSendInput
+                        ? () => _sendRaw(entries[index].$3)
+                        : null,
+                    style: TextButton.styleFrom(
+                      backgroundColor: colors.surfaceRaised.withValues(
+                        alpha: 0.9,
+                      ),
+                      foregroundColor: colors.textPrimary,
+                      minimumSize: const Size(56, 42),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      textStyle: AppTextStyles.mono(
+                        size: 12,
+                        weight: FontWeight.w600,
+                        color: colors.textPrimary,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                  ],
-                ],
-              ),
-            ),
+                    child: Text(entries[index].$2),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _buildInputDock(BuildContext context, {bool compact = false}) {
+  Widget _buildInputDock(BuildContext context, {required bool glassEnabled}) {
     final colors = context.latchColors;
     final text = context.latchText;
     final hasText = _inputController.text.trim().isNotEmpty;
     return SafeArea(
       top: false,
-      minimum: EdgeInsets.fromLTRB(
+      minimum: const EdgeInsets.fromLTRB(
         AppSpacing.sm,
-        compact ? 2 : AppSpacing.xs,
+        AppSpacing.xs,
         AppSpacing.sm,
-        compact ? 2 : AppSpacing.xs,
+        AppSpacing.xs,
       ),
-      child: Container(
-        padding: EdgeInsets.all(compact ? 4 : AppSpacing.xs),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(AppRadii.card),
-          boxShadow: AppShadows.floating(context),
+      child: ConsoleInputBar(
+        key: const ValueKey<String>('agent-input-bar'),
+        glassEnabled: glassEnabled,
+        fieldKey: const ValueKey<String>('agent-input-field'),
+        sendButtonKey: const ValueKey<String>('agent-send-button'),
+        controller: _inputController,
+        hintText: '输入指令或消息…',
+        enabled: _canSendInput,
+        sendEnabled: hasText && _canSendInput,
+        minLines: 1,
+        maxLines: 5,
+        keyboardType: TextInputType.multiline,
+        textInputAction: TextInputAction.newline,
+        style: text.bodyLarge?.copyWith(
+          fontSize: 15,
+          color: colors.textPrimary,
+          height: 1.35,
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: colors.surfaceRaised,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: TextField(
-                  key: const ValueKey<String>('agent-input-field'),
-                  controller: _inputController,
-                  enabled: _canSendInput,
-                  minLines: 1,
-                  maxLines: compact ? 2 : 5,
-                  keyboardType: TextInputType.multiline,
-                  style: text.bodyLarge?.copyWith(
-                    color: colors.textPrimary,
-                    height: 1.35,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: '输入指令或消息…',
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: compact ? 8 : 10,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            AnimatedScale(
-              duration: AppMotion.fast,
-              curve: AppMotion.curve,
-              scale: hasText ? 1 : 0.94,
-              child: SizedBox(
-                width: 44,
-                height: 44,
-                child: FilledButton(
-                  key: const ValueKey<String>('agent-send-button'),
-                  onPressed: hasText && _canSendInput ? _sendUserInput : null,
-                  style: FilledButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadii.control),
-                    ),
-                  ),
-                  child: const Icon(Icons.arrow_upward_rounded, size: 20),
-                ),
-              ),
-            ),
-          ],
-        ),
+        onSend: _sendUserInput,
       ),
     );
   }

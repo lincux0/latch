@@ -202,6 +202,42 @@ void main() {
     expect(find.text(longOutput), findsOneWidget);
   });
 
+  testWidgets(
+    'input bar uses unified liquid glass field and circular send button',
+    (tester) async {
+      await pumpDeck(tester);
+      final bar = find.byKey(const ValueKey<String>('command-input-bar'));
+      expect(bar, findsOneWidget);
+      expect(
+        find.descendant(of: bar, matching: find.byType(BackdropFilter)),
+        findsOneWidget,
+      );
+      final button = tester.widget<FilledButton>(
+        find.byKey(const ValueKey<String>('run-command-button')),
+      );
+      expect(
+        button.style?.shape?.resolve(<WidgetState>{}),
+        isA<CircleBorder>(),
+      );
+    },
+  );
+
+  testWidgets('liquid glass setting disables blur on the input bar', (
+    tester,
+  ) async {
+    await pumpDeck(
+      tester,
+      storedSettings: <String, String>{
+        'latch.settings.v1': jsonEncode(<String, Object>{'liquidGlass': false}),
+      },
+    );
+    final bar = find.byKey(const ValueKey<String>('command-input-bar'));
+    expect(
+      find.descendant(of: bar, matching: find.byType(BackdropFilter)),
+      findsNothing,
+    );
+  });
+
   testWidgets('command input uses normal keyboard and enter sends by default', (
     tester,
   ) async {
