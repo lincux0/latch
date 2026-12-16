@@ -10,9 +10,6 @@ on:
 permissions:
   contents: read
 
-env:
-  APP_VERSION_NAME: "1.1.6"
-
 concurrency:
   group: android-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -66,6 +63,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Resolve version from pubspec.yaml
+        id: version
+        run: |
+          VERSION_NAME=$(awk '/^version:/ {print $2}' pubspec.yaml | cut -d+ -f1)
+          if [ -z "$VERSION_NAME" ]; then
+            echo "pubspec.yaml version is missing" >&2
+            exit 1
+          fi
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: $VERSION_NAME"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -155,20 +163,21 @@ jobs:
 
       - name: Build Android arm64 APK
         run: |
-          VERSION_NAME="$APP_VERSION_NAME"
+          VERSION_NAME="${{ steps.version.outputs.name }}"
           VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           if [ "${{ steps.signing.outputs.channel }}" = "internal" ]; then
             export LATCH_INTERNAL_BUILD=true
           fi
           echo "Building Latch ${VERSION_NAME} (versionCode ${VERSION_CODE}, channel ${{ steps.signing.outputs.channel }})"
           flutter build apk --release --target-platform android-arm64 \
-            --build-name "$VERSION_NAME" \
             --build-number "$VERSION_CODE" \
             --dart-define=APP_VERSION="$VERSION_NAME"
 
-      - name: Verify APK native libraries
+      - name: Verify APK native libraries and version
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
+          VERSION_NAME="${{ steps.version.outputs.name }}"
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           test -f "$APK"
           LIB_LIST="$(unzip -Z1 "$APK" 'lib/*/liblatch_core.so')"
           if [ "$LIB_LIST" != "lib/arm64-v8a/liblatch_core.so" ]; then
@@ -181,6 +190,21 @@ jobs:
             unzip -p "$APK" "$LIB" > "$OUT"
             test -s "$OUT"
           done
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$AAPT" ]; then
+            echo "aapt not found under $ANDROID_HOME/build-tools" >&2
+            exit 1
+          fi
+          BADGING=$("$AAPT" dump badging "$APK" | head -n 1)
+          echo "$BADGING"
+          if [ "${{ steps.signing.outputs.channel }}" = "internal" ]; then
+            EXPECTED_PACKAGE="com.latch.latch.internal"
+          else
+            EXPECTED_PACKAGE="com.latch.latch"
+          fi
+          echo "$BADGING" | grep -q "name='${EXPECTED_PACKAGE}'"
+          echo "$BADGING" | grep -q "versionCode='${VERSION_CODE}'"
+          echo "$BADGING" | grep -q "versionName='${VERSION_NAME}'"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
@@ -199,10 +223,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v${APP_VERSION_NAME}"
-          TITLE="Latch Android arm64 · v${APP_VERSION_NAME}"
+          VERSION_NAME="${{ steps.version.outputs.name }}"
+          TAG="v${VERSION_NAME}"
+          TITLE="Latch Android arm64 · v${VERSION_NAME}"
           NOTES="自动构建自 commit ${GITHUB_SHA}。
-          - Version: ${APP_VERSION_NAME} (versionCode $((1000 + GITHUB_RUN_NUMBER)))
+          - Version: ${VERSION_NAME} (versionCode $((1000 + GITHUB_RUN_NUMBER)))
           - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
           - APK: app-release.apk (arm64-v8a, production-signed com.latch.latch)
           - SHA-256: app-release.apk.sha256"
@@ -210,9 +235,27 @@ jobs:
             "build/app/outputs/flutter-apk/app-release.apk"
             "build/app/outputs/flutter-apk/app-release.apk.sha256"
           )
+          TAG_EXISTS=false
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/tmp/tag-ref.json 2>/dev/null; then
+            TAG_EXISTS=true
+            OBJ_TYPE=$(jq -r '.object.type' /tmp/tag-ref.json)
+            OBJ_SHA=$(jq -r '.object.sha' /tmp/tag-ref.json)
+            if [ "$OBJ_TYPE" = "tag" ]; then
+              OBJ_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${OBJ_SHA}" --jq '.object.sha')
+            fi
+            if [ "$OBJ_SHA" != "$GITHUB_SHA" ]; then
+              echo "Release tag ${TAG} already points to ${OBJ_SHA}, refusing to overwrite from ${GITHUB_SHA}" >&2
+              exit 1
+            fi
+          fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES"
+          elif [ "$TAG_EXISTS" = "true" ]; then
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" \
+              --notes "$NOTES"
           else
             gh release create "$TAG" "${ASSETS[@]}" \
               --repo "$GITHUB_REPOSITORY" \
