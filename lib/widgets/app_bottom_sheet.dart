@@ -36,10 +36,21 @@ class AppBottomSheet {
           key: const ValueKey<String>('app-bottom-sheet-panel'),
           decoration: BoxDecoration(
             color: frosted
-                ? colors.surface.withValues(alpha: 0.88)
+                ? colors.surface.withValues(alpha: 0.9)
                 : colors.surface,
             borderRadius: sheetRadius,
-            border: Border.all(color: borderColor ?? colors.border),
+            border: borderColor == null
+                ? null
+                : Border.all(color: borderColor),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: colors.isDark ? 0.5 : 0.14,
+                ),
+                blurRadius: 30,
+                offset: const Offset(0, -6),
+              ),
+            ],
           ),
           child: SafeArea(
             top: false,
@@ -47,20 +58,23 @@ class AppBottomSheet {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: 10),
                 Container(
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: colors.borderStrong,
+                    color: colors.textMuted.withValues(alpha: 0.32),
                     borderRadius: BorderRadius.circular(AppRadii.pill),
                   ),
                 ),
                 if (title != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.sm),
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.xxs,
+                      AppSpacing.md,
+                      0,
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,8 +94,15 @@ class AppBottomSheet {
                         if (isDismissible)
                           IconButton(
                             tooltip: '关闭',
+                            visualDensity: VisualDensity.compact,
+                            style: IconButton.styleFrom(
+                              backgroundColor: colors.surfaceRaised,
+                              foregroundColor: colors.textSecondary,
+                              minimumSize: const Size(34, 34),
+                              padding: EdgeInsets.zero,
+                            ),
                             onPressed: () => Navigator.of(sheetContext).pop(),
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const Icon(Icons.close_rounded, size: 18),
                           ),
                       ],
                     ),

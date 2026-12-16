@@ -23,24 +23,19 @@ class SurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.latchColors;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(
-        color: highlighted ? colors.borderStrong : colors.border,
-        width: 1,
-      ),
-    );
+    final borderRadius = BorderRadius.circular(radius);
+    final fill = highlighted ? colors.surfaceRaised : colors.surface;
     final content = Padding(padding: padding, child: child);
     final card = Material(
-      color: highlighted ? colors.surfaceRaised : colors.surface,
+      color: Colors.transparent,
       surfaceTintColor: Colors.transparent,
-      shape: shape,
+      shape: RoundedRectangleBorder(borderRadius: borderRadius),
       clipBehavior: Clip.antiAlias,
       child: onTap == null
           ? content
           : InkWell(
               onTap: onTap,
-              borderRadius: BorderRadius.circular(radius),
+              borderRadius: borderRadius,
               child: content,
             ),
     );
@@ -48,7 +43,19 @@ class SurfaceCard extends StatelessWidget {
       container: true,
       button: onTap != null,
       label: semanticLabel,
-      child: card,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: borderRadius,
+          border: highlighted
+              ? Border.all(color: colors.accent.withValues(alpha: 0.28))
+              : null,
+          boxShadow: highlighted
+              ? AppShadows.floating(context)
+              : AppShadows.card(context),
+        ),
+        child: card,
+      ),
     );
   }
 }

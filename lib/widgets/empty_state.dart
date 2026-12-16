@@ -33,16 +33,13 @@ class EmptyState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Container(
-                width: 64,
-                height: 64,
+                width: 72,
+                height: 72,
                 decoration: BoxDecoration(
-                  color: colors.accentSoft,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: colors.accent.withValues(alpha: 0.3),
-                  ),
+                  color: colors.surfaceRaised,
+                  borderRadius: BorderRadius.circular(AppRadii.card),
                 ),
-                child: Icon(icon, color: colors.accent, size: 28),
+                child: Icon(icon, color: colors.accent, size: 30),
               ),
               const SizedBox(height: AppSpacing.md),
               Text(title, textAlign: TextAlign.center, style: text.titleLarge),

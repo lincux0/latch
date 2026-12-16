@@ -19,17 +19,16 @@ class PillBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textStyle = monospace
-        ? AppTextStyles.mono(size: 12, weight: FontWeight.w600, color: color)
+        ? AppTextStyles.mono(size: 11.5, weight: FontWeight.w600, color: color)
         : context.latchText.bodySmall?.copyWith(
               color: color,
               fontWeight: FontWeight.w600,
             );
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: 0.13),
         borderRadius: BorderRadius.circular(AppRadii.pill),
-        border: Border.all(color: color.withValues(alpha: 0.32)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

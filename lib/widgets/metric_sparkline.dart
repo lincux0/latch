@@ -24,7 +24,7 @@ class MetricSparkline extends StatelessWidget {
       return SizedBox.expand(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: colors.surfaceRaised.withValues(alpha: 0.45),
+            color: colors.surfaceRaised.withValues(alpha: 0.55),
             borderRadius: BorderRadius.circular(AppRadii.control),
           ),
         ),
@@ -55,10 +55,10 @@ class MetricSparkline extends StatelessWidget {
           LineChartBarData(
             spots: spots,
             isCurved: true,
-            curveSmoothness: 0.28,
+            curveSmoothness: 0.32,
             preventCurveOverShooting: true,
             color: color,
-            barWidth: 2,
+            barWidth: 2.2,
             isStrokeCapRound: true,
             belowBarData: BarAreaData(
               show: true,
@@ -66,7 +66,7 @@ class MetricSparkline extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: <Color>[
-                  color.withValues(alpha: 0.24),
+                  color.withValues(alpha: 0.20),
                   color.withValues(alpha: 0.0),
                 ],
               ),
@@ -75,9 +75,9 @@ class MetricSparkline extends StatelessWidget {
               show: true,
               checkToShowDot: (spot, _) => spot.x == lastIndex,
               getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
-                radius: 3,
+                radius: 2.6,
                 color: color,
-                strokeWidth: 1.5,
+                strokeWidth: 2,
                 strokeColor: colors.surface,
               ),
             ),

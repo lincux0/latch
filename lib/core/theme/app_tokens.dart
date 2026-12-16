@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 class AppRadii {
-  static const double card = 16;
-  static const double control = 12;
-  static const double sheet = 24;
+  static const double card = 24;
+  static const double control = 14;
+  static const double sheet = 28;
   static const double pill = 999;
 }
 
@@ -20,6 +20,50 @@ class AppMotion {
   static const Duration fast = Duration(milliseconds: 180);
   static const Duration standard = Duration(milliseconds: 220);
   static const Curve curve = Curves.easeOutCubic;
+}
+
+abstract final class AppShadows {
+  static const List<BoxShadow> cardLight = <BoxShadow>[
+    BoxShadow(color: Color(0x0A0F172A), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(
+      color: Color(0x0D0F172A),
+      blurRadius: 14,
+      offset: Offset(0, 5),
+      spreadRadius: -6,
+    ),
+  ];
+
+  static const List<BoxShadow> cardDark = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x40000000),
+      blurRadius: 18,
+      offset: Offset(0, 8),
+      spreadRadius: -6,
+    ),
+  ];
+
+  static const List<BoxShadow> floatingLight = <BoxShadow>[
+    BoxShadow(color: Color(0x140F172A), blurRadius: 24, offset: Offset(0, 8)),
+    BoxShadow(color: Color(0x0A0F172A), blurRadius: 4, offset: Offset(0, 1)),
+  ];
+
+  static const List<BoxShadow> floatingDark = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x99000000),
+      blurRadius: 28,
+      offset: Offset(0, 10),
+      spreadRadius: -4,
+    ),
+    BoxShadow(color: Color(0x66000000), blurRadius: 4, offset: Offset(0, 1)),
+  ];
+
+  static List<BoxShadow> card(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? cardDark : cardLight;
+
+  static List<BoxShadow> floating(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? floatingDark
+      : floatingLight;
 }
 
 class AppTextStyles {
@@ -93,12 +137,28 @@ class LatchColors extends ThemeExtension<LatchColors> {
   final Color codeBackground;
   final Color overlay;
 
+  bool get isDark => surface.computeLuminance() < 0.5;
+
+  Color get surfaceInset => Color.alphaBlend(
+    textPrimary.withValues(alpha: isDark ? 0.08 : 0.055),
+    surfaceRaised,
+  );
+
+  Color get floatingSurface => isDark ? surfaceRaised : surface;
+
+  Color get hairline => textPrimary.withValues(alpha: isDark ? 0.10 : 0.08);
+
+  Color get selectionFill => Color.alphaBlend(
+    textPrimary.withValues(alpha: isDark ? 0.12 : 0.075),
+    surface,
+  );
+
   static const LatchColors dark = LatchColors(
     background: Color(0xFF0B0F14),
     surface: Color(0xFF121821),
     surfaceRaised: Color(0xFF18202C),
-    border: Color(0x1FFFFFFF),
-    borderStrong: Color(0x33FFFFFF),
+    border: Color(0x14FFFFFF),
+    borderStrong: Color(0x26FFFFFF),
     textPrimary: Color(0xFFF3F6FA),
     textSecondary: Color(0xFFA8B3C4),
     textMuted: Color(0xFF8492A6),
@@ -109,7 +169,7 @@ class LatchColors extends ThemeExtension<LatchColors> {
     warning: Color(0xFFFBBF24),
     danger: Color(0xFFF87171),
     info: Color(0xFF60A5FA),
-    codeBackground: Color(0xFF0E141C),
+    codeBackground: Color(0xFF0C121A),
     overlay: Color(0xE6080B10),
   );
 
@@ -117,8 +177,8 @@ class LatchColors extends ThemeExtension<LatchColors> {
     background: Color(0xFFF4F7FA),
     surface: Color(0xFFFFFFFF),
     surfaceRaised: Color(0xFFEBF1F6),
-    border: Color(0x1F0F172A),
-    borderStrong: Color(0x3D0F172A),
+    border: Color(0x120F172A),
+    borderStrong: Color(0x260F172A),
     textPrimary: Color(0xFF0F172A),
     textSecondary: Color(0xFF3F4B5F),
     textMuted: Color(0xFF5B697D),
@@ -129,7 +189,7 @@ class LatchColors extends ThemeExtension<LatchColors> {
     warning: Color(0xFFB45309),
     danger: Color(0xFFB91C1C),
     info: Color(0xFF1D4ED8),
-    codeBackground: Color(0xFFEEF2F6),
+    codeBackground: Color(0xFFF1F4F8),
     overlay: Color(0xB30F172A),
   );
 

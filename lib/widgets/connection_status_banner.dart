@@ -27,16 +27,10 @@ class ConnectionStatusBanner extends StatelessWidget {
             vertical: 10,
           ),
           decoration: BoxDecoration(
-            color: colors.surfaceRaised.withValues(alpha: 0.96),
-            borderRadius: BorderRadius.circular(AppRadii.control),
-            border: Border.all(color: colors.warning.withValues(alpha: 0.36)),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: colors.overlay.withValues(alpha: 0.35),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            color: colors.floatingSurface.withValues(alpha: 0.97),
+            borderRadius: BorderRadius.circular(AppRadii.card),
+            border: Border.all(color: colors.warning.withValues(alpha: 0.24)),
+            boxShadow: AppShadows.floating(context),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

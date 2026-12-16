@@ -21,9 +21,8 @@ class SkeletonBlock extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: colors.surfaceRaised,
+        color: colors.surfaceRaised.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: colors.border),
       ),
     );
   }
@@ -91,7 +90,7 @@ class SurfaceCardShell extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: colors.border),
+        boxShadow: AppShadows.card(context),
       ),
       child: child,
     );
