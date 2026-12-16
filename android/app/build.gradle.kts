@@ -4,10 +4,23 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Fixed CI debug keystore so successive CI APKs share one signing certificate
-// and can be installed over previous builds. Replace with a private release
-// keystore (injected via secrets) before publishing to an app store.
+// Internal test builds use a separate application id and the fixed CI debug
+// keystore. Production releases require a private keystore injected from the
+// protected release environment and fail closed when it is missing.
+val internalBuild = System.getenv("LATCH_INTERNAL_BUILD") == "true"
 val ciDebugKeystore = file("ci-debug.p12")
+val releaseKeystorePath = System.getenv("LATCH_RELEASE_KEYSTORE").orEmpty().trim()
+val releaseStorePassword = System.getenv("LATCH_RELEASE_STORE_PASSWORD").orEmpty()
+val releaseKeyAlias = System.getenv("LATCH_RELEASE_KEY_ALIAS").orEmpty()
+val releaseKeyPassword = System.getenv("LATCH_RELEASE_KEY_PASSWORD").orEmpty()
+val releaseStoreType = System.getenv("LATCH_RELEASE_STORE_TYPE").orEmpty().trim()
+val releaseKeystoreFile =
+    if (releaseKeystorePath.isNotEmpty()) file(releaseKeystorePath) else null
+val hasReleaseSigning =
+    releaseKeystorePath.isNotEmpty() &&
+        releaseStorePassword.isNotEmpty() &&
+        releaseKeyAlias.isNotEmpty() &&
+        releaseKeyPassword.isNotEmpty()
 
 android {
     namespace = "com.latch.latch"
@@ -27,10 +40,28 @@ android {
             keyPassword = "android"
             storeType = "PKCS12"
         }
+        create("production") {
+            if (hasReleaseSigning) {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                if (releaseStoreType.isNotEmpty()) {
+                    storeType = releaseStoreType
+                }
+            } else {
+                // Placeholder keeps configuration valid for debug builds; release
+                // validation rejects the build before packaging.
+                storeFile = file("production-release-signing-not-configured.keystore")
+                storePassword = ""
+                keyAlias = ""
+                keyPassword = ""
+            }
+        }
     }
 
     defaultConfig {
-        applicationId = "com.latch.latch"
+        applicationId = if (internalBuild) "com.latch.latch.internal" else "com.latch.latch"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -45,11 +76,34 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (ciDebugKeystore.exists()) {
+            signingConfig = if (internalBuild) {
                 signingConfigs.getByName("ciDebug")
             } else {
-                signingConfigs.getByName("debug")
+                signingConfigs.getByName("production")
             }
+        }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    val buildsRelease = taskGraph.allTasks.any { task ->
+        task.name.contains("Release") &&
+            (task.name.startsWith("assemble") ||
+                task.name.startsWith("bundle") ||
+                task.name.startsWith("package") ||
+                task.name.startsWith("sign"))
+    }
+    if (buildsRelease) {
+        if (internalBuild) {
+            if (!ciDebugKeystore.exists()) {
+                throw GradleException("Internal release requires android/app/ci-debug.p12")
+            }
+        } else if (!hasReleaseSigning || releaseKeystoreFile?.exists() != true) {
+            throw GradleException(
+                "Production release requires LATCH_RELEASE_KEYSTORE, " +
+                    "LATCH_RELEASE_STORE_PASSWORD, LATCH_RELEASE_KEY_ALIAS and " +
+                    "LATCH_RELEASE_KEY_PASSWORD; internal builds must set LATCH_INTERNAL_BUILD=true",
+            )
         }
     }
 }

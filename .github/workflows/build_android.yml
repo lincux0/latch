@@ -117,11 +117,50 @@ jobs:
         working-directory: rust
         run: cargo ndk --target arm64-v8a --platform 24 build --release --locked
 
-      - name: Build Android arm64 release APK
+      - name: Configure signing channel
+        id: signing
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          LATCH_RELEASE_KEYSTORE_BASE64: ${{ secrets.LATCH_RELEASE_KEYSTORE_BASE64 }}
+          LATCH_RELEASE_STORE_PASSWORD: ${{ secrets.LATCH_RELEASE_STORE_PASSWORD }}
+          LATCH_RELEASE_KEY_ALIAS: ${{ secrets.LATCH_RELEASE_KEY_ALIAS }}
+          LATCH_RELEASE_KEY_PASSWORD: ${{ secrets.LATCH_RELEASE_KEY_PASSWORD }}
+          LATCH_RELEASE_STORE_TYPE: ${{ secrets.LATCH_RELEASE_STORE_TYPE }}
+        run: |
+          is_release_ref=false
+          if [ "$EVENT_NAME" != "pull_request" ] && { [ "$REF_NAME" = "refs/heads/master" ] || [ "$REF_NAME" = "refs/heads/main" ]; }; then
+            is_release_ref=true
+          fi
+          if [ "$is_release_ref" = "true" ] && [ -n "$LATCH_RELEASE_KEYSTORE_BASE64" ] && [ -n "$LATCH_RELEASE_STORE_PASSWORD" ] && [ -n "$LATCH_RELEASE_KEY_ALIAS" ] && [ -n "$LATCH_RELEASE_KEY_PASSWORD" ]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/latch-release.keystore"
+            printf '%s' "$LATCH_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            chmod 600 "$KEYSTORE_PATH"
+            {
+              echo "LATCH_RELEASE_KEYSTORE=$KEYSTORE_PATH"
+              echo "LATCH_RELEASE_STORE_PASSWORD=$LATCH_RELEASE_STORE_PASSWORD"
+              echo "LATCH_RELEASE_KEY_ALIAS=$LATCH_RELEASE_KEY_ALIAS"
+              echo "LATCH_RELEASE_KEY_PASSWORD=$LATCH_RELEASE_KEY_PASSWORD"
+              echo "LATCH_RELEASE_STORE_TYPE=$LATCH_RELEASE_STORE_TYPE"
+            } >> "$GITHUB_ENV"
+            echo "channel=production" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "channel=internal" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            if [ "$is_release_ref" = "true" ]; then
+              echo "::warning::Production signing secrets are not configured; building internal-signed APK and skipping GitHub Release."
+            fi
+          fi
+
+      - name: Build Android arm64 APK
         run: |
           VERSION_NAME="$APP_VERSION_NAME"
           VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
-          echo "Building Latch ${VERSION_NAME} (versionCode ${VERSION_CODE})"
+          if [ "${{ steps.signing.outputs.channel }}" = "internal" ]; then
+            export LATCH_INTERNAL_BUILD=true
+          fi
+          echo "Building Latch ${VERSION_NAME} (versionCode ${VERSION_CODE}, channel ${{ steps.signing.outputs.channel }})"
           flutter build apk --release --target-platform android-arm64 \
             --build-name "$VERSION_NAME" \
             --build-number "$VERSION_CODE" \
@@ -156,7 +195,7 @@ jobs:
         run: sha256sum app-release.apk > app-release.apk.sha256
 
       - name: Publish GitHub Release
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main') && steps.signing.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -165,7 +204,7 @@ jobs:
           NOTES="自动构建自 commit ${GITHUB_SHA}。
           - Version: ${APP_VERSION_NAME} (versionCode $((1000 + GITHUB_RUN_NUMBER)))
           - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
-          - APK: app-release.apk (arm64-v8a, fixed CI debug-signed)
+          - APK: app-release.apk (arm64-v8a, production-signed com.latch.latch)
           - SHA-256: app-release.apk.sha256"
           ASSETS=(
             "build/app/outputs/flutter-apk/app-release.apk"
