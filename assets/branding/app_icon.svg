@@ -37,8 +37,9 @@
           fill="none" stroke="#0F172A" stroke-opacity="0.07" stroke-width="3" />
   </g>
 
-  <!-- 核心图形层（严格位于 126..386 安全区内） -->
-  <g fill="none" stroke-width="46" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 核心图形层：缩放 0.72，四周保留更宽的安全边距 -->
+  <g transform="translate(256 256) scale(0.72) translate(-256 -256)"
+     fill="none" stroke-width="46" stroke-linecap="round" stroke-linejoin="round">
     <!-- L 型锁扣 -->
     <path d="M 149 149 V 315 A 48 48 0 0 0 197 363 H 363" stroke="url(#latchGrad)" />
     <!-- 终端提示符 > -->

@@ -6,6 +6,10 @@ void main() {
   test('brand icon is propagated to Flutter, Android and iOS assets', () {
     expect(File('assets/branding/app_icon.svg').existsSync(), isTrue);
     expect(File('assets/branding/app_icon_mark.svg').existsSync(), isTrue);
+    expect(
+      File('assets/branding/app_icon_foreground.svg').existsSync(),
+      isTrue,
+    );
     final icon = File('assets/branding/app_icon.png');
     expect(icon.lengthSync(), greaterThan(0));
     final bytes = icon.readAsBytesSync();
