@@ -24,13 +24,11 @@ class _ActionDeckItem {
     required this.type,
     required this.title,
     required this.subtitle,
-    required this.icon,
   });
 
   final _ActionType type;
   final String title;
   final String subtitle;
-  final IconData icon;
 }
 
 const List<_ActionDeckItem> _actions = <_ActionDeckItem>[
@@ -38,25 +36,21 @@ const List<_ActionDeckItem> _actions = <_ActionDeckItem>[
     type: _ActionType.serviceLogs,
     title: '服务日志',
     subtitle: 'journalctl 最近日志',
-    icon: Icons.receipt_long_rounded,
   ),
   _ActionDeckItem(
     type: _ActionType.diskUsage,
     title: '磁盘 Top',
     subtitle: '目录占用排行',
-    icon: Icons.pie_chart_outline_rounded,
   ),
   _ActionDeckItem(
     type: _ActionType.listeningPorts,
     title: '监听端口',
     subtitle: 'ss -tulpn',
-    icon: Icons.lan_outlined,
   ),
   _ActionDeckItem(
     type: _ActionType.restartService,
     title: '重启服务',
     subtitle: 'systemctl restart',
-    icon: Icons.restart_alt_rounded,
   ),
 ];
 
@@ -152,7 +146,7 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
             ),
           ),
           SizedBox(
-            height: 98,
+            height: 78,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -168,21 +162,8 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                     onTap: () => _openAction(action),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: colors.surfaceRaised,
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: Icon(
-                            action.icon,
-                            size: 18,
-                            color: colors.accent,
-                          ),
-                        ),
-                        const Spacer(),
                         Text(
                           action.title,
                           maxLines: 1,
@@ -261,6 +242,8 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                           return _CommandBlockCard(
                             key: ValueKey<String>('command-block-${entry.id}'),
                             entry: entry,
+                            isLatest: index == 0,
+                            collapseTrigger: _nextId,
                             onHandoff: () => widget.onHandoffToAgent(
                               _buildHandoffContext(entry),
                             ),
@@ -528,10 +511,14 @@ class _CommandBlockCard extends StatefulWidget {
   const _CommandBlockCard({
     super.key,
     required this.entry,
+    required this.isLatest,
+    required this.collapseTrigger,
     required this.onHandoff,
   });
 
   final _CommandEntry entry;
+  final bool isLatest;
+  final int collapseTrigger;
   final VoidCallback onHandoff;
 
   @override
@@ -548,7 +535,28 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
 
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _outputScrollController = ScrollController();
-  bool _expanded = true;
+  late bool _expanded;
+  bool _searchVisible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _expanded = widget.isLatest;
+  }
+
+  @override
+  void didUpdateWidget(covariant _CommandBlockCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isLatest != widget.isLatest ||
+        (oldWidget.collapseTrigger != widget.collapseTrigger &&
+            !widget.isLatest)) {
+      _expanded = widget.isLatest;
+      _searchVisible = false;
+      if (_searchController.text.isNotEmpty) {
+        _searchController.clear();
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -601,10 +609,44 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                             ),
                           ),
                         ),
+                        if (hasOutput)
+                          IconButton(
+                            key: ValueKey<String>(
+                              'command-search-toggle-${entry.id}',
+                            ),
+                            tooltip: _searchVisible ? '隐藏搜索' : '搜索输出',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: () {
+                              setState(() {
+                                _searchVisible = !_searchVisible;
+                                if (_searchVisible) {
+                                  _expanded = true;
+                                } else {
+                                  _searchController.clear();
+                                }
+                              });
+                            },
+                            icon: Icon(
+                              _searchVisible
+                                  ? Icons.search_off_rounded
+                                  : Icons.search_rounded,
+                              size: 18,
+                            ),
+                          ),
                         IconButton(
                           key: ValueKey<String>('copy-command-${entry.id}'),
                           tooltip: '复制命令',
                           visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 32,
+                            height: 32,
+                          ),
+                          padding: EdgeInsets.zero,
                           onPressed: () async {
                             await Clipboard.setData(
                               ClipboardData(text: block.command),
@@ -625,8 +667,17 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                             key: ValueKey<String>('toggle-output-${entry.id}'),
                             tooltip: _expanded ? '收起输出' : '展开输出',
                             visualDensity: VisualDensity.compact,
-                            onPressed: () =>
-                                setState(() => _expanded = !_expanded),
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: () => setState(() {
+                              _expanded = !_expanded;
+                              if (!_expanded) {
+                                _searchVisible = false;
+                              }
+                            }),
                             icon: Icon(
                               _expanded
                                   ? Icons.expand_less_rounded
@@ -658,25 +709,27 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                     ),
                     if (_expanded && hasOutput) ...<Widget>[
                       const SizedBox(height: AppSpacing.xs),
-                      TextField(
-                        key: ValueKey<String>('command-search-${entry.id}'),
-                        controller: _searchController,
-                        onChanged: (_) => setState(() {}),
-                        style: AppTextStyles.mono(
-                          size: 12,
-                          color: colors.textPrimary,
-                        ),
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: 9,
+                      if (_searchVisible) ...<Widget>[
+                        TextField(
+                          key: ValueKey<String>('command-search-${entry.id}'),
+                          controller: _searchController,
+                          onChanged: (_) => setState(() {}),
+                          style: AppTextStyles.mono(
+                            size: 12,
+                            color: colors.textPrimary,
                           ),
-                          hintText: '搜索输出…',
-                          prefixIcon: Icon(Icons.search_rounded, size: 17),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: 9,
+                            ),
+                            hintText: '搜索输出…',
+                            prefixIcon: Icon(Icons.search_rounded, size: 17),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
+                        const SizedBox(height: AppSpacing.xs),
+                      ],
                       Container(
                         key: ValueKey<String>('command-output-${entry.id}'),
                         width: double.infinity,

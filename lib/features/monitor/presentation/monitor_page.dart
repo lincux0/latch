@@ -216,6 +216,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                           child: Text(
                             _formatUptime(_uptimeSeconds),
                             maxLines: 1,
+                            softWrap: false,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.mono(
                               size: 11.5,
@@ -223,23 +224,29 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                             ),
                           ),
                         ),
+                        if (latest != null) ...<Widget>[
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              '最后采样 ${_formatClock(latest.timestamp)}',
+                              key: const ValueKey<String>(
+                                'monitor-last-updated',
+                              ),
+                              maxLines: 1,
+                              softWrap: false,
+                              textAlign: TextAlign.end,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.mono(
+                                size: 11.5,
+                                color: _error != null
+                                    ? colors.warning
+                                    : colors.textMuted,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
-                    if (latest != null) ...<Widget>[
-                      const SizedBox(height: 2),
-                      Text(
-                        '最后采样 ${_formatClock(latest.timestamp)}',
-                        key: const ValueKey<String>('monitor-last-updated'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.mono(
-                          size: 10.5,
-                          color: _error != null
-                              ? colors.warning
-                              : colors.textMuted,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),

@@ -105,6 +105,10 @@ void main() {
         findsOneWidget,
       );
 
+      expect(
+        find.byKey(const ValueKey<String>('command-search-1')),
+        findsNothing,
+      );
       await tester.tap(find.byKey(const ValueKey<String>('toggle-output-1')));
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.textContaining('ok: df -P'), findsNothing);
@@ -121,6 +125,14 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.tap(
+        find.byKey(const ValueKey<String>('command-search-toggle-1')),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('command-search-1')),
+        findsOneWidget,
+      );
       await tester.enterText(
         find.byKey(const ValueKey<String>('command-search-1')),
         'not-present',
@@ -155,6 +167,10 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey<String>('command-search-1')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('command-search-toggle-1')),
       findsNothing,
     );
     expect(find.byKey(const ValueKey<String>('toggle-output-1')), findsNothing);
@@ -360,9 +376,14 @@ void main() {
     tester,
   ) async {
     await pumpDeck(tester);
-    await tester.tap(
-      find.byKey(const ValueKey<String>('action-card-serviceLogs')),
+    final actionCard = find.byKey(
+      const ValueKey<String>('action-card-serviceLogs'),
     );
+    expect(
+      find.descendant(of: actionCard, matching: find.byType(Icon)),
+      findsNothing,
+    );
+    await tester.tap(actionCard);
     await pumpSheet(tester);
     expect(find.text('将执行'), findsOneWidget);
     expect(find.text('journalctl -u nginx -n 100 --no-pager'), findsOneWidget);
@@ -452,4 +473,54 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'new command collapses previous output and search defaults hidden',
+    (tester) async {
+      gateway.commandResults['cmd1'] = const CommandBlockView(
+        command: 'cmd1',
+        exitCode: 0,
+        stdout: 'first output',
+        stderr: '',
+        durationMs: 2,
+        truncated: false,
+      );
+      gateway.commandResults['cmd2'] = const CommandBlockView(
+        command: 'cmd2',
+        exitCode: 0,
+        stdout: 'second output',
+        stderr: '',
+        durationMs: 2,
+        truncated: false,
+      );
+      await pumpDeck(tester);
+
+      await runCommand(tester, 'cmd1');
+      expect(
+        find.byKey(const ValueKey<String>('command-output-1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('command-search-1')),
+        findsNothing,
+      );
+
+      await runCommand(tester, 'cmd2');
+      expect(
+        find.byKey(const ValueKey<String>('command-output-1')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('command-output-2')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey<String>('toggle-output-1')));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('command-output-1')),
+        findsOneWidget,
+      );
+    },
+  );
 }

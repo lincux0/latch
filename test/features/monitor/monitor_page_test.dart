@@ -120,9 +120,19 @@ void main() {
     expect(find.text('东京生产'), findsOneWidget);
     expect(find.text('deploy@203.0.113.10:22'), findsNothing);
     final nameRect = tester.getRect(find.text('东京生产'));
-    final uptimeRect = tester.getRect(find.text('运行 1天 1小时'));
+    final uptimeFinder = find.text('运行 1天 1小时');
+    final lastSampleFinder = find.text('最后采样 12:34:56');
+    final uptimeRect = tester.getRect(uptimeFinder);
+    final lastSampleRect = tester.getRect(lastSampleFinder);
     expect(uptimeRect.top - nameRect.bottom, lessThan(10));
+    expect((lastSampleRect.top - uptimeRect.top).abs(), lessThan(1));
     expect(find.text('运行 1天 1小时'), findsOneWidget);
+    final uptimeText = tester.widget<Text>(uptimeFinder);
+    final lastSampleText = tester.widget<Text>(lastSampleFinder);
+    expect(uptimeText.maxLines, 1);
+    expect(lastSampleText.maxLines, 1);
+    expect(uptimeText.style?.fontFamily, lastSampleText.style?.fontFamily);
+    expect(uptimeText.style?.fontSize, lastSampleText.style?.fontSize);
     expect(gateway.lastMetricsIntervalMs, 3000);
     expect(find.text('25.0%'), findsOneWidget);
     expect(find.text('50.0%'), findsOneWidget);
@@ -272,29 +282,27 @@ void main() {
     },
   );
 
-  testWidgets(
-    'sparkline x-axis uses metric timestamps including half seconds',
-    (tester) async {
-      await pumpMonitor(tester);
-      gateway.emitMetrics(metricsAt(DateTime(2026, 1, 1, 12, 0, 0)));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+  testWidgets('sparkline uses metric timestamps but hides x-axis labels', (
+    tester,
+  ) async {
+    await pumpMonitor(tester);
+    gateway.emitMetrics(metricsAt(DateTime(2026, 1, 1, 12, 0, 0)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
-      var chart = tester.widgetList<LineChart>(find.byType(LineChart)).first;
-      expect(chart.data.maxX, 1);
-      expect(chart.data.titlesData.bottomTitles.sideTitles.showTitles, isFalse);
+    var chart = tester.widgetList<LineChart>(find.byType(LineChart)).first;
+    expect(chart.data.maxX, 1);
+    expect(chart.data.titlesData.bottomTitles.sideTitles.showTitles, isFalse);
 
-      gateway.emitMetrics(metricsAt(DateTime(2026, 1, 1, 12, 0, 0, 500)));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+    gateway.emitMetrics(metricsAt(DateTime(2026, 1, 1, 12, 0, 0, 500)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
-      chart = tester.widgetList<LineChart>(find.byType(LineChart)).first;
-      expect(chart.data.maxX, closeTo(0.5, 0.001));
-      final sideTitles = chart.data.titlesData.bottomTitles.sideTitles;
-      expect(sideTitles.showTitles, isTrue);
-      expect(sideTitles.interval, closeTo(0.5, 0.001));
-      expect(find.text('-0.5s'), findsWidgets);
-      expect(find.text('0s'), findsWidgets);
-    },
-  );
+    chart = tester.widgetList<LineChart>(find.byType(LineChart)).first;
+    expect(chart.data.maxX, closeTo(0.5, 0.001));
+    expect(chart.data.titlesData.show, isFalse);
+    expect(chart.data.titlesData.bottomTitles.sideTitles.showTitles, isFalse);
+    expect(find.text('-0.5s'), findsNothing);
+    expect(find.text('0s'), findsNothing);
+  });
 }

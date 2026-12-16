@@ -53,9 +53,7 @@ void main() {
     expect(chart.data.maxX, closeTo(10, 0.001));
   });
 
-  testWidgets('narrow card reduces text ticks and uses larger font', (
-    tester,
-  ) async {
+  testWidgets('hides x-axis coordinate labels on narrow cards', (tester) async {
     await pumpSparkline(
       tester,
       width: 110,
@@ -64,13 +62,8 @@ void main() {
       sampleIntervalSeconds: 0.5,
     );
     final chart = tester.widget<LineChart>(find.byType(LineChart));
-    final sideTitles = chart.data.titlesData.bottomTitles.sideTitles;
-    expect(sideTitles.interval, closeTo(1.5, 0.001));
-    final labels = tester
-        .widgetList<Text>(find.byType(Text))
-        .where((text) => text.data?.endsWith('s') ?? false)
-        .toList();
-    expect(labels, isNotEmpty);
-    expect(labels.every((text) => text.style?.fontSize == 10.5), isTrue);
+    expect(chart.data.titlesData.show, isFalse);
+    expect(chart.data.titlesData.bottomTitles.sideTitles.showTitles, isFalse);
+    expect(find.textContaining('s'), findsNothing);
   });
 }
