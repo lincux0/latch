@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 15`（代码审查 P2 修复完成，`v1.1.7` 已通过正式签名 CI 发布并完成 APK 验收）
+- **当前所处阶段**：`Step 16`（体验优化已本地提交，尚未推送/发版；最新已发布版本仍为 `v1.1.7`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -270,6 +270,17 @@
 
 ---
 
+## Step 16：图标、监控、命令台与 Agent 体验优化（本地提交，未推送）
+
+- [x] **品牌图标统一**：以用户提供的 SVG 作为唯一源（`assets/branding/app_icon.svg`），重新生成 `assets/branding/app_icon.png`、Android 5 密度传统图标与自适应前景/背景 PNG、启动图 `launch_logo.png`、iOS 全部 AppIcon 与 LaunchImage；移除旧矢量前景，adaptive XML 改为引用前景/背景位图（`29cf678`）。
+- [x] **监控摘要行**：运行时间与最后采样置于同一 Row，统一 11.5 号等宽字体，单行不换行/可省略；四个状态图移除 X 轴坐标文字（`c83e48b`）。
+- [x] **命令台精简**：快捷动作卡片移除图标；新命令完成后仅最新结果默认展开、上一条自动收起；搜索输出框默认隐藏，可在命令块右上角按钮展开/收起（`c83e48b`）。
+- [x] **Agent 工作过程时序**：FFI 新增 `AgentWorkItem` 与 `work_items`，Python 探测脚本按实际块/步骤顺序输出 work，Rust 解析与跨消息合并保持顺序，Flutter 工作过程按“思考/工具”交替的真实顺序渲染；旧数据为空时兼容回退（`c3f5a8a`）。
+- [x] **原始终端长时间空白根因**：`Utf8Decoder.startChunkedConversion` 在 Dart 中会缓冲到 `close()` 才回调，导致 PTY 增量数据从不显示；改为自实现增量 UTF-8 尾部缓存解码，跨块中文与 emoji 即时输出，并补解码器及 Terminal 缓冲 Widget 回归测试（`c3f5a8a`）。
+- [x] **本地验证**：`flutter analyze` 无问题；Flutter `flutter test` 113 passed；Rust `cargo test --locked` 79 passed；`cargo check --locked` 通过；Android XML 与 iOS 图标尺寸校验通过。未执行本地 `flutter build apk`/Gradle；未推送以保持 `v1.1.7` Release 不被同标签覆盖。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -309,6 +320,9 @@
 | Step 15 | `monitor` / `ssh` | 监控错误通过流错误发送；横轴改用 Rust `timestampMs`，长空档分段断线，窄卡减少刻度并放大字号；在线状态取连接控制器 | 消除旧样本误报在线、静默采样失败与不真实时间轴 |
 | Step 15 | `command_deck` / `hosts` / `widgets` | 命令历史 20 条/2MB 预算并淘汰提示；草稿版本保护；表单交互校验；抽屉短视口收起说明且保持子树稳定与聚焦滚动；首页横幅正常流布局、空列表隐藏 FAB、产品自绘启动器/启动图 | 修复 P2 内存、布局、校验与品牌一致性 |
 | Step 15 | CI / `pubspec` / `AppInfo` | `pubspec.yaml` 成为唯一版本来源（1.1.7+1019）；CI 解析 versionName 仅覆盖构建号并校验 APK 版本/包名；发布前比对已有标签提交，不同提交拒绝覆盖 | 避免同版本重发错配标签、安装包与关于页版本不一致 |
+| Step 16 | `agent` / `api` | `AgentConversationMessage` 增加 `work_items: Vec<AgentWorkItem>`；Python 解析脚本按源数据顺序输出 work，Flutter 按 work 顺序渲染 | 保留“思考/工具”真实时间顺序，避免旧模型先列全部思考后列全部工具 |
+| Step 16 | `agent_console` | PTY 增量 UTF-8 解码改为保留 0–3 字节尾部并即时输出完整字符 | 修复 Dart `Utf8Decoder.startChunkedConversion` 缓冲到 close 导致原始终端空白 |
+| Step 16 | `monitor` / `command_deck` / 图标 | 监控摘要同行、状态图去 X 轴文字；命令台仅最新输出展开、搜索按钮化、快捷动作去图标；全平台图标由新 SVG 生成 | 按用户视觉与交互要求统一界面、减少噪点并统一品牌图标 |
 
 ---
 
