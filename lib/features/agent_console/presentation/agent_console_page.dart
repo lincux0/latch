@@ -477,9 +477,8 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               vertical: AppSpacing.xs,
             ),
             decoration: BoxDecoration(
-              color: colors.danger.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(AppRadii.control),
-              border: Border.all(color: colors.danger.withValues(alpha: 0.35)),
+              color: colors.danger.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Text(
               _error!,
@@ -529,7 +528,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     return Container(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
-        AppSpacing.xxs,
+        AppSpacing.xs,
         AppSpacing.md,
         AppSpacing.xs,
       ),
@@ -541,10 +540,10 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               PopupMenuButton<AgentCli>(
                 key: const ValueKey<String>('agent-selector'),
                 tooltip: '选择 Agent',
-                color: colors.surfaceRaised,
+                color: colors.floatingSurface,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.control),
-                  side: BorderSide(color: colors.border),
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: colors.hairline),
                 ),
                 onSelected: (agent) => unawaited(_selectAgent(agent)),
                 itemBuilder: (context) => <PopupMenuEntry<AgentCli>>[
@@ -580,26 +579,28 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
-                    vertical: 7,
+                    vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: colors.surface,
+                    color: colors.surfaceRaised,
                     borderRadius: BorderRadius.circular(AppRadii.control),
-                    border: Border.all(color: colors.border),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Icon(
                         _iconForAgent(_selectedAgent),
-                        size: 17,
+                        size: 16,
                         color: colors.accent,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         _selectedAgent.label,
                         key: const ValueKey<String>('agent-selector-label'),
-                        style: text.titleMedium?.copyWith(fontSize: 14),
+                        style: text.titleMedium?.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(width: 2),
                       Icon(
@@ -616,7 +617,19 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                 key: const ValueKey<String>('agent-refresh-sessions'),
                 tooltip: '刷新会话',
                 onPressed: _loadingSessions || _attaching ? null : _bootstrap,
-                icon: const Icon(Icons.refresh_rounded, size: 20),
+                style: IconButton.styleFrom(
+                  backgroundColor: colors.surfaceRaised,
+                  foregroundColor: colors.textSecondary,
+                  disabledBackgroundColor: colors.surfaceRaised.withValues(
+                    alpha: 0.5,
+                  ),
+                  minimumSize: const Size(36, 36),
+                  padding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
               ),
             ],
           ),
@@ -652,39 +665,73 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             ),
           ),
           const SizedBox(height: AppSpacing.xxs),
-          SegmentedButton<bool>(
-            key: const ValueKey<String>('agent-view-segmented'),
-            showSelectedIcon: false,
-            style: ButtonStyle(
-              visualDensity: VisualDensity.compact,
-              textStyle: WidgetStatePropertyAll(text.labelLarge),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: colors.surfaceRaised,
+              borderRadius: BorderRadius.circular(16),
             ),
-            segments: const <ButtonSegment<bool>>[
-              ButtonSegment<bool>(
-                value: true,
-                label: Text(
-                  '辅助视图',
-                  key: ValueKey<String>('agent-tab-assist'),
-                  maxLines: 1,
-                  softWrap: false,
+            child: SegmentedButton<bool>(
+              key: const ValueKey<String>('agent-view-segmented'),
+              showSelectedIcon: false,
+              style: ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                side: const WidgetStatePropertyAll(BorderSide.none),
+                shape: WidgetStatePropertyAll(
+                  RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13),
+                  ),
                 ),
-                icon: Icon(Icons.view_agenda_outlined, size: 16),
+                backgroundColor: WidgetStateProperty.resolveWith((states) {
+                  return states.contains(WidgetState.selected)
+                      ? colors.accent
+                      : Colors.transparent;
+                }),
+                foregroundColor: WidgetStateProperty.resolveWith((states) {
+                  return states.contains(WidgetState.selected)
+                      ? colors.onAccent
+                      : colors.textSecondary;
+                }),
+                iconColor: WidgetStateProperty.resolveWith((states) {
+                  return states.contains(WidgetState.selected)
+                      ? colors.onAccent
+                      : colors.textSecondary;
+                }),
+                textStyle: WidgetStateProperty.resolveWith((states) {
+                  return text.labelLarge?.copyWith(
+                    color: states.contains(WidgetState.selected)
+                        ? colors.onAccent
+                        : colors.textSecondary,
+                  );
+                }),
               ),
-              ButtonSegment<bool>(
-                value: false,
-                label: Text(
-                  '原始终端',
-                  key: ValueKey<String>('agent-tab-terminal'),
-                  maxLines: 1,
-                  softWrap: false,
+              segments: const <ButtonSegment<bool>>[
+                ButtonSegment<bool>(
+                  value: true,
+                  label: Text(
+                    '辅助视图',
+                    key: ValueKey<String>('agent-tab-assist'),
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
+                  icon: Icon(Icons.view_agenda_outlined, size: 16),
                 ),
-                icon: Icon(Icons.terminal_rounded, size: 16),
-              ),
-            ],
-            selected: <bool>{_assistView},
-            onSelectionChanged: (selection) {
-              setState(() => _assistView = selection.first);
-            },
+                ButtonSegment<bool>(
+                  value: false,
+                  label: Text(
+                    '原始终端',
+                    key: ValueKey<String>('agent-tab-terminal'),
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
+                  icon: Icon(Icons.terminal_rounded, size: 16),
+                ),
+              ],
+              selected: <bool>{_assistView},
+              onSelectionChanged: (selection) {
+                setState(() => _assistView = selection.first);
+              },
+            ),
           ),
         ],
       ),
@@ -787,9 +834,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       controller: _conversationScrollController,
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
-        AppSpacing.xs,
-        AppSpacing.md,
         AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.md,
       ),
       itemCount: visibleMessages.length,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
@@ -825,7 +872,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       decoration: BoxDecoration(
         color: colors.codeBackground,
         borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: colors.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
@@ -870,16 +916,12 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       ),
       padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: colors.surfaceRaised,
+        color: Color.alphaBlend(
+          colors.warning.withValues(alpha: colors.isDark ? 0.10 : 0.08),
+          colors.floatingSurface,
+        ),
         borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: colors.warning.withValues(alpha: 0.5)),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: colors.overlay.withValues(alpha: 0.35),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        boxShadow: AppShadows.floating(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -948,10 +990,8 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                   key: const ValueKey<String>('agent-terminate-button'),
                   onPressed: () => _respondPrompt('terminate'),
                   style: OutlinedButton.styleFrom(
+                    backgroundColor: colors.danger.withValues(alpha: 0.10),
                     foregroundColor: colors.danger,
-                    side: BorderSide(
-                      color: colors.danger.withValues(alpha: 0.5),
-                    ),
                     minimumSize: const Size(0, 42),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
@@ -985,7 +1025,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         AppSpacing.xs,
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.control),
+        borderRadius: BorderRadius.circular(16),
         child: BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
           child: Container(
@@ -994,9 +1034,8 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               vertical: 6,
             ),
             decoration: BoxDecoration(
-              color: colors.surface.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(AppRadii.control),
-              border: Border.all(color: colors.border),
+              color: colors.surface.withValues(alpha: 0.84),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
               children: <Widget>[
@@ -1008,6 +1047,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                         key: ValueKey<String>('shortcut-${entry.$1}'),
                         onPressed: () => _sendRaw(entry.$3),
                         style: TextButton.styleFrom(
+                          backgroundColor: colors.surfaceRaised.withValues(
+                            alpha: 0.9,
+                          ),
                           foregroundColor: colors.textPrimary,
                           minimumSize: const Size(0, 36),
                           padding: EdgeInsets.zero,
@@ -1017,8 +1059,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                             color: colors.textPrimary,
                           ),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            side: BorderSide(color: colors.border),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                         child: Text(entry.$2),
@@ -1037,28 +1078,29 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     final colors = context.latchColors;
     final text = context.latchText;
     final hasText = _inputController.text.trim().isNotEmpty;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(
+        AppSpacing.sm,
         AppSpacing.xs,
-        AppSpacing.md,
+        AppSpacing.sm,
         AppSpacing.xs,
       ),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(top: BorderSide(color: colors.border)),
-      ),
-      child: SafeArea(
-        top: false,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.xs),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          boxShadow: AppShadows.floating(context),
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: <Widget>[
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
-                  color: colors.codeBackground,
-                  borderRadius: BorderRadius.circular(AppRadii.card),
-                  border: Border.all(color: colors.border),
+                  color: colors.surfaceRaised,
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: TextField(
                   key: const ValueKey<String>('agent-input-field'),
@@ -1078,7 +1120,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                     focusedBorder: InputBorder.none,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.sm,
-                      vertical: 11,
+                      vertical: 10,
                     ),
                   ),
                 ),
@@ -1275,7 +1317,7 @@ class _AgentSessionSheetState extends State<_AgentSessionSheet> {
               shrinkWrap: true,
               itemCount: sessions.length,
               separatorBuilder: (_, _) =>
-                  Divider(height: 1, color: colors.border),
+                  Divider(height: 1, color: colors.hairline),
               itemBuilder: (context, index) {
                 final session = sessions[index];
                 final updated = _formatUpdatedAt(session.updatedAtMs);
@@ -1291,7 +1333,10 @@ class _AgentSessionSheetState extends State<_AgentSessionSheet> {
                       session.title.isEmpty ? session.id : session.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: text.titleMedium?.copyWith(fontSize: 14),
+                      style: text.titleMedium?.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1319,7 +1364,11 @@ class _AgentSessionSheetState extends State<_AgentSessionSheet> {
                         ),
                       ],
                     ),
-                    trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: colors.textMuted,
+                    ),
                     onTap: () => Navigator.of(context).pop(session),
                   ),
                 );
@@ -1393,7 +1442,7 @@ class _AssistantMessageCardState extends State<_AssistantMessageCard> {
         ),
         const SizedBox(height: 6),
         SurfaceCard(
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -1490,11 +1539,10 @@ class _WorkProcessSection extends StatelessWidget {
           const SizedBox(height: AppSpacing.xxs),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(AppSpacing.xs),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: colors.codeBackground,
+              color: colors.surfaceInset,
               borderRadius: BorderRadius.circular(AppRadii.control),
-              border: Border.all(color: colors.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1902,11 +1950,10 @@ class _CodeBlock extends StatelessWidget {
     final colors = context.latchColors;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.xs),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: colors.codeBackground,
         borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(color: colors.border),
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -1952,12 +1999,11 @@ class _UserBubble extends StatelessWidget {
           decoration: BoxDecoration(
             color: colors.accentSoft,
             borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(AppRadii.card),
-              topRight: Radius.circular(AppRadii.card),
-              bottomLeft: Radius.circular(AppRadii.card),
-              bottomRight: Radius.circular(4),
+              topLeft: Radius.circular(20),
+              topRight: Radius.circular(20),
+              bottomLeft: Radius.circular(20),
+              bottomRight: Radius.circular(6),
             ),
-            border: Border.all(color: colors.accent.withValues(alpha: 0.28)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
