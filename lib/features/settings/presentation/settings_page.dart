@@ -169,6 +169,28 @@ class SettingsPage extends ConsumerWidget {
           const SizedBox(height: AppSpacing.sm),
           SurfaceCard(
             padding: EdgeInsets.zero,
+            child: SwitchListTile(
+              key: const ValueKey<String>(
+                'settings-background-keep-alive-switch',
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              title: Text('后台保持连接', style: text.titleMedium),
+              subtitle: Text(
+                settings.backgroundKeepAlive
+                    ? '后台常驻通知并保持 SSH 连接与监控（Android 15+ 最长 6 小时）'
+                    : '已关闭后台保活，切到后台后系统可能暂停连接',
+                style: text.bodySmall,
+              ),
+              value: settings.backgroundKeepAlive,
+              onChanged: (value) => controller.setBackgroundKeepAlive(value),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: EdgeInsets.zero,
             child: Column(
               children: <Widget>[
                 SwitchListTile(

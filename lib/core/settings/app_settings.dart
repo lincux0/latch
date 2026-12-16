@@ -15,6 +15,7 @@ class AppSettings {
     this.showAgentWorkProcess = defaultShowAgentWorkProcess,
     this.collapseAgentWorkProcess = defaultCollapseAgentWorkProcess,
     this.autoConnect = defaultAutoConnect,
+    this.backgroundKeepAlive = defaultBackgroundKeepAlive,
     this.liquidGlass = defaultLiquidGlass,
     this.palette = defaultPalette,
     this.paletteDepth = defaultPaletteDepth,
@@ -30,6 +31,7 @@ class AppSettings {
   static const bool defaultShowAgentWorkProcess = true;
   static const bool defaultCollapseAgentWorkProcess = true;
   static const bool defaultAutoConnect = false;
+  static const bool defaultBackgroundKeepAlive = true;
   static const bool defaultLiquidGlass = true;
   static const LatchPalette defaultPalette = LatchPalette.teal;
   static const double defaultPaletteDepth = 0.5;
@@ -41,6 +43,7 @@ class AppSettings {
   final bool showAgentWorkProcess;
   final bool collapseAgentWorkProcess;
   final bool autoConnect;
+  final bool backgroundKeepAlive;
   final bool liquidGlass;
   final LatchPalette palette;
   final double paletteDepth;
@@ -55,6 +58,7 @@ class AppSettings {
     bool? showAgentWorkProcess,
     bool? collapseAgentWorkProcess,
     bool? autoConnect,
+    bool? backgroundKeepAlive,
     bool? liquidGlass,
     LatchPalette? palette,
     double? paletteDepth,
@@ -69,6 +73,7 @@ class AppSettings {
       collapseAgentWorkProcess:
           collapseAgentWorkProcess ?? this.collapseAgentWorkProcess,
       autoConnect: autoConnect ?? this.autoConnect,
+      backgroundKeepAlive: backgroundKeepAlive ?? this.backgroundKeepAlive,
       liquidGlass: liquidGlass ?? this.liquidGlass,
       palette: palette ?? this.palette,
       paletteDepth: paletteDepth ?? this.paletteDepth,
@@ -113,6 +118,7 @@ class AppSettingsController extends Notifier<AppSettings> {
         final showAgentWorkProcess = decoded['showAgentWorkProcess'];
         final collapseAgentWorkProcess = decoded['collapseAgentWorkProcess'];
         final autoConnect = decoded['autoConnect'];
+        final backgroundKeepAlive = decoded['backgroundKeepAlive'];
         final liquidGlass = decoded['liquidGlass'];
         final palette = decoded['palette'];
         final paletteDepth = decoded['paletteDepth'];
@@ -141,6 +147,9 @@ class AppSettingsController extends Notifier<AppSettings> {
           autoConnect: autoConnect is bool
               ? autoConnect
               : AppSettings.defaultAutoConnect,
+          backgroundKeepAlive: backgroundKeepAlive is bool
+              ? backgroundKeepAlive
+              : AppSettings.defaultBackgroundKeepAlive,
           liquidGlass: liquidGlass is bool
               ? liquidGlass
               : AppSettings.defaultLiquidGlass,
@@ -225,6 +234,15 @@ class AppSettingsController extends Notifier<AppSettings> {
     await _persist();
   }
 
+  Future<void> setBackgroundKeepAlive(bool value) async {
+    if (state.backgroundKeepAlive == value) {
+      return;
+    }
+    _edited = true;
+    state = state.copyWith(backgroundKeepAlive: value);
+    await _persist();
+  }
+
   Future<void> setLiquidGlass(bool value) async {
     if (state.liquidGlass == value) {
       return;
@@ -262,6 +280,7 @@ class AppSettingsController extends Notifier<AppSettings> {
       'showAgentWorkProcess': state.showAgentWorkProcess,
       'collapseAgentWorkProcess': state.collapseAgentWorkProcess,
       'autoConnect': state.autoConnect,
+      'backgroundKeepAlive': state.backgroundKeepAlive,
       'liquidGlass': state.liquidGlass,
       'palette': state.palette.name,
       'paletteDepth': state.paletteDepth,

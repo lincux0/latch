@@ -1,6 +1,8 @@
 package com.latch.latch
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -9,6 +11,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
+    private var notificationPermissionRequested = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Keep screenshots and screen recording available across the whole app.
@@ -25,15 +29,52 @@ class MainActivity : FlutterFragmentActivity() {
                 "setActive" -> {
                     val active = call.arguments as? Boolean ?: false
                     val intent = Intent(this, ConnectionKeepAliveService::class.java)
-                    if (active) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            startForegroundService(intent)
+                    try {
+                        if (active) {
+                            requestNotificationPermissionIfNeeded()
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(intent)
+                            } else {
+                                startService(intent)
+                            }
                         } else {
-                            startService(intent)
+                            stopService(intent)
                         }
-                    } else {
-                        stopService(intent)
+                        result.success(null)
+                    } catch (error: RuntimeException) {
+                        result.error(
+                            "keep_alive_failed",
+                            error.message ?: error.javaClass.simpleName,
+                            null,
+                        )
+                    } catch (error: SecurityException) {
+                        result.error(
+                            "keep_alive_denied",
+                            error.message ?: "foreground service permission denied",
+                            null,
+                        )
                     }
+                }
+                "getStatus" -> {
+                    val prefs = getSharedPreferences(
+                        ConnectionKeepAliveService.PREFS_NAME,
+                        MODE_PRIVATE,
+                    )
+                    result.success(
+                        mapOf(
+                            "running" to ConnectionKeepAliveService.isRunning,
+                            "timedOut" to prefs.getBoolean(
+                                ConnectionKeepAliveService.KEY_TIMED_OUT,
+                                false,
+                            ),
+                        ),
+                    )
+                }
+                "clearTimeout" -> {
+                    getSharedPreferences(
+                        ConnectionKeepAliveService.PREFS_NAME,
+                        MODE_PRIVATE,
+                    ).edit().remove(ConnectionKeepAliveService.KEY_TIMED_OUT).apply()
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -41,7 +82,27 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return
+        }
+        if (notificationPermissionRequested) {
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        notificationPermissionRequested = true
+        requestPermissions(
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            NOTIFICATION_PERMISSION_REQUEST,
+        )
+    }
+
     companion object {
         private const val KEEP_ALIVE_CHANNEL = "com.latch.latch/keep_alive"
+        private const val NOTIFICATION_PERMISSION_REQUEST = 1001
     }
 }

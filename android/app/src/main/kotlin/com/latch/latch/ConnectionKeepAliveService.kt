@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -17,6 +18,7 @@ class ConnectionKeepAliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         acquireWakeLock()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -33,6 +35,7 @@ class ConnectionKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        isRunning = true
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -46,9 +49,18 @@ class ConnectionKeepAliveService : Service() {
         return START_NOT_STICKY
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android 15+ dataSync FGS limit reached: stop promptly and record it
+        // so Flutter can inform the user and resync when returning foreground.
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_TIMED_OUT, true)
+            .apply()
+        stopSelf()
+    }
 
     override fun onDestroy() {
+        isRunning = false
         wakeLock?.let { lock ->
             if (lock.isHeld) {
                 lock.release()
@@ -58,6 +70,8 @@ class ConnectionKeepAliveService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
+
+    override fun onBind(intent: Intent?): IBinder? = null
 
     @SuppressLint("WakelockTimeout")
     private fun acquireWakeLock() {
@@ -104,5 +118,10 @@ class ConnectionKeepAliveService : Service() {
     companion object {
         private const val CHANNEL_ID = "latch_connection_keep_alive"
         private const val NOTIFICATION_ID = 1001
+        const val PREFS_NAME = "latch_keep_alive"
+        const val KEY_TIMED_OUT = "timed_out"
+
+        @Volatile
+        var isRunning: Boolean = false
     }
 }

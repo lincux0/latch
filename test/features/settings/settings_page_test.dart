@@ -91,6 +91,7 @@ void main() {
     await tapSetting('settings-quick-actions-switch');
     await tapSetting('settings-skip-mutating-confirm-switch');
     await tapSetting('settings-auto-connect-switch');
+    await tapSetting('settings-background-keep-alive-switch');
     await tapSetting('settings-agent-work-collapse-switch');
     await tapSetting('settings-agent-work-process-switch');
     expect(
@@ -114,6 +115,7 @@ void main() {
     expect(saved['showQuickActions'], false);
     expect(saved['skipMutatingConfirmation'], true);
     expect(saved['autoConnect'], true);
+    expect(saved['backgroundKeepAlive'], false);
     expect(saved['showAgentWorkProcess'], false);
     expect(saved['collapseAgentWorkProcess'], false);
     expect(saved['liquidGlass'], true);

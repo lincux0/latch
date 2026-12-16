@@ -28,6 +28,7 @@ void main() {
       isTrue,
     );
     expect(container.read(appSettingsProvider).autoConnect, isFalse);
+    expect(container.read(appSettingsProvider).backgroundKeepAlive, isTrue);
     expect(container.read(appSettingsProvider).liquidGlass, isTrue);
     expect(container.read(appSettingsProvider).palette, LatchPalette.teal);
     expect(container.read(appSettingsProvider).paletteDepth, 0.5);
@@ -49,6 +50,9 @@ void main() {
         .read(appSettingsProvider.notifier)
         .setCollapseAgentWorkProcess(false);
     await container.read(appSettingsProvider.notifier).setAutoConnect(true);
+    await container
+        .read(appSettingsProvider.notifier)
+        .setBackgroundKeepAlive(false);
     await container.read(appSettingsProvider.notifier).setLiquidGlass(false);
     await container
         .read(appSettingsProvider.notifier)
@@ -65,6 +69,7 @@ void main() {
     expect(saved['showAgentWorkProcess'], false);
     expect(saved['collapseAgentWorkProcess'], false);
     expect(saved['autoConnect'], true);
+    expect(saved['backgroundKeepAlive'], false);
     expect(saved['liquidGlass'], false);
     expect(saved['palette'], 'violet');
     expect(saved['paletteDepth'], 0.8);
@@ -85,6 +90,7 @@ void main() {
       isFalse,
     );
     expect(restored.read(appSettingsProvider).autoConnect, isTrue);
+    expect(restored.read(appSettingsProvider).backgroundKeepAlive, isFalse);
     expect(restored.read(appSettingsProvider).liquidGlass, isFalse);
     expect(restored.read(appSettingsProvider).palette, LatchPalette.violet);
     expect(restored.read(appSettingsProvider).paletteDepth, 0.8);
@@ -116,6 +122,7 @@ void main() {
       isTrue,
     );
     expect(container.read(appSettingsProvider).autoConnect, isFalse);
+    expect(container.read(appSettingsProvider).backgroundKeepAlive, isTrue);
     expect(container.read(appSettingsProvider).liquidGlass, isTrue);
     expect(container.read(appSettingsProvider).palette, LatchPalette.teal);
     expect(container.read(appSettingsProvider).paletteDepth, 0.5);
