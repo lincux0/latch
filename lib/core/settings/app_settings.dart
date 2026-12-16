@@ -13,6 +13,8 @@ class AppSettings {
     this.skipMutatingConfirmation = defaultSkipMutatingConfirmation,
     this.showAgentWorkProcess = defaultShowAgentWorkProcess,
     this.collapseAgentWorkProcess = defaultCollapseAgentWorkProcess,
+    this.autoConnect = defaultAutoConnect,
+    this.liquidGlass = defaultLiquidGlass,
   });
 
   static const int minSampleIntervalMs = 500;
@@ -24,6 +26,8 @@ class AppSettings {
   static const bool defaultSkipMutatingConfirmation = false;
   static const bool defaultShowAgentWorkProcess = true;
   static const bool defaultCollapseAgentWorkProcess = true;
+  static const bool defaultAutoConnect = false;
+  static const bool defaultLiquidGlass = true;
 
   final int sampleIntervalMs;
   final bool sendCommandOnEnter;
@@ -31,6 +35,8 @@ class AppSettings {
   final bool skipMutatingConfirmation;
   final bool showAgentWorkProcess;
   final bool collapseAgentWorkProcess;
+  final bool autoConnect;
+  final bool liquidGlass;
 
   double get sampleIntervalSeconds => sampleIntervalMs / 1000;
 
@@ -41,6 +47,8 @@ class AppSettings {
     bool? skipMutatingConfirmation,
     bool? showAgentWorkProcess,
     bool? collapseAgentWorkProcess,
+    bool? autoConnect,
+    bool? liquidGlass,
   }) {
     return AppSettings(
       sampleIntervalMs: sampleIntervalMs ?? this.sampleIntervalMs,
@@ -51,6 +59,8 @@ class AppSettings {
       showAgentWorkProcess: showAgentWorkProcess ?? this.showAgentWorkProcess,
       collapseAgentWorkProcess:
           collapseAgentWorkProcess ?? this.collapseAgentWorkProcess,
+      autoConnect: autoConnect ?? this.autoConnect,
+      liquidGlass: liquidGlass ?? this.liquidGlass,
     );
   }
 }
@@ -64,6 +74,9 @@ class AppSettingsController extends Notifier<AppSettings> {
   static const String _storageKey = 'latch.settings.v1';
 
   bool _edited = false;
+  final Completer<void> _loaded = Completer<void>();
+
+  Future<void> get loaded => _loaded.future;
 
   @override
   AppSettings build() {
@@ -72,46 +85,60 @@ class AppSettingsController extends Notifier<AppSettings> {
   }
 
   Future<void> _load() async {
-    final raw = await ref.read(secureKeyValueStoreProvider).read(_storageKey);
-    if (raw == null || raw.isEmpty || !ref.mounted) {
-      return;
-    }
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic>) {
+      final raw = await ref.read(secureKeyValueStoreProvider).read(_storageKey);
+      if (raw == null || raw.isEmpty || !ref.mounted) {
         return;
       }
-      final interval = (decoded['sampleIntervalMs'] as num?)?.toInt();
-      final sendOnEnter = decoded['sendCommandOnEnter'];
-      final showQuickActions = decoded['showQuickActions'];
-      final skipMutatingConfirmation = decoded['skipMutatingConfirmation'];
-      final showAgentWorkProcess = decoded['showAgentWorkProcess'];
-      final collapseAgentWorkProcess = decoded['collapseAgentWorkProcess'];
-      if (_edited) {
-        return;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map<String, dynamic>) {
+          return;
+        }
+        final interval = (decoded['sampleIntervalMs'] as num?)?.toInt();
+        final sendOnEnter = decoded['sendCommandOnEnter'];
+        final showQuickActions = decoded['showQuickActions'];
+        final skipMutatingConfirmation = decoded['skipMutatingConfirmation'];
+        final showAgentWorkProcess = decoded['showAgentWorkProcess'];
+        final collapseAgentWorkProcess = decoded['collapseAgentWorkProcess'];
+        final autoConnect = decoded['autoConnect'];
+        final liquidGlass = decoded['liquidGlass'];
+        if (_edited) {
+          return;
+        }
+        state = AppSettings(
+          sampleIntervalMs: _clampInterval(
+            interval ?? AppSettings.defaultSampleIntervalMs,
+          ),
+          sendCommandOnEnter: sendOnEnter is bool
+              ? sendOnEnter
+              : AppSettings.defaultSendCommandOnEnter,
+          showQuickActions: showQuickActions is bool
+              ? showQuickActions
+              : AppSettings.defaultShowQuickActions,
+          skipMutatingConfirmation: skipMutatingConfirmation is bool
+              ? skipMutatingConfirmation
+              : AppSettings.defaultSkipMutatingConfirmation,
+          showAgentWorkProcess: showAgentWorkProcess is bool
+              ? showAgentWorkProcess
+              : AppSettings.defaultShowAgentWorkProcess,
+          collapseAgentWorkProcess: collapseAgentWorkProcess is bool
+              ? collapseAgentWorkProcess
+              : AppSettings.defaultCollapseAgentWorkProcess,
+          autoConnect: autoConnect is bool
+              ? autoConnect
+              : AppSettings.defaultAutoConnect,
+          liquidGlass: liquidGlass is bool
+              ? liquidGlass
+              : AppSettings.defaultLiquidGlass,
+        );
+      } catch (_) {
+        // Corrupt settings fall back to defaults.
       }
-      state = AppSettings(
-        sampleIntervalMs: _clampInterval(
-          interval ?? AppSettings.defaultSampleIntervalMs,
-        ),
-        sendCommandOnEnter: sendOnEnter is bool
-            ? sendOnEnter
-            : AppSettings.defaultSendCommandOnEnter,
-        showQuickActions: showQuickActions is bool
-            ? showQuickActions
-            : AppSettings.defaultShowQuickActions,
-        skipMutatingConfirmation: skipMutatingConfirmation is bool
-            ? skipMutatingConfirmation
-            : AppSettings.defaultSkipMutatingConfirmation,
-        showAgentWorkProcess: showAgentWorkProcess is bool
-            ? showAgentWorkProcess
-            : AppSettings.defaultShowAgentWorkProcess,
-        collapseAgentWorkProcess: collapseAgentWorkProcess is bool
-            ? collapseAgentWorkProcess
-            : AppSettings.defaultCollapseAgentWorkProcess,
-      );
-    } catch (_) {
-      // Corrupt settings fall back to defaults.
+    } finally {
+      if (!_loaded.isCompleted) {
+        _loaded.complete();
+      }
     }
   }
 
@@ -170,6 +197,24 @@ class AppSettingsController extends Notifier<AppSettings> {
     await _persist();
   }
 
+  Future<void> setAutoConnect(bool value) async {
+    if (state.autoConnect == value) {
+      return;
+    }
+    _edited = true;
+    state = state.copyWith(autoConnect: value);
+    await _persist();
+  }
+
+  Future<void> setLiquidGlass(bool value) async {
+    if (state.liquidGlass == value) {
+      return;
+    }
+    _edited = true;
+    state = state.copyWith(liquidGlass: value);
+    await _persist();
+  }
+
   Future<void> _persist() async {
     final encoded = jsonEncode(<String, Object>{
       'sampleIntervalMs': state.sampleIntervalMs,
@@ -178,6 +223,8 @@ class AppSettingsController extends Notifier<AppSettings> {
       'skipMutatingConfirmation': state.skipMutatingConfirmation,
       'showAgentWorkProcess': state.showAgentWorkProcess,
       'collapseAgentWorkProcess': state.collapseAgentWorkProcess,
+      'autoConnect': state.autoConnect,
+      'liquidGlass': state.liquidGlass,
     });
     await ref.read(secureKeyValueStoreProvider).write(_storageKey, encoded);
   }

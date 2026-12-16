@@ -91,6 +91,10 @@ void main() {
     await pumpLatchApp(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('home-app-icon')), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey<String>('home-app-icon'))),
+      const Size(34, 34),
+    );
     expect(find.text('Latch'), findsNothing);
     expect(find.text('主机 · VPS 运维与 CLI Agent 控制台'), findsNothing);
     expect(
@@ -113,14 +117,25 @@ void main() {
     expect(find.text('快捷动作'), findsOneWidget);
     expect(find.text('变更命令无需确认'), findsOneWidget);
 
-    await tester.ensureVisible(
+    await tester.scrollUntilVisible(
       find.byKey(const ValueKey<String>('settings-about-tile')),
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await tester.tap(find.byKey(const ValueKey<String>('settings-about-tile')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('about-app-icon')),
       findsOneWidget,
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey<String>('about-app-icon'))),
+      const Size(76, 76),
     );
     expect(
       tester
@@ -384,6 +399,26 @@ void main() {
       await pumpUntilFound(tester, find.text('已连接 2 台'));
     },
   );
+
+  testWidgets('auto-connect setting connects hosts on app launch', (
+    tester,
+  ) async {
+    await seedHost(knownFingerprint: 'SHA256:known');
+    await store.write(
+      'latch.settings.v1',
+      jsonEncode(<String, Object>{'autoConnect': true}),
+    );
+    await pumpLatchApp(tester);
+    await pumpUntilFound(
+      tester,
+      find.byKey(const ValueKey<String>('host-disconnect-h1')),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(gateway.connectCalls, ['h1']);
+    expect(biometrics.authenticateCalls, 1);
+    await pumpUntilFound(tester, find.text('已连接 1 台'));
+  });
 
   testWidgets(
     'rejecting TOFU terminates without auth and does not persist fingerprint',

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_info.dart';
+import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/connection_status_banner.dart';
@@ -25,6 +28,34 @@ class HostsPage extends ConsumerStatefulWidget {
 
 class _HostsPageState extends ConsumerState<HostsPage> {
   bool _connectingAll = false;
+  bool _autoConnectStarted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_maybeAutoConnectOnLaunch());
+  }
+
+  Future<void> _maybeAutoConnectOnLaunch() async {
+    await ref.read(appSettingsProvider.notifier).loaded;
+    if (!mounted || _autoConnectStarted) {
+      return;
+    }
+    if (!ref.read(appSettingsProvider).autoConnect) {
+      return;
+    }
+    List<HostProfile> hosts;
+    try {
+      hosts = await ref.read(hostListProvider.future);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || hosts.isEmpty || _autoConnectStarted) {
+      return;
+    }
+    _autoConnectStarted = true;
+    await _connectAll(automatic: true);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +75,8 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           child: Image.asset(
             AppInfo.iconAsset,
             key: const ValueKey<String>('home-app-icon'),
-            height: 38,
-            width: 38,
+            height: 34,
+            width: 34,
             filterQuality: FilterQuality.high,
             semanticLabel: AppInfo.name,
           ),
@@ -202,7 +233,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     );
   }
 
-  Future<void> _connectAll() async {
+  Future<void> _connectAll({bool automatic = false}) async {
     final hosts = ref.read(hostListProvider).value ?? const <HostProfile>[];
     if (hosts.isEmpty || _connectingAll) {
       return;
@@ -220,7 +251,9 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         return;
       }
       if (result.attempts.isEmpty) {
-        _showMessage(result.alreadyConnected > 0 ? '所有 VPS 已连接' : '没有可连接的主机');
+        if (!automatic) {
+          _showMessage(result.alreadyConnected > 0 ? '所有 VPS 已连接' : '没有可连接的主机');
+        }
       } else {
         final buffer = StringBuffer('已连接 ${result.connectedCount} 台');
         if (result.failedCount > 0) {

@@ -37,31 +37,33 @@ void main() {
     await tester.pump();
     expect(tester.widget<Text>(valueFinder).data, '1.0 秒');
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('settings-send-on-enter-switch')),
-    );
-    await tester.pump();
-    await tester.tap(
-      find.byKey(const ValueKey<String>('settings-quick-actions-switch')),
-    );
-    await tester.pump();
-    await tester.tap(
-      find.byKey(
-        const ValueKey<String>('settings-skip-mutating-confirm-switch'),
-      ),
-    );
-    await tester.pump();
-    await tester.ensureVisible(
-      find.byKey(const ValueKey<String>('settings-agent-work-collapse-switch')),
-    );
-    await tester.tap(
-      find.byKey(const ValueKey<String>('settings-agent-work-collapse-switch')),
-    );
-    await tester.pump();
-    await tester.tap(
-      find.byKey(const ValueKey<String>('settings-agent-work-process-switch')),
-    );
-    await tester.pump();
+    Future<void> tapSetting(String key) async {
+      final finder = find.byKey(ValueKey<String>(key));
+      if (finder.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          finder,
+          120,
+          scrollable: find
+              .descendant(
+                of: find.byType(SettingsPage),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+      }
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      await tester.tap(finder);
+      await tester.pump();
+    }
+
+    await tapSetting('settings-send-on-enter-switch');
+    await tapSetting('settings-quick-actions-switch');
+    await tapSetting('settings-skip-mutating-confirm-switch');
+    await tapSetting('settings-auto-connect-switch');
+    await tapSetting('settings-agent-work-collapse-switch');
+    await tapSetting('settings-agent-work-process-switch');
+    await tapSetting('settings-liquid-glass-switch');
 
     final saved = jsonDecode(
       store.snapshot()['latch.settings.v1']!,
@@ -70,7 +72,9 @@ void main() {
     expect(saved['sendCommandOnEnter'], false);
     expect(saved['showQuickActions'], false);
     expect(saved['skipMutatingConfirmation'], true);
+    expect(saved['autoConnect'], true);
     expect(saved['showAgentWorkProcess'], false);
     expect(saved['collapseAgentWorkProcess'], false);
+    expect(saved['liquidGlass'], false);
   });
 }

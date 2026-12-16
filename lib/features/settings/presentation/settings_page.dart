@@ -160,6 +160,24 @@ class SettingsPage extends ConsumerWidget {
           const SizedBox(height: AppSpacing.sm),
           SurfaceCard(
             padding: EdgeInsets.zero,
+            child: SwitchListTile(
+              key: const ValueKey<String>('settings-auto-connect-switch'),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              title: Text('开启应用自动连接', style: text.titleMedium),
+              subtitle: Text(
+                settings.autoConnect ? '打开应用时自动验证并连接全部主机' : '关闭时打开应用不自动连接主机',
+                style: text.bodySmall,
+              ),
+              value: settings.autoConnect,
+              onChanged: (value) => controller.setAutoConnect(value),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: EdgeInsets.zero,
             child: Column(
               children: <Widget>[
                 SwitchListTile(
@@ -205,6 +223,26 @@ class SettingsPage extends ConsumerWidget {
                       : null,
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: EdgeInsets.zero,
+            child: SwitchListTile(
+              key: const ValueKey<String>('settings-liquid-glass-switch'),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              title: Text('液态玻璃效果', style: text.titleMedium),
+              subtitle: Text(
+                settings.liquidGlass
+                    ? '底部导航与输入区启用实时模糊和半透明高光'
+                    : '已关闭实时模糊，使用纯色表面',
+                style: text.bodySmall,
+              ),
+              value: settings.liquidGlass,
+              onChanged: (value) => controller.setLiquidGlass(value),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),

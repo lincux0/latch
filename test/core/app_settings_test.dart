@@ -26,6 +26,8 @@ void main() {
       container.read(appSettingsProvider).collapseAgentWorkProcess,
       isTrue,
     );
+    expect(container.read(appSettingsProvider).autoConnect, isFalse);
+    expect(container.read(appSettingsProvider).liquidGlass, isTrue);
 
     await container.read(appSettingsProvider.notifier).setSampleIntervalMs(500);
     await container
@@ -43,6 +45,8 @@ void main() {
     await container
         .read(appSettingsProvider.notifier)
         .setCollapseAgentWorkProcess(false);
+    await container.read(appSettingsProvider.notifier).setAutoConnect(true);
+    await container.read(appSettingsProvider.notifier).setLiquidGlass(false);
 
     final saved = jsonDecode(
       store.snapshot()['latch.settings.v1']!,
@@ -53,6 +57,8 @@ void main() {
     expect(saved['skipMutatingConfirmation'], true);
     expect(saved['showAgentWorkProcess'], false);
     expect(saved['collapseAgentWorkProcess'], false);
+    expect(saved['autoConnect'], true);
+    expect(saved['liquidGlass'], false);
 
     final restored = ProviderContainer(
       overrides: [secureKeyValueStoreProvider.overrideWithValue(store)],
@@ -64,6 +70,13 @@ void main() {
     expect(restored.read(appSettingsProvider).sendCommandOnEnter, isFalse);
     expect(restored.read(appSettingsProvider).showQuickActions, isFalse);
     expect(restored.read(appSettingsProvider).skipMutatingConfirmation, isTrue);
+    expect(restored.read(appSettingsProvider).showAgentWorkProcess, isFalse);
+    expect(
+      restored.read(appSettingsProvider).collapseAgentWorkProcess,
+      isFalse,
+    );
+    expect(restored.read(appSettingsProvider).autoConnect, isTrue);
+    expect(restored.read(appSettingsProvider).liquidGlass, isFalse);
   });
 
   test('older stored settings keep defaults for new toggles', () async {
@@ -91,6 +104,8 @@ void main() {
       container.read(appSettingsProvider).collapseAgentWorkProcess,
       isTrue,
     );
+    expect(container.read(appSettingsProvider).autoConnect, isFalse);
+    expect(container.read(appSettingsProvider).liquidGlass, isTrue);
   });
 
   test('clamps sample interval into 0.5-3.0 second range', () async {
