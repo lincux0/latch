@@ -127,6 +127,22 @@ jobs:
             --build-number "$VERSION_CODE" \
             --dart-define=APP_VERSION="$VERSION_NAME"
 
+      - name: Verify APK native libraries
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -f "$APK"
+          LIB_LIST="$(unzip -Z1 "$APK" 'lib/*/liblatch_core.so')"
+          if [ "$LIB_LIST" != "lib/arm64-v8a/liblatch_core.so" ]; then
+            echo "Unexpected Rust native libraries in APK:"
+            echo "$LIB_LIST"
+            exit 1
+          fi
+          for LIB in lib/arm64-v8a/liblatch_core.so lib/arm64-v8a/libflutter.so lib/arm64-v8a/libapp.so; do
+            OUT="/tmp/$(basename "$LIB")"
+            unzip -p "$APK" "$LIB" > "$OUT"
+            test -s "$OUT"
+          done
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
