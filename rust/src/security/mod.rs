@@ -502,13 +502,23 @@ fn lex(input: &str) -> Result<Vec<LexItem>, LexError> {
 
     while i < n {
         let c = chars[i];
+        if c == '\n' || c == '\r' {
+            flush(&mut items, &mut current);
+            items.push(LexItem::Control(ControlOp::Semi));
+            if c == '\r' && i + 1 < n && chars[i + 1] == '\n' {
+                i += 2;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
         if c.is_whitespace() {
             flush(&mut items, &mut current);
             i += 1;
             continue;
         }
         if c == '#' && current.is_empty() {
-            while i < n && chars[i] != '\n' {
+            while i < n && chars[i] != '\n' && chars[i] != '\r' {
                 i += 1;
             }
             continue;
@@ -553,8 +563,19 @@ fn lex(input: &str) -> Result<Vec<LexItem>, LexError> {
                     }
                     if ch == '\\' {
                         if i + 1 < n {
-                            current.push(chars[i + 1]);
-                            i += 2;
+                            let next = chars[i + 1];
+                            if next == '\n' {
+                                i += 2;
+                            } else if next == '\r' {
+                                i += if i + 2 < n && chars[i + 2] == '\n' {
+                                    3
+                                } else {
+                                    2
+                                };
+                            } else {
+                                current.push(next);
+                                i += 2;
+                            }
                         } else {
                             i += 1;
                         }
@@ -577,8 +598,19 @@ fn lex(input: &str) -> Result<Vec<LexItem>, LexError> {
             }
             '\\' => {
                 if i + 1 < n {
-                    current.push(chars[i + 1]);
-                    i += 2;
+                    let next = chars[i + 1];
+                    if next == '\n' {
+                        i += 2;
+                    } else if next == '\r' {
+                        i += if i + 2 < n && chars[i + 2] == '\n' {
+                            3
+                        } else {
+                            2
+                        };
+                    } else {
+                        current.push(next);
+                        i += 2;
+                    }
                 } else {
                     i += 1;
                 }
@@ -651,11 +683,6 @@ fn lex(input: &str) -> Result<Vec<LexItem>, LexError> {
                 }
             }
             ';' => {
-                flush(&mut items, &mut current);
-                items.push(LexItem::Control(ControlOp::Semi));
-                i += 1;
-            }
-            '\n' | '\r' => {
                 flush(&mut items, &mut current);
                 items.push(LexItem::Control(ControlOp::Semi));
                 i += 1;
@@ -1951,6 +1978,29 @@ mod tests {
 
         let safe = ensure_execution_allowed("df -P", false).expect("safe command should pass");
         assert!(matches!(safe.level, RiskLevel::SafeReadOnly));
+    }
+
+    #[test]
+    fn multiline_commands_split_and_keep_highest_risk() {
+        for command in [
+            "echo ok\nrm -rf /tmp/x",
+            "echo ok\r\nrm -rf /tmp/x",
+            "ls\nmkfs.ext4 /dev/sdb1",
+            "echo ok # comment\nrm -rf /tmp/x",
+            "true\n# comment\nrm -rf /tmp/x",
+            "rm \\\n-rf /tmp/x",
+            "rm \\\r\n-rf /tmp/x",
+        ] {
+            assert_level(command, "high");
+        }
+        assert_level("echo 'line1\nline2'\nls -la", "safe");
+        assert_level("echo ok\r\nls -la", "safe");
+
+        let blocked = ensure_execution_allowed("echo ok\nrm -rf /srv", false);
+        assert!(blocked.is_err(), "multiline high-risk command must require confirmation");
+        let confirmed = ensure_execution_allowed("echo ok\nrm -rf /srv", true)
+            .expect("confirmed multiline high-risk command should pass the gate");
+        assert!(matches!(confirmed.level, RiskLevel::HighDanger));
     }
 
     #[test]
