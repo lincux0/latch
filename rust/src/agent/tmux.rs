@@ -598,24 +598,6 @@ def parse_opencode():
     if not db:
         return []
     result = []
-    assistant = None
-
-    def flush_assistant():
-        nonlocal assistant
-        if assistant is not None:
-            text = "\n\n".join(assistant["texts"]).strip()
-            reasoning = "\n\n".join(assistant["reasonings"]).strip()
-            if text or reasoning or assistant["tools"]:
-                result.append({
-                    "id": assistant["id"],
-                    "role": "assistant",
-                    "text": text,
-                    "reasoning": reasoning,
-                    "tools": assistant["tools"],
-                    "time": assistant["time"],
-                })
-            assistant = None
-
     try:
         con = sqlite3.connect(db, timeout=3)
         con.execute("PRAGMA busy_timeout = 2000")
@@ -643,7 +625,6 @@ def parse_opencode():
             if mtype == "user":
                 text = str(data.get("text") or "").strip()
                 if text:
-                    flush_assistant()
                     result.append({
                         "id": str(mid),
                         "role": "user",
@@ -695,20 +676,14 @@ def parse_opencode():
                                 if piece:
                                     reasonings.append(piece)
                 if texts or reasonings or tools:
-                    if assistant is None:
-                        assistant = {
-                            "id": str(mid),
-                            "texts": [],
-                            "reasonings": [],
-                            "tools": [],
-                            "time": timestamp,
-                        }
-                    elif timestamp and not assistant["time"]:
-                        assistant["time"] = timestamp
-                    assistant["texts"].extend(texts)
-                    assistant["reasonings"].extend(reasonings)
-                    assistant["tools"].extend(tools)
-        flush_assistant()
+                    result.append({
+                        "id": str(mid),
+                        "role": "assistant",
+                        "text": "\n\n".join(texts).strip(),
+                        "reasoning": "\n\n".join(reasonings).strip(),
+                        "tools": tools,
+                        "time": timestamp,
+                    })
     except Exception:
         return result
     return result
@@ -726,39 +701,8 @@ def parse_claude():
     if not transcript:
         return []
     result = []
-    assistant = None
     pending_tools = {}
     counter = [0]
-
-    def flush():
-        nonlocal assistant
-        if assistant is not None:
-            text = "\n\n".join(assistant["texts"]).strip()
-            reasoning = "\n\n".join(assistant["reasonings"]).strip()
-            if text or reasoning or assistant["tools"]:
-                result.append({
-                    "id": assistant["id"],
-                    "role": "assistant",
-                    "text": text,
-                    "reasoning": reasoning,
-                    "tools": assistant["tools"],
-                    "time": assistant["time"],
-                })
-            assistant = None
-
-    def ensure(ts, uid):
-        nonlocal assistant
-        if assistant is None:
-            counter[0] += 1
-            assistant = {
-                "id": str(uid or ("claude-a%d" % counter[0])),
-                "texts": [],
-                "reasonings": [],
-                "tools": [],
-                "time": ts,
-            }
-        elif ts and not assistant["time"]:
-            assistant["time"] = ts
 
     for line in iter_lines(transcript):
         try:
@@ -792,7 +736,6 @@ def parse_claude():
                             parts.append(piece.strip())
                 text = "\n".join(parts).strip()
             if text:
-                flush()
                 counter[0] += 1
                 result.append({
                     "id": str(obj.get("uuid") or ("claude-u%d" % counter[0])),
@@ -809,6 +752,9 @@ def parse_claude():
             content = msg.get("content") if isinstance(msg, dict) else None
             if not isinstance(content, list):
                 continue
+            texts = []
+            reasonings = []
+            tools = []
             for block in content:
                 if not isinstance(block, dict):
                     continue
@@ -816,26 +762,34 @@ def parse_claude():
                 if btype == "text":
                     piece = block.get("text")
                     if isinstance(piece, str) and piece.strip():
-                        ensure(ts, obj.get("uuid"))
-                        assistant["texts"].append(piece.strip())
+                        texts.append(piece.strip())
                 elif btype == "thinking":
                     piece = block.get("thinking")
                     if isinstance(piece, str) and piece.strip():
-                        ensure(ts, obj.get("uuid"))
-                        assistant["reasonings"].append(piece.strip())
+                        reasonings.append(piece.strip())
                 elif btype == "tool_use":
-                    ensure(ts, obj.get("uuid"))
                     name = str(block.get("name") or "tool")
                     tool = {
                         "name": name,
                         "status": "completed",
                         "detail": tool_detail(block.get("input")),
                     }
-                    assistant["tools"].append(tool)
+                    tools.append(tool)
                     tid = str(block.get("id") or "")
                     if tid:
                         pending_tools[tid] = tool
-    flush()
+            if texts or reasonings or tools:
+                counter[0] += 1
+                uid = obj.get("uuid")
+                message_id = ("%s-%d" % (uid, counter[0])) if uid else ("claude-a%d" % counter[0])
+                result.append({
+                    "id": message_id,
+                    "role": "assistant",
+                    "text": "\n\n".join(texts).strip(),
+                    "reasoning": "\n\n".join(reasonings).strip(),
+                    "tools": tools,
+                    "time": ts,
+                })
     return result
 
 
@@ -880,38 +834,7 @@ def parse_codex():
     if not transcript:
         return []
     result = []
-    assistant = None
     counter = [0]
-
-    def flush():
-        nonlocal assistant
-        if assistant is not None:
-            text = "\n\n".join(assistant["texts"]).strip()
-            reasoning = "\n\n".join(assistant["reasonings"]).strip()
-            if text or reasoning or assistant["tools"]:
-                result.append({
-                    "id": assistant["id"],
-                    "role": "assistant",
-                    "text": text,
-                    "reasoning": reasoning,
-                    "tools": assistant["tools"],
-                    "time": assistant["time"],
-                })
-            assistant = None
-
-    def ensure(ts):
-        nonlocal assistant
-        if assistant is None:
-            counter[0] += 1
-            assistant = {
-                "id": "codex-a%d" % counter[0],
-                "texts": [],
-                "reasonings": [],
-                "tools": [],
-                "time": ts,
-            }
-        elif ts and not assistant["time"]:
-            assistant["time"] = ts
 
     for line in iter_lines(transcript):
         try:
@@ -942,9 +865,8 @@ def parse_codex():
             text = "\n".join(texts).strip()
             if not text:
                 continue
+            counter[0] += 1
             if role == "user":
-                flush()
-                counter[0] += 1
                 result.append({
                     "id": "codex-u%d" % counter[0],
                     "role": "user",
@@ -954,10 +876,14 @@ def parse_codex():
                     "time": ts,
                 })
             elif role == "assistant":
-                ensure(ts)
-                assistant["texts"].append(text)
-                if ts:
-                    assistant["time"] = ts
+                result.append({
+                    "id": "codex-a%d" % counter[0],
+                    "role": "assistant",
+                    "text": text,
+                    "reasoning": "",
+                    "tools": [],
+                    "time": ts,
+                })
         elif ptype == "reasoning":
             chunks = []
             for key in ("summary", "content"):
@@ -973,22 +899,35 @@ def parse_codex():
                 elif isinstance(value, str) and value.strip():
                     chunks.append(value.strip())
             if chunks:
-                ensure(ts)
-                assistant["reasonings"].append("\n".join(chunks))
+                counter[0] += 1
+                result.append({
+                    "id": "codex-a%d" % counter[0],
+                    "role": "assistant",
+                    "text": "",
+                    "reasoning": "\n".join(chunks),
+                    "tools": [],
+                    "time": ts,
+                })
         elif ptype in ("function_call", "custom_tool_call", "local_shell_call", "web_search_call"):
-            ensure(ts)
             name = str(payload.get("name") or ptype)
             args = payload.get("arguments")
             if args is None:
                 args = payload.get("input")
             if args is None:
                 args = payload.get("action")
-            assistant["tools"].append({
-                "name": name,
-                "status": "completed",
-                "detail": tool_detail(args),
+            counter[0] += 1
+            result.append({
+                "id": "codex-a%d" % counter[0],
+                "role": "assistant",
+                "text": "",
+                "reasoning": "",
+                "tools": [{
+                    "name": name,
+                    "status": "completed",
+                    "detail": tool_detail(args),
+                }],
+                "time": ts,
             })
-    flush()
     return result
 
 
@@ -1033,38 +972,7 @@ def parse_antigravity():
             steps[fallback] = obj
             fallback += 1
     result = []
-    assistant = None
     counter = [0]
-
-    def flush():
-        nonlocal assistant
-        if assistant is not None:
-            text = "\n\n".join(assistant["texts"]).strip()
-            reasoning = "\n\n".join(assistant["reasonings"]).strip()
-            if text or reasoning or assistant["tools"]:
-                result.append({
-                    "id": assistant["id"],
-                    "role": "assistant",
-                    "text": text,
-                    "reasoning": reasoning,
-                    "tools": assistant["tools"],
-                    "time": assistant["time"],
-                })
-            assistant = None
-
-    def ensure(ts, idx):
-        nonlocal assistant
-        if assistant is None:
-            counter[0] += 1
-            assistant = {
-                "id": "agy-a%s-%d" % (idx, counter[0]),
-                "texts": [],
-                "reasonings": [],
-                "tools": [],
-                "time": ts,
-            }
-        elif ts and not assistant["time"]:
-            assistant["time"] = ts
 
     for idx in sorted(steps):
         step = steps[idx]
@@ -1074,7 +982,6 @@ def parse_antigravity():
         if typ == "USER_INPUT":
             text = clean_agy_user_text(content_text)
             if text:
-                flush()
                 counter[0] += 1
                 result.append({
                     "id": "agy-u%s-%d" % (idx, counter[0]),
@@ -1085,20 +992,31 @@ def parse_antigravity():
                     "time": ts,
                 })
         elif typ == "PLANNER_RESPONSE":
-            ensure(ts, idx)
+            texts = []
+            reasonings = []
+            tools = []
             thinking = text_from(step.get("thinking"))
             if thinking.strip():
-                assistant["reasonings"].append(thinking.strip())
+                reasonings.append(thinking.strip())
             if content_text.strip():
-                assistant["texts"].append(content_text.strip())
+                texts.append(content_text.strip())
             for call in step.get("tool_calls") or []:
                 if isinstance(call, dict):
-                    assistant["tools"].append({
+                    tools.append({
                         "name": str(call.get("name") or "tool"),
                         "status": "completed",
                         "detail": tool_detail(call.get("args")),
                     })
-    flush()
+            if texts or reasonings or tools:
+                counter[0] += 1
+                result.append({
+                    "id": "agy-a%s-%d" % (idx, counter[0]),
+                    "role": "assistant",
+                    "text": "\n\n".join(texts).strip(),
+                    "reasoning": "\n\n".join(reasonings).strip(),
+                    "tools": tools,
+                    "time": ts,
+                })
     return result
 
 
@@ -1172,7 +1090,7 @@ pub fn parse_agent_conversation(output: &str, limit: u32) -> Vec<AgentConversati
     let Ok(parsed) = serde_json::from_str::<Vec<OpenCodeConversationJson>>(json_text) else {
         return Vec::new();
     };
-    let mut messages = Vec::new();
+    let mut messages: Vec<AgentConversationMessage> = Vec::new();
     for item in parsed {
         let id = item.id.trim();
         if id.is_empty() {
@@ -1207,14 +1125,35 @@ pub fn parse_agent_conversation(output: &str, limit: u32) -> Vec<AgentConversati
         if text.is_empty() && reasoning.is_empty() && tool_calls.is_empty() {
             continue;
         }
-        messages.push(AgentConversationMessage {
+        let message = AgentConversationMessage {
             id: id.to_owned(),
             role,
             text,
             reasoning,
             tool_calls,
             timestamp_ms: timestamp_value(item.time.as_ref()),
-        });
+        };
+        if message.role == "assistant" {
+            if let Some(last) = messages.last_mut() {
+                if last.role == "assistant" && last.text.trim().is_empty() {
+                    if !message.reasoning.is_empty() {
+                        if !last.reasoning.is_empty() {
+                            last.reasoning.push_str("\n\n");
+                        }
+                        last.reasoning.push_str(&message.reasoning);
+                    }
+                    if !message.text.is_empty() {
+                        last.text = message.text;
+                    }
+                    last.tool_calls.extend(message.tool_calls);
+                    if last.timestamp_ms == 0 {
+                        last.timestamp_ms = message.timestamp_ms;
+                    }
+                    continue;
+                }
+            }
+        }
+        messages.push(message);
     }
     if messages.len() > limit {
         let skip = messages.len() - limit;
@@ -1543,6 +1482,33 @@ mod tests {
             assert!(command.contains("__SOURCE__") == false);
             assert!(command.contains("LATCH_PY"));
         }
+    }
+
+    #[test]
+    fn groups_tool_rounds_with_following_summary_and_keeps_rounds_separate() {
+        let output = "@@LATCH_CONVERSATION@@\n[\
+{\"id\":\"u1\",\"role\":\"user\",\"text\":\"修复\",\"tools\":[],\"time\":100},\
+{\"id\":\"a1\",\"role\":\"assistant\",\"text\":\"\",\"reasoning\":\"r1\",\"tools\":[{\"name\":\"shell1\",\"status\":\"completed\",\"detail\":\"ls\"}],\"time\":110},\
+{\"id\":\"a2\",\"role\":\"assistant\",\"text\":\"\",\"reasoning\":\"r2\",\"tools\":[{\"name\":\"shell2\",\"status\":\"completed\",\"detail\":\"cat\"}],\"time\":120},\
+{\"id\":\"a3\",\"role\":\"assistant\",\"text\":\"summary-one\",\"reasoning\":\"r3\",\"tools\":[{\"name\":\"shell3\",\"status\":\"completed\",\"detail\":\"pwd\"}],\"time\":130},\
+{\"id\":\"a4\",\"role\":\"assistant\",\"text\":\"\",\"reasoning\":\"r4\",\"tools\":[{\"name\":\"shell4\",\"status\":\"completed\",\"detail\":\"tail\"}],\"time\":140},\
+{\"id\":\"a5\",\"role\":\"assistant\",\"text\":\"summary-two\",\"reasoning\":\"r5\",\"tools\":[],\"time\":150}]\n@@LATCH_CONVERSATION_END@@";
+        let messages = parse_agent_conversation(output, 20);
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[0].role, "user");
+        let first = &messages[1];
+        assert_eq!(first.role, "assistant");
+        assert_eq!(first.text, "summary-one");
+        assert_eq!(first.reasoning, "r1\n\nr2\n\nr3");
+        assert_eq!(first.tool_calls.len(), 3);
+        assert_eq!(first.tool_calls[0].name, "shell1");
+        assert_eq!(first.tool_calls[2].name, "shell3");
+        let second = &messages[2];
+        assert_eq!(second.role, "assistant");
+        assert_eq!(second.text, "summary-two");
+        assert_eq!(second.reasoning, "r4\n\nr5");
+        assert_eq!(second.tool_calls.len(), 1);
+        assert_eq!(second.tool_calls[0].name, "shell4");
     }
 
     #[test]
