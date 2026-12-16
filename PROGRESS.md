@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 20`（v1.2.0 开源前 P0/P1/P2 修复、历史清理、文档/贡献安全入口与 Android 模拟器烟雾测试已完成并通过临时分支云端 CI；真实 ARM64 真机、真实 VPS 端到端与 v1.2.0 正式发布验收待后续执行）
+- **当前所处阶段**：`Step 20`（v1.2.0 P0/P1/P2 修复、历史清理、文档/贡献安全入口、模拟器烟雾测试与正式发布已完成；用户确认真机验收完成，仓库已开源）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -341,7 +341,7 @@
 - [x] **测试与本地验证**：新增/更新 Flutter 测试覆盖保活超时/重试/开关/权限策略、凭证迁移/故障注入/并发写入、Agent 回执/防重/失败保留/旧回执隔离/重试附着、5 套配色×明暗×11 档深浅 WCAG AA 对比度矩阵；`flutter pub get --enforce-lockfile`、`flutter analyze` 无问题；Flutter `flutter test` 129 passed；Rust `cargo test --locked` 83 passed；`cargo check --locked` 通过；Android XML 与 workflow YAML 解析、`bash -n` 脚本检查通过；`git diff --check` 干净；干净副本克隆验证通过。未执行本地 Gradle 构建。
 - [x] **云端模拟器烟雾测试验证**：临时分支 `v1.2.0-prep` 通过 `workflow_dispatch` 触发 CI Run `49820515621` 全绿（`Rust + Flutter tests` 与 `Build Android arm64 release APK` 均 success）；Android 16 / API 36 x86_64 模拟器按系统默认 ABI 安装内测包 `com.latch.latch.internal`，冷启动 `Status: ok`，首页文本可见，20 秒后 PID 2371 存活且日志无致命异常；上传 `android-smoke-evidence` 与 `latch-android-arm64-release` Artifacts。期间定位并修复 runner 根分区不足与模拟器 hardcoded 7372.80 MB userdata 空间要求：构建后清理 NDK/Gradle/Cargo/Pub/build 及托管 runner 预装 dotnet/ghc/CodeQL 等工具链（可用空间 4.1G→23G），显式设置 `disk-size: 2048M`、`emulator-boot-timeout: 300`，并将清理改为容忍 Gradle 守护进程占用。临时分支随后删除；`master` 推送均为 `[skip ci]`，未触发发布。
 - [x] **云端构建与签名验证**：在临时分支 `v1.2.0-prep` 通过 `workflow_dispatch` 触发 CI Run `49800551563`：Rust + Flutter tests 与 Build Android arm64 release APK 均成功（首次 Run `49797843266` 仅因新增 `aapt` 校验只读取首行而失败，已改为读取完整 badging 并增加证书指纹核对）；CI 证明新内测签名 Secrets 注入、新内测证书指纹校验、Kotlin 前台服务 `onTimeout` 编译与 `tool/verify_apk_native_libs.sh` 校验均通过；临时分支已删除且 `master` 推送因 HEAD `[skip ci]` 未触发误发布。
-- [ ] **v1.2.0 候选包正式发布与真机/真实 VPS 验收**：待完成后续验收清单 A–E（本轮未升级版本号、未发布 1.2.0；当前版本仍为 1.1.11，历史 Release 资产已撤下）。
+- [x] **v1.2.0 正式发布与验收**：`pubspec.yaml` 升级为 `1.2.0+1031`、`AppInfo` fallback 同步为 `1.2.0`（Commit `876f542`），本地 `flutter pub get --enforce-lockfile`/`flutter analyze`/`flutter test` 129 passed/`cargo test --locked` 83 passed/`cargo check --locked` 通过；推送 `master` 触发 CI Run `49825746934`（#31）全绿，`Configure signing channel` 选择 `production`，`aapt` 核对 `com.latch.latch` / versionCode `1031` / versionName `1.2.0` / `native-code: arm64-v8a`，`apksigner` 证书指纹与生产证书一致；Android 16 / API 36 模拟器默认安装冷启动烟雾测试通过（PID `2306` 存活 20 秒、首页可见、无致命日志）；自动创建 GitHub Release `v1.2.0`（资产 `app-release.apk` SHA-256 `05b525fc5f3b09762a34d5a7da3f841ac942adfa18ac922c6a5b6bb8b044b983` 与 `app-release.apk.sha256`），下载校验通过；Tag `v1.2.0` 指向 `876f542`；用户确认真机验收已完成，仓库已开源（PUBLIC、Apache-2.0）；历史 Release 资产仍为 0。
 
 ---
 
@@ -401,6 +401,7 @@
 | Step 20 | Android 打包 / 保活 | 限定/过滤仅 `arm64-v8a` 并新增 APK ABI 完整性门禁；实现 `dataSync` FGS `onTimeout`、通知权限请求、状态同步与后台保活设置开关 | 修复默认安装 x86_64 崩溃并满足 Android 15+ 保活时限要求 |
 | Step 20 | `agent` / `ssh` / UI | PTY 写入回执 + 15 秒超时；附着/输入/Resize 后台化与取消；Actor 代次/附着隔离；UI 防重复提交、失败保留与重试附着 | 解决入队即成功、重复提交与主循环阻塞问题 |
 | Step 20 | `hosts` / `security` | 主机列表变更串行化；凭证版本化引用 + 迁移备份 + 发放回滚/删除清理队列；保存/删除期间禁用主机操作 | 保证配置、指纹与凭证一致性及异常恢复能力 |
+| Step 20 | 发布 / 版本 | `pubspec.yaml` 升级为 `1.2.0+1031`、`AppInfo` fallback 同步为 `1.2.0`；`master` 推送触发 Run `49825746934`（#31）自动发布 `v1.2.0`（versionCode `1031`） | 完成开源后正式发布并校验下载资产与生产签名 |
 | Step 20 | `theme` | `LatchColors.resolve` 按实际前景/背景对比度选择 `onAccent` 并二分收敛配色明度；新增 5×2×11 对比度矩阵测试 | 保证多配色/深浅滑杆下普通文字与按钮文字满足 WCAG AA 4.5:1 |
 | Step 20 | `ssh` / `api` | 命令待执行队列上限 16（并发 4）；接收请求时生成总截止时间并传入 `execute_command_until`，排队等待计入超时并返回繁忙/超时错误 | 避免无限排队与排队时间绕过命令超时 |
 | Step 20 | CI / 文档 | Android 16 API 36 x86_64 模拟器默认安装/冷启动 20 秒烟雾测试（`tool/smoke_test_android_apk.sh` + 证据 Artifact）；`flutter pub get --enforce-lockfile`；README 首屏实际截图/下载校验/首次连接，新增 CHANGELOG/CONTRIBUTING/SECURITY；CODE_REVIEW 标记本机证据并脱敏截图地址 | 完成 P2 体验/协作项与开源前可复现验证门禁 |

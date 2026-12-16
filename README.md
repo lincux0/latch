@@ -24,9 +24,9 @@
 ### 支持范围与下载
 
 - **平台与架构**：Android 7.0+（minSdk 24、targetSdk 36），仅支持 `arm64-v8a`；APK 不包含 `armeabi-v7a` / `x86` / `x86_64` 原生库，其他架构设备无法安装。
-- **发布状态**：`v1.1.5` 及更早版本使用的共享签名已退役，所有历史 GitHub Release 的 APK 与校验资产已撤下；`v1.2.0` 为下一位开源发布版本，正在按 [`CODE_REVIEW2.md`](CODE_REVIEW2.md) 完成发布前验收，正式版本号与下载资产以发布时为准。
+- **发布状态**：最新正式版 [`v1.2.0`](https://github.com/lincux0/latch/releases/tag/v1.2.0)（`com.latch.latch`，versionCode `1031`）已发布，资产为 `app-release.apk`（SHA-256 `05b525fc5f3b09762a34d5a7da3f841ac942adfa18ac922c6a5b6bb8b044b983`）与 `app-release.apk.sha256`。`v1.1.5` 及更早版本使用的共享签名已退役，所有历史 GitHub Release 资产已撤下；升级与迁移见 [`docs/SIGNING_MIGRATION.md`](docs/SIGNING_MIGRATION.md)。
 - **最新下载**：
-  - **正式发布版**：验收通过并发布后，在 [GitHub Releases](https://github.com/lincux0/latch/releases) 下载 `app-release.apk` 与 `app-release.apk.sha256`（请仅使用最新的已验收正式版）。
+  - **正式发布版**：从 [GitHub Releases](https://github.com/lincux0/latch/releases/tag/v1.2.0) 下载 `app-release.apk` 与 `app-release.apk.sha256`（当前最新 `v1.2.0`，versionCode `1031`，仅 `arm64-v8a`）。
   - **验证构建（Artifact）**：在 [Android ARM64 CI](https://github.com/lincux0/latch/actions/workflows/build_android.yml) 手动运行 `workflow_dispatch`，在 `build-android` 下载 `latch-android-arm64-release`（内测包名 `com.latch.latch.internal`，保留 14 天，不发布正式 Release）。
 
 ### 校验安装包
@@ -236,8 +236,8 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 每次完整 CI 成功（非 Pull Request，且分支为 `master`/`main`）后，工作流自动执行：
 
-- 版本规则：`versionName` 取 `pubspec.yaml` 的 `version:`（当前 `1.1.11`，下一位开源发布目标为 `v1.2.0`），`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增，保障覆盖安装）；`AppInfo` 默认版本与 `pubspec.yaml` 由单元测试校验一致，CI 仅覆盖 `--build-number` 并通过 `--dart-define=APP_VERSION` 注入同源版本
-- Tag：`v${VERSION_NAME}`（当前 `v1.1.11`）；若同名标签已指向不同 commit，发布步骤直接失败，避免同版本覆盖错配；同一 commit 重跑才允许刷新资产
+- 版本规则：`versionName` 取 `pubspec.yaml` 的 `version:`（当前 `1.2.0`），`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增，保障覆盖安装）；`AppInfo` 默认版本与 `pubspec.yaml` 由单元测试校验一致，CI 仅覆盖 `--build-number` 并通过 `--dart-define=APP_VERSION` 注入同源版本
+- Tag：`v${VERSION_NAME}`（当前 `v1.2.0`）；若同名标签已指向不同 commit，发布步骤直接失败，避免同版本覆盖错配；同一 commit 重跑才允许刷新资产
 - Release 标题：`Latch Android arm64 · v${VERSION_NAME}`
 - 资产：`app-release.apk`、`app-release.apk.sha256`
 - 说明：包含触发 commit SHA、版本号、versionCode 与对应 Actions Run 链接

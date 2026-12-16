@@ -1,6 +1,8 @@
 # 变更日志
 
-## 未发布 · v1.2.0 开源发布准备
+## v1.2.0（2026-12-16）
+
+- **正式发布**：`v1.2.0`（versionCode `1031`），提交 `876f542`，CI Run `49825746934`（#31）；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（SHA-256 `05b525fc5f3b09762a34d5a7da3f841ac942adfa18ac922c6a5b6bb8b044b983`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过（进程 `2306` 存活 20 秒、首页可见、日志无致命异常）；用户确认真机验收已完成。
 
 - **许可证**：项目代码、文档与原创品牌资产改用 Apache License 2.0（Copyright 2026 赵泽玮），新增 `NOTICE` 与第三方 Cargokit 许可说明。
 - **签名与历史**：废弃并清除仓库内旧共享签名 `android/app/ci-debug.p12`，重写全部 Git 历史与标签；正式与内测签名仅通过受保护 GitHub Actions Secrets 注入。移除了历史 Release 中的旧 APK/校验资产，新增 [`docs/SIGNING_MIGRATION.md`](docs/SIGNING_MIGRATION.md)。
