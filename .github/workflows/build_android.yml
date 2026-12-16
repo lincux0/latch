@@ -274,7 +274,11 @@ jobs:
           df -h
           mkdir -p /tmp/latch-apk
           cp build/app/outputs/flutter-apk/app-release.apk /tmp/latch-apk/app-release.apk
-          rm -rf "$ANDROID_NDK_HOME" "$ANDROID_NDK_ROOT" /home/runner/.gradle /home/runner/.cargo/registry /home/runner/.cargo/git rust/target /home/runner/.pub-cache build
+          pkill -f GradleDaemon || true
+          pkill -f KotlinCompileDaemon || true
+          sleep 1
+          rm -rf "$ANDROID_NDK_HOME" "$ANDROID_NDK_ROOT" /home/runner/.cargo/registry /home/runner/.cargo/git rust/target /home/runner/.pub-cache build || true
+          rm -rf /home/runner/.gradle || true
           mkdir -p build/app/outputs/flutter-apk
           mv /tmp/latch-apk/app-release.apk build/app/outputs/flutter-apk/app-release.apk
           df -h
