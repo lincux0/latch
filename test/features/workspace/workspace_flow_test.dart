@@ -135,6 +135,8 @@ void main() {
 
     final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
     expect(nav.height, 72);
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+    expect(scaffold.extendBody, isTrue);
     final glass = find.byKey(
       const ValueKey<String>('workspace-navigation-glass'),
     );
@@ -151,6 +153,28 @@ void main() {
     expect(
       find.descendant(of: glass, matching: find.byType(BackdropFilter)),
       findsNothing,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('workspace-tab-command')),
+    );
+    await tester.pump();
+    final commandBar = tester.getRect(
+      find.byKey(const ValueKey<String>('command-input-bar')),
+    );
+    final navRect = tester.getRect(glass);
+    expect(commandBar.bottom, lessThanOrEqualTo(navRect.top));
+
+    await tester.tap(find.byKey(const ValueKey<String>('workspace-tab-agent')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final agentBar = tester.getRect(
+      find.byKey(const ValueKey<String>('agent-input-bar')),
+    );
+    expect(agentBar.bottom, lessThanOrEqualTo(navRect.top));
+    expect(
+      find.byKey(const ValueKey<String>('agent-input-field')),
+      findsOneWidget,
     );
   });
 

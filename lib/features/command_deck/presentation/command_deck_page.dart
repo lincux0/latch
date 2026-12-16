@@ -109,194 +109,219 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     );
     final entries = _history.entries;
     final evicted = _history.evictedCount;
-    return Column(
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final inputBottomPadding = bottomInset + 108;
+    return Stack(
       children: <Widget>[
-        if (showQuickActions) ...<Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              AppSpacing.sm,
-              AppSpacing.md,
-              AppSpacing.xs,
-            ),
-            child: Row(
-              children: <Widget>[
-                Text(
-                  '快捷动作',
-                  style: text.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+        Positioned.fill(
+          child: Column(
+            children: <Widget>[
+              if (showQuickActions) ...<Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.sm,
+                    AppSpacing.md,
+                    AppSpacing.xs,
                   ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xs,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceRaised,
-                    borderRadius: BorderRadius.circular(AppRadii.pill),
-                  ),
-                  child: Text(
-                    'Action Deck',
-                    style: text.bodySmall?.copyWith(
-                      fontSize: 10.5,
-                      color: colors.textMuted,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            height: 78,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              itemCount: _actions.length,
-              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
-              itemBuilder: (context, index) {
-                final action = _actions[index];
-                return SizedBox(
-                  width: 164,
-                  child: SurfaceCard(
-                    key: ValueKey<String>('action-card-${action.type.name}'),
-                    padding: const EdgeInsets.all(AppSpacing.sm),
-                    onTap: () => _openAction(action),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Text(
-                          action.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.titleMedium?.copyWith(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
+                  child: Row(
+                    children: <Widget>[
+                      Text(
+                        '快捷动作',
+                        style: text.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
-                        Text(
-                          action.subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.bodySmall?.copyWith(
-                            color: colors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-        Expanded(
-          child: entries.isEmpty
-              ? const EmptyState(icon: Icons.terminal_rounded, title: '还没有命令块')
-              : Column(
-                  children: <Widget>[
-                    if (evicted > 0)
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
                       Container(
-                        key: const ValueKey<String>(
-                          'command-history-trimmed-notice',
-                        ),
-                        width: double.infinity,
-                        margin: const EdgeInsets.fromLTRB(
-                          AppSpacing.md,
-                          AppSpacing.xs,
-                          AppSpacing.md,
-                          0,
-                        ),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm,
-                          vertical: 7,
+                          horizontal: AppSpacing.xs,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
                           color: colors.surfaceRaised,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadii.pill),
                         ),
                         child: Text(
-                          '已清理 $evicted 条较早命令输出（最多保留 '
-                          '${_history.maxEntries} 条 / '
-                          '${(_history.maxBytes ~/ (1024 * 1024))}MB）',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                          'Action Deck',
                           style: text.bodySmall?.copyWith(
-                            color: colors.textSecondary,
+                            fontSize: 10.5,
+                            color: colors.textMuted,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                    Expanded(
-                      child: ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.md,
-                          AppSpacing.xs,
-                          AppSpacing.md,
-                          AppSpacing.md,
-                        ),
-                        itemCount: entries.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: AppSpacing.sm),
-                        itemBuilder: (context, index) {
-                          final entry = entries[index];
-                          return _CommandBlockCard(
-                            key: ValueKey<String>('command-block-${entry.id}'),
-                            entry: entry,
-                            isLatest: index == 0,
-                            collapseTrigger: _nextId,
-                            onHandoff: () => widget.onHandoffToAgent(
-                              _buildHandoffContext(entry),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-        ),
-        SafeArea(
-          top: false,
-          minimum: const EdgeInsets.fromLTRB(
-            AppSpacing.sm,
-            AppSpacing.xs,
-            AppSpacing.sm,
-            AppSpacing.xs,
+                SizedBox(
+                  height: 78,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                    ),
+                    itemCount: _actions.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(width: AppSpacing.sm),
+                    itemBuilder: (context, index) {
+                      final action = _actions[index];
+                      return SizedBox(
+                        width: 164,
+                        child: SurfaceCard(
+                          key: ValueKey<String>(
+                            'action-card-${action.type.name}',
+                          ),
+                          padding: const EdgeInsets.all(AppSpacing.sm),
+                          onTap: () => _openAction(action),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: <Widget>[
+                              Text(
+                                action.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.titleMedium?.copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                action.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodySmall?.copyWith(
+                                  color: colors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              Expanded(
+                child: entries.isEmpty
+                    ? Padding(
+                        padding: EdgeInsets.only(bottom: bottomInset + 76),
+                        child: const EmptyState(
+                          icon: Icons.terminal_rounded,
+                          title: '还没有命令块',
+                        ),
+                      )
+                    : Column(
+                        children: <Widget>[
+                          if (evicted > 0)
+                            Container(
+                              key: const ValueKey<String>(
+                                'command-history-trimmed-notice',
+                              ),
+                              width: double.infinity,
+                              margin: const EdgeInsets.fromLTRB(
+                                AppSpacing.md,
+                                AppSpacing.xs,
+                                AppSpacing.md,
+                                0,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceRaised,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '已清理 $evicted 条较早命令输出（最多保留 '
+                                '${_history.maxEntries} 条 / '
+                                '${(_history.maxBytes ~/ (1024 * 1024))}MB）',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodySmall?.copyWith(
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          Expanded(
+                            child: ListView.separated(
+                              padding: EdgeInsets.fromLTRB(
+                                AppSpacing.md,
+                                AppSpacing.xs,
+                                AppSpacing.md,
+                                inputBottomPadding,
+                              ),
+                              itemCount: entries.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: AppSpacing.sm),
+                              itemBuilder: (context, index) {
+                                final entry = entries[index];
+                                return _CommandBlockCard(
+                                  key: ValueKey<String>(
+                                    'command-block-${entry.id}',
+                                  ),
+                                  entry: entry,
+                                  isLatest: index == 0,
+                                  collapseTrigger: _nextId,
+                                  onHandoff: () => widget.onHandoffToAgent(
+                                    _buildHandoffContext(entry),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ],
           ),
-          child: ConsoleInputBar(
-            key: const ValueKey<String>('command-input-bar'),
-            glassEnabled: liquidGlass,
-            fieldKey: const ValueKey<String>('command-input-field'),
-            sendButtonKey: const ValueKey<String>('run-command-button'),
-            controller: _commandController,
-            hintText: sendOnEnter ? '输入命令，回车执行…' : '输入命令…',
-            enabled: true,
-            busy: _running,
-            sendEnabled: !_running,
-            minLines: 1,
-            maxLines: sendOnEnter ? 1 : 3,
-            keyboardType: sendOnEnter
-                ? TextInputType.text
-                : TextInputType.multiline,
-            textInputAction: sendOnEnter
-                ? TextInputAction.send
-                : TextInputAction.newline,
-            autocorrect: true,
-            enableSuggestions: true,
-            style: AppTextStyles.mono(
-              size: 13.5,
-              color: colors.textPrimary,
-              height: 1.3,
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: bottomInset,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.sm,
+              0,
+              AppSpacing.sm,
+              AppSpacing.xs,
             ),
-            onSend: () =>
-                _submitCommand(_commandController.text, fromInput: true),
-            onSubmitted: sendOnEnter
-                ? (_) =>
-                      _submitCommand(_commandController.text, fromInput: true)
-                : null,
+            child: ConsoleInputBar(
+              key: const ValueKey<String>('command-input-bar'),
+              glassEnabled: liquidGlass,
+              fieldKey: const ValueKey<String>('command-input-field'),
+              sendButtonKey: const ValueKey<String>('run-command-button'),
+              controller: _commandController,
+              hintText: sendOnEnter ? '输入命令，回车执行…' : '输入命令…',
+              enabled: true,
+              busy: _running,
+              sendEnabled: !_running,
+              minLines: 1,
+              maxLines: sendOnEnter ? 1 : 3,
+              keyboardType: sendOnEnter
+                  ? TextInputType.text
+                  : TextInputType.multiline,
+              textInputAction: sendOnEnter
+                  ? TextInputAction.send
+                  : TextInputAction.newline,
+              autocorrect: true,
+              enableSuggestions: true,
+              style: AppTextStyles.mono(
+                size: 13.5,
+                color: colors.textPrimary,
+                height: 1.3,
+              ),
+              onSend: () =>
+                  _submitCommand(_commandController.text, fromInput: true),
+              onSubmitted: sendOnEnter
+                  ? (_) =>
+                        _submitCommand(_commandController.text, fromInput: true)
+                  : null,
+            ),
           ),
         ),
       ],

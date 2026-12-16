@@ -165,13 +165,14 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
     final memSeries = history.map((m) => m.memoryPercent).toList();
     final diskSeries = history.map((m) => m.diskRootPercent).toList();
     final netSeries = history.map((m) => m.networkKbps).toList();
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         AppSpacing.sm,
         AppSpacing.md,
-        AppSpacing.lg,
+        AppSpacing.lg + bottomInset,
       ),
       children: <Widget>[
         SurfaceCard(

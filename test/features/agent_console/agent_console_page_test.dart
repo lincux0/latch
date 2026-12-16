@@ -14,7 +14,6 @@ import 'package:latch/features/hosts/models/host_connection.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
 import 'package:latch/features/hosts/state/host_controllers.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:xterm/xterm.dart';
 
 import '../../support/console_fakes.dart';
 
@@ -181,38 +180,41 @@ void main() {
     },
   );
 
-  testWidgets('view switcher labels stay single-line without overflow', (
+  testWidgets('removes original terminal switcher and shortcut controls', (
     tester,
   ) async {
     gateway.agentSessions = const <AgentSessionView>[opencodeSession];
     await pumpAgent(tester, size: const Size(360, 800));
     expect(tester.takeException(), isNull);
-    final assist = tester.widget<Text>(
-      find.byKey(const ValueKey<String>('agent-tab-assist')),
-    );
-    final terminal = tester.widget<Text>(
-      find.byKey(const ValueKey<String>('agent-tab-terminal')),
-    );
-    expect(assist.data, '辅助视图');
-    expect(assist.maxLines, 1);
-    expect(assist.softWrap, isFalse);
-    expect(terminal.data, '原始终端');
-    expect(terminal.maxLines, 1);
-    expect(terminal.softWrap, isFalse);
-    final segmented = tester.widget<SegmentedButton<bool>>(
+
+    expect(
       find.byKey(const ValueKey<String>('agent-view-segmented')),
-    );
-    expect(segmented.style?.side?.resolve(<WidgetState>{}), BorderSide.none);
-    expect(
-      segmented.style?.backgroundColor?.resolve(<WidgetState>{}),
-      Colors.transparent,
+      findsNothing,
     );
     expect(
-      segmented.style?.backgroundColor?.resolve(<WidgetState>{
-        WidgetState.selected,
-      }),
-      isNot(Colors.transparent),
+      find.byKey(const ValueKey<String>('agent-view-segmented')),
+      findsNothing,
     );
+    expect(
+      find.byKey(const ValueKey<String>('agent-tab-terminal')),
+      findsNothing,
+    );
+    expect(find.text('辅助视图'), findsNothing);
+    expect(find.text('原始终端'), findsNothing);
+    expect(find.byKey(const ValueKey<String>('shortcut-esc')), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('agent-input-field')),
+      findsOneWidget,
+    );
+
+    gateway.emitAgentEvent(
+      AgentEventView(
+        kind: AgentEventKind.rawPtyChunk,
+        rawBytes: utf8.encode('ignored terminal output'),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('switches agent via dropdown and loads that agent sessions', (
@@ -651,45 +653,6 @@ void main() {
   });
 
   testWidgets(
-    'terminal view shows xterm, shortcut bar and sends control keys',
-    (tester) async {
-      gateway.agentSessions = const <AgentSessionView>[opencodeSession];
-      await pumpAgent(tester);
-      await tester.tap(
-        find.byKey(const ValueKey<String>('agent-tab-terminal')),
-      );
-      await tester.pump();
-
-      expect(find.byType(TerminalView), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey<String>('shortcut-esc')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('shortcut-ctrl-c')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('shortcut-shift-tab')),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.byKey(const ValueKey<String>('shortcut-ctrl-c')));
-      await tester.pump();
-      expect(gateway.sentInputs.last.data, [3]);
-      expect(gateway.sentInputs.last.bracketed, isFalse);
-
-      await tester.tap(find.byKey(const ValueKey<String>('shortcut-up')));
-      await tester.pump();
-      expect(gateway.sentInputs.last.data, [27, 91, 65]);
-
-      await tester.tap(find.byKey(const ValueKey<String>('agent-tab-assist')));
-      await tester.pump();
-      expect(find.byType(TerminalView), findsNothing);
-    },
-  );
-
-  testWidgets(
     'input dock sends multiline UTF-8 via bracketed paste and clears',
     (tester) async {
       gateway.agentSessions = const <AgentSessionView>[opencodeSession];
@@ -840,13 +803,9 @@ void main() {
     },
   );
 
-  testWidgets('handoff draft pre-fills input and switches to assist view', (
-    tester,
-  ) async {
+  testWidgets('handoff draft pre-fills the conversation input', (tester) async {
     gateway.agentSessions = const <AgentSessionView>[opencodeSession];
     await pumpAgent(tester);
-    await tester.tap(find.byKey(const ValueKey<String>('agent-tab-terminal')));
-    await tester.pump();
 
     draftNotifier.value = '请排查以下命令的失败原因：ls /missing';
     await tester.pump();
@@ -855,7 +814,10 @@ void main() {
       find.byKey(const ValueKey<String>('agent-input-field')),
     );
     expect(field.controller!.text, contains('请排查以下命令的失败原因'));
-    expect(find.byType(TerminalView), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('agent-view-segmented')),
+      findsNothing,
+    );
   });
 
   testWidgets(
@@ -886,26 +848,6 @@ void main() {
             .onPressed,
         isNull,
       );
-
-      await tester.tap(
-        find.byKey(const ValueKey<String>('agent-tab-terminal')),
-      );
-      await tester.pump();
-      expect(find.byType(TerminalView), findsOneWidget);
-      expect(
-        tester.widget<TerminalView>(find.byType(TerminalView)).readOnly,
-        isTrue,
-      );
-      expect(
-        tester
-            .widget<TextButton>(
-              find.byKey(const ValueKey<String>('shortcut-esc')),
-            )
-            .onPressed,
-        isNull,
-      );
-      await tester.tap(find.byKey(const ValueKey<String>('agent-tab-assist')));
-      await tester.pump();
 
       gateway.emitAgentAttached(firstAttachment);
       await tester.pump();
@@ -1206,7 +1148,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey<String>('agent-tab-assist')),
+      find.byKey(const ValueKey<String>('agent-view-segmented')),
       findsNothing,
     );
     final approve = find.byKey(const ValueKey<String>('agent-approve-button'));
@@ -1249,57 +1191,6 @@ void main() {
     expect(tester.getSize(field), fieldSizeBefore);
     expect(tester.getSize(send), sendSizeBefore);
     expect(tester.getSize(send), const Size(44, 44));
-  });
-
-  testWidgets('terminal shortcut bar scrolls with comfortable touch targets', (
-    tester,
-  ) async {
-    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
-    await pumpAgent(tester, size: const Size(320, 800));
-    await tester.tap(find.byKey(const ValueKey<String>('agent-tab-terminal')));
-    await tester.pump();
-
-    expect(tester.takeException(), isNull);
-    final scroll = find.byKey(const ValueKey<String>('agent-shortcut-scroll'));
-    expect(scroll, findsOneWidget);
-    final esc = find.byKey(const ValueKey<String>('shortcut-esc'));
-    expect(tester.getSize(esc).width, greaterThanOrEqualTo(56));
-    expect(tester.getSize(esc).height, greaterThanOrEqualTo(42));
-    await tester.drag(scroll, const Offset(-260, 0));
-    await tester.pump();
-    expect(
-      find.byKey(const ValueKey<String>('shortcut-shift-tab')),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const ValueKey<String>('shortcut-shift-tab')));
-    await tester.pump();
-    expect(gateway.sentInputs.last.data, <int>[27, 91, 90]);
-  });
-
-  testWidgets('raw terminal renders PTY chunks before decoder close', (
-    tester,
-  ) async {
-    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
-    await pumpAgent(tester);
-    await pumpUntil(tester, () => gateway.attachedAttachmentIds.isNotEmpty);
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.byKey(const ValueKey<String>('agent-tab-terminal')));
-    await tester.pump();
-
-    final view = tester.widget<TerminalView>(find.byType(TerminalView));
-    gateway.emitAgentEvent(
-      AgentEventView(
-        kind: AgentEventKind.rawPtyChunk,
-        rawBytes: utf8.encode('terminal ready 中文'),
-      ),
-    );
-    await tester.pump();
-    final lines = view.terminal.buffer.lines;
-    final rendered = <String>[
-      for (var index = 0; index < lines.length; index++)
-        lines[index].getText().trimRight(),
-    ].join('\n');
-    expect(rendered, contains('terminal ready 中文'));
   });
 
   testWidgets('work process preserves chronological thought and tool order', (

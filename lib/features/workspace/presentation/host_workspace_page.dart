@@ -55,6 +55,7 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
     };
 
     return Scaffold(
+      extendBody: true,
       appBar: AppBar(
         titleSpacing: 0,
         title: Column(

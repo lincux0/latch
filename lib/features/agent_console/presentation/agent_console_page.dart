@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:xterm/xterm.dart';
 
 import '../../../core/gateway/gateway_providers.dart';
 import '../../../core/gateway/host_console_gateway.dart';
@@ -12,40 +11,12 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/console_input_bar.dart';
 import '../../../widgets/empty_state.dart';
-import '../../../widgets/liquid_glass.dart';
 import '../../../widgets/surface_card.dart';
 import '../../hosts/models/host_connection.dart';
 import '../../hosts/models/host_profile.dart';
 import '../../hosts/state/host_controllers.dart';
 import '../data/agent_last_viewed_store.dart';
-import '../data/pty_utf8_decoder.dart';
 import '../models/agent_cli.dart';
-
-const TerminalTheme _latchTerminalTheme = TerminalTheme(
-  cursor: Color(0xFF5EEAD4),
-  selection: Color(0x555EEAD4),
-  foreground: Color(0xFFF3F6FA),
-  background: Color(0xFF0E141C),
-  black: Color(0xFF0B0F14),
-  red: Color(0xFFF87171),
-  green: Color(0xFF4ADE80),
-  yellow: Color(0xFFFBBF24),
-  blue: Color(0xFF60A5FA),
-  magenta: Color(0xFFC084FC),
-  cyan: Color(0xFF5EEAD4),
-  white: Color(0xFFF3F6FA),
-  brightBlack: Color(0xFF64748B),
-  brightRed: Color(0xFFFCA5A5),
-  brightGreen: Color(0xFF86EFAC),
-  brightYellow: Color(0xFFFDE68A),
-  brightBlue: Color(0xFF93C5FD),
-  brightMagenta: Color(0xFFD8B4FE),
-  brightCyan: Color(0xFF99F6E4),
-  brightWhite: Color(0xFFFFFFFF),
-  searchHitBackground: Color(0x66FBBF24),
-  searchHitBackgroundCurrent: Color(0x99FBBF24),
-  searchHitForeground: Color(0xFF0B0F14),
-);
 
 class AgentConsolePage extends ConsumerStatefulWidget {
   const AgentConsolePage({
@@ -65,8 +36,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   static const int _virtualCols = 90;
   static const int _virtualRows = 30;
 
-  late final Terminal _terminal;
-  late final TerminalController _terminalController;
   late final HostConsoleGateway _gateway;
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _conversationScrollController = ScrollController();
@@ -78,7 +47,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   bool _attached = false;
   bool _waitingForReattach = false;
   bool _autoReattachAvailable = true;
-  PtyUtf8Decoder? _ptyDecoder;
   AgentCli _selectedAgent = AgentCli.opencode;
   List<AgentSessionView> _agentSessions = const <AgentSessionView>[];
   List<AgentConversationMessageView> _conversation =
@@ -90,17 +58,12 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   String? _agentSessionsError;
   String? _conversationError;
   bool _attaching = false;
-  bool _assistView = true;
   String? _error;
   AgentPromptView? _prompt;
 
   @override
   void initState() {
     super.initState();
-    _terminal = Terminal(maxLines: 2000, onOutput: _onTerminalOutput);
-    _terminal.resize(_virtualCols, _virtualRows);
-    _ptyDecoder = PtyUtf8Decoder(_terminal.write);
-    _terminalController = TerminalController();
     _gateway = ref.read(hostConsoleGatewayProvider);
     _inputController.addListener(_onInputChanged);
     widget.draftNotifier.addListener(_applyDraft);
@@ -139,8 +102,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       );
     }
     _cancelAgentSubscription();
-    _ptyDecoder = null;
-    _terminalController.dispose();
     super.dispose();
   }
 
@@ -154,10 +115,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
 
   bool _isCurrent(int generation) =>
       mounted && generation == _selectionGeneration;
-
-  void _resetPtyDecoder() {
-    _ptyDecoder = PtyUtf8Decoder(_terminal.write);
-  }
 
   void _cancelAgentSubscription() {
     final subscription = _agentSubscription;
@@ -173,7 +130,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     _attached = false;
     _waitingForReattach = false;
     _cancelAgentSubscription();
-    _resetPtyDecoder();
     if (attachmentId != null) {
       try {
         await ref
@@ -197,37 +153,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     widget.draftNotifier.value = null;
     _inputController.text = draft;
     _inputController.selection = TextSelection.collapsed(offset: draft.length);
-    if (mounted) {
-      setState(() => _assistView = true);
-    }
-  }
-
-  void _onTerminalOutput(String data) {
-    if (!_canSendInput) {
-      return;
-    }
-    unawaited(_sendRaw(utf8.encode(data)));
-  }
-
-  Future<void> _sendRaw(List<int> bytes) async {
-    final attachmentId = _attachmentId;
-    if (!_canSendInput || attachmentId == null) {
-      return;
-    }
-    try {
-      await ref
-          .read(hostConsoleGatewayProvider)
-          .sendAgentInput(
-            widget.host.id,
-            attachmentId,
-            bytes,
-            useBracketedPaste: false,
-          );
-    } catch (error) {
-      if (mounted && _attachmentId == attachmentId) {
-        _showError('发送失败：$error');
-      }
-    }
   }
 
   Future<void> _bootstrap() async {
@@ -482,8 +407,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         if (!_isCurrent(generation)) {
           return;
         }
-        _terminal.write('\x1b[2J\x1b[H');
-        _resetPtyDecoder();
       }
       final attachmentId =
           'agent-${DateTime.now().microsecondsSinceEpoch}-${++_attachmentSequence}';
@@ -725,7 +648,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         }
         break;
       case AgentEventKind.rawPtyChunk:
-        _ptyDecoder?.add(event.rawBytes);
         break;
       case AgentEventKind.promptDetected:
         setState(() {
@@ -778,52 +700,70 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             constraints.maxHeight.isFinite && constraints.maxHeight < 420;
         final hideTopBar =
             constraints.maxHeight.isFinite && constraints.maxHeight < 200;
-        return Column(
+        final bottomInset = MediaQuery.paddingOf(context).bottom;
+        final promptInset = _prompt == null ? 0.0 : (compact ? 56.0 : 140.0);
+        final contentBottomPadding = bottomInset + 80 + promptInset;
+        return Stack(
           children: <Widget>[
-            if (!hideTopBar)
-              compact ? _buildCompactTopBar(context) : _buildTopBar(context),
-            if (_error != null)
-              Container(
-                width: double.infinity,
-                margin: EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  0,
-                  AppSpacing.md,
-                  compact ? 4 : AppSpacing.xs,
-                ),
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: compact ? 4 : AppSpacing.xs,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.danger.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  _error!,
-                  maxLines: compact ? 1 : 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.latchText.bodySmall?.copyWith(
-                    color: colors.danger,
-                  ),
-                ),
-              ),
-            Expanded(
-              child: ClipRect(
-                child: _assistView
-                    ? _buildAssistView(
+            Positioned.fill(
+              child: Column(
+                children: <Widget>[
+                  if (!hideTopBar)
+                    compact
+                        ? _buildCompactTopBar(context)
+                        : _buildTopBar(context),
+                  if (_error != null)
+                    Container(
+                      width: double.infinity,
+                      margin: EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        0,
+                        AppSpacing.md,
+                        compact ? 4 : AppSpacing.xs,
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: compact ? 4 : AppSpacing.xs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.danger.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(
+                        _error!,
+                        maxLines: compact ? 1 : 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.latchText.bodySmall?.copyWith(
+                          color: colors.danger,
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: ClipRect(
+                      child: _buildAssistView(
                         context,
                         showWorkProcess: showWorkProcess,
                         collapseWorkProcess: collapseWorkProcess,
-                      )
-                    : _buildTerminalView(context),
+                        bottomPadding: contentBottomPadding,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            if (_prompt != null)
-              _buildApprovalBar(context, _prompt!, compact: compact),
-            if (!_assistView && !compact)
-              _buildShortcutBar(context, glassEnabled: liquidGlass),
-            _buildInputDock(context, glassEnabled: liquidGlass),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: bottomInset,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (_prompt != null)
+                    _buildApprovalBar(context, _prompt!, compact: compact),
+                  _buildInputDock(context, glassEnabled: liquidGlass),
+                ],
+              ),
+            ),
           ],
         );
       },
@@ -1124,66 +1064,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               ),
             ),
           ),
-          const SizedBox(height: AppSpacing.xxs),
-          SegmentedButton<bool>(
-            key: const ValueKey<String>('agent-view-segmented'),
-            showSelectedIcon: false,
-            style: ButtonStyle(
-              visualDensity: VisualDensity.compact,
-              side: const WidgetStatePropertyAll(BorderSide.none),
-              shape: WidgetStatePropertyAll(
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-              ),
-              backgroundColor: WidgetStateProperty.resolveWith((states) {
-                return states.contains(WidgetState.selected)
-                    ? colors.accent
-                    : Colors.transparent;
-              }),
-              foregroundColor: WidgetStateProperty.resolveWith((states) {
-                return states.contains(WidgetState.selected)
-                    ? colors.onAccent
-                    : colors.textSecondary;
-              }),
-              iconColor: WidgetStateProperty.resolveWith((states) {
-                return states.contains(WidgetState.selected)
-                    ? colors.onAccent
-                    : colors.textSecondary;
-              }),
-              textStyle: WidgetStateProperty.resolveWith((states) {
-                return text.labelLarge?.copyWith(
-                  color: states.contains(WidgetState.selected)
-                      ? colors.onAccent
-                      : colors.textSecondary,
-                );
-              }),
-            ),
-            segments: const <ButtonSegment<bool>>[
-              ButtonSegment<bool>(
-                value: true,
-                label: Text(
-                  '辅助视图',
-                  key: ValueKey<String>('agent-tab-assist'),
-                  maxLines: 1,
-                  softWrap: false,
-                ),
-                icon: Icon(Icons.view_agenda_outlined, size: 16),
-              ),
-              ButtonSegment<bool>(
-                value: false,
-                label: Text(
-                  '原始终端',
-                  key: ValueKey<String>('agent-tab-terminal'),
-                  maxLines: 1,
-                  softWrap: false,
-                ),
-                icon: Icon(Icons.terminal_rounded, size: 16),
-              ),
-            ],
-            selected: <bool>{_assistView},
-            onSelectionChanged: (selection) {
-              setState(() => _assistView = selection.first);
-            },
-          ),
         ],
       ),
     );
@@ -1193,39 +1073,53 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     BuildContext context, {
     required bool showWorkProcess,
     required bool collapseWorkProcess,
+    required double bottomPadding,
   }) {
     if (_activeAgentSession == null) {
       if (_loadingSessions || _attaching) {
-        return const Center(child: CircularProgressIndicator());
+        return Padding(
+          padding: EdgeInsets.only(bottom: bottomPadding),
+          child: const Center(child: CircularProgressIndicator()),
+        );
       }
       if (_agentSessionsError != null) {
-        return EmptyState(
-          icon: Icons.cloud_off_rounded,
-          title: '加载会话失败',
-          message: _agentSessionsError!,
-          actionLabel: '重试',
-          onAction: _bootstrap,
+        return Padding(
+          padding: EdgeInsets.only(bottom: bottomPadding),
+          child: EmptyState(
+            icon: Icons.cloud_off_rounded,
+            title: '加载会话失败',
+            message: _agentSessionsError!,
+            actionLabel: '重试',
+            onAction: _bootstrap,
+          ),
         );
       }
       if (_agentSessions.isEmpty) {
-        return EmptyState(
-          icon: Icons.smart_toy_outlined,
-          title: '暂无 ${_selectedAgent.label} 会话',
-          message: '请确认 VPS 已安装 ${_selectedAgent.label} 并创建过会话，然后点击右上角刷新。',
-          actionLabel: '刷新',
-          onAction: _bootstrap,
+        return Padding(
+          padding: EdgeInsets.only(bottom: bottomPadding),
+          child: EmptyState(
+            icon: Icons.smart_toy_outlined,
+            title: '暂无 ${_selectedAgent.label} 会话',
+            message: '请确认 VPS 已安装 ${_selectedAgent.label} 并创建过会话，然后点击右上角刷新。',
+            actionLabel: '刷新',
+            onAction: _bootstrap,
+          ),
         );
       }
-      return const EmptyState(
-        icon: Icons.forum_outlined,
-        title: '请选择会话',
-        message: '点击上方会话标题选择要查看的会话。',
+      return Padding(
+        padding: EdgeInsets.only(bottom: bottomPadding),
+        child: const EmptyState(
+          icon: Icons.forum_outlined,
+          title: '请选择会话',
+          message: '点击上方会话标题选择要查看的会话。',
+        ),
       );
     }
     return _buildConversationView(
       context,
       showWorkProcess: showWorkProcess,
       collapseWorkProcess: collapseWorkProcess,
+      bottomPadding: bottomPadding,
     );
   }
 
@@ -1233,35 +1127,42 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     BuildContext context, {
     required bool showWorkProcess,
     required bool collapseWorkProcess,
+    required double bottomPadding,
   }) {
     if (_loadingConversation && _conversation.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2.2),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text('正在加载会话消息…', style: context.latchText.bodySmall),
-          ],
+      return Padding(
+        padding: EdgeInsets.only(bottom: bottomPadding),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.2),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text('正在加载会话消息…', style: context.latchText.bodySmall),
+            ],
+          ),
         ),
       );
     }
     if (_conversationError != null && _conversation.isEmpty) {
-      return EmptyState(
-        icon: Icons.cloud_off_rounded,
-        title: '加载对话失败',
-        message: _conversationError!,
-        actionLabel: '重试',
-        onAction: () {
-          final active = _activeAgentSession;
-          if (active != null) {
-            unawaited(_loadConversation(active));
-          }
-        },
+      return Padding(
+        padding: EdgeInsets.only(bottom: bottomPadding),
+        child: EmptyState(
+          icon: Icons.cloud_off_rounded,
+          title: '加载对话失败',
+          message: _conversationError!,
+          actionLabel: '重试',
+          onAction: () {
+            final active = _activeAgentSession;
+            if (active != null) {
+              unawaited(_loadConversation(active));
+            }
+          },
+        ),
       );
     }
     final visibleMessages = _conversation
@@ -1279,11 +1180,14 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         children: <Widget>[
           if (refreshError != null)
             _buildRefreshErrorBanner(context, refreshError),
-          const Expanded(
-            child: EmptyState(
-              icon: Icons.forum_outlined,
-              title: '暂无对话消息',
-              message: '在下方输入指令开始对话。',
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: bottomPadding),
+              child: const EmptyState(
+                icon: Icons.forum_outlined,
+                title: '暂无对话消息',
+                message: '在下方输入指令开始对话。',
+              ),
             ),
           ),
         ],
@@ -1297,11 +1201,11 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
           child: ListView.separated(
             key: const ValueKey<String>('agent-conversation-list'),
             controller: _conversationScrollController,
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               AppSpacing.md,
               AppSpacing.sm,
               AppSpacing.md,
-              AppSpacing.md,
+              bottomPadding + AppSpacing.md,
             ),
             itemCount: visibleMessages.length,
             separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
@@ -1365,51 +1269,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             child: const Text('重试'),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildTerminalView(BuildContext context) {
-    final colors = context.latchColors;
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final virtualWidth = _virtualCols * 7.4 * textScale.clamp(0.9, 1.4);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: colors.codeBackground,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.all(AppSpacing.xs),
-            child: SizedBox(
-              width: virtualWidth,
-              height: (constraints.maxHeight - AppSpacing.md).clamp(
-                1.0,
-                double.infinity,
-              ),
-              child: TerminalView(
-                _terminal,
-                controller: _terminalController,
-                theme: _latchTerminalTheme,
-                textStyle: _terminalTextStyle(),
-                autoResize: false,
-                backgroundOpacity: 0,
-                padding: EdgeInsets.zero,
-                readOnly: !_canSendInput,
-                keyboardAppearance: Theme.of(context).brightness,
-              ),
-            ),
-          );
-        },
       ),
     );
   }
@@ -1594,84 +1453,14 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     );
   }
 
-  Widget _buildShortcutBar(BuildContext context, {required bool glassEnabled}) {
-    final colors = context.latchColors;
-    final entries = <(String, String, List<int>)>[
-      ('esc', 'Esc', <int>[0x1b]),
-      ('ctrl-c', '^C', <int>[0x03]),
-      ('tab', 'Tab', <int>[0x09]),
-      ('up', '↑', <int>[0x1b, 0x5b, 0x41]),
-      ('down', '↓', <int>[0x1b, 0x5b, 0x42]),
-      ('left', '←', <int>[0x1b, 0x5b, 0x44]),
-      ('right', '→', <int>[0x1b, 0x5b, 0x43]),
-      ('shift-tab', '⇧Tab', <int>[0x1b, 0x5b, 0x5a]),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        AppSpacing.xs,
-      ),
-      child: LiquidGlass(
-        enabled: glassEnabled,
-        borderRadius: BorderRadius.circular(16),
-        blurSigma: 16,
-        color: colors.surface.withValues(alpha: 0.84),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xs,
-          vertical: 5,
-        ),
-        child: SingleChildScrollView(
-          key: const ValueKey<String>('agent-shortcut-scroll'),
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: <Widget>[
-              for (var index = 0; index < entries.length; index++) ...<Widget>[
-                if (index > 0) const SizedBox(width: AppSpacing.xs),
-                SizedBox(
-                  height: 42,
-                  child: TextButton(
-                    key: ValueKey<String>('shortcut-${entries[index].$1}'),
-                    onPressed: _canSendInput
-                        ? () => _sendRaw(entries[index].$3)
-                        : null,
-                    style: TextButton.styleFrom(
-                      backgroundColor: colors.surfaceRaised.withValues(
-                        alpha: 0.9,
-                      ),
-                      foregroundColor: colors.textPrimary,
-                      minimumSize: const Size(56, 42),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      textStyle: AppTextStyles.mono(
-                        size: 12,
-                        weight: FontWeight.w600,
-                        color: colors.textPrimary,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: Text(entries[index].$2),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildInputDock(BuildContext context, {required bool glassEnabled}) {
     final colors = context.latchColors;
     final text = context.latchText;
     final hasText = _inputController.text.trim().isNotEmpty;
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
         AppSpacing.sm,
-        AppSpacing.xs,
+        0,
         AppSpacing.sm,
         AppSpacing.xs,
       ),
@@ -2737,15 +2526,6 @@ class _CodeBlock extends StatelessWidget {
       ),
     );
   }
-}
-
-TerminalStyle _terminalTextStyle() {
-  return const TerminalStyle(
-    fontSize: 12,
-    height: 1.25,
-    fontFamily: 'monospace',
-    fontFamilyFallback: AppTextStyles.monoFallback,
-  );
 }
 
 class _UserBubble extends StatelessWidget {
