@@ -106,4 +106,68 @@ void main() {
     expect(find.text('工作台会话'), findsOneWidget);
     expect(gateway.metricsHasListener, isTrue);
   });
+
+  testWidgets(
+    'agent workspace stays usable in landscape keyboard with approval',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 420);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      gateway.conversationMessages = const <AgentConversationMessageView>[
+        AgentConversationMessageView(
+          id: 'msg-1',
+          role: 'user',
+          text: '工作区正文',
+          toolCalls: <AgentToolCallView>[],
+          timestampMs: 100,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            hostConsoleGatewayProvider.overrideWithValue(gateway),
+            secureKeyValueStoreProvider.overrideWithValue(
+              InMemorySecureKeyValueStore(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: LatchTheme.dark(),
+            home: const HostWorkspacePage(host: host),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('workspace-tab-agent')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      gateway.emitAgentEvent(
+        const AgentEventView(
+          kind: AgentEventKind.promptDetected,
+          promptType: 'confirm',
+          summary: 'Allow this tool to run command?',
+        ),
+      );
+      tester.view.viewInsets = const FakeViewPadding(bottom: 140);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(tester.takeException(), isNull);
+      final approve = find.byKey(
+        const ValueKey<String>('agent-approve-button'),
+      );
+      expect(approve, findsOneWidget);
+      final rect = tester.getRect(approve);
+      expect(rect.bottom, lessThanOrEqualTo(420 - 140));
+      expect(tester.widget<FilledButton>(approve).onPressed, isNotNull);
+      await tester.tap(approve);
+      await tester.pump();
+      expect(gateway.sentInputs.last.data, <int>[121, 13]);
+    },
+  );
 }

@@ -11,9 +11,13 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
   bool autoEmitAttached = true;
   Object? attachError;
   Object? ensureAgentSessionError;
+  Object? agentListError;
+  Object? conversationError;
   Object? sendError;
   Completer<void>? sendGate;
   Completer<void>? agentListGate;
+  Completer<void>? executeGate;
+  Object? executeError;
 
   bool get metricsHasListener => metricsController.hasListener;
   int? lastMetricsIntervalMs;
@@ -82,6 +86,10 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
 
   void emitMetrics(SystemMetricsView metrics) {
     metricsController.add(metrics);
+  }
+
+  void emitMetricsError(Object error) {
+    metricsController.addError(error);
   }
 
   void emitAgentEvent(AgentEventView event) {
@@ -176,6 +184,14 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
     bool confirmed = false,
   }) async {
     executed.add((command: command, confirmed: confirmed));
+    final gate = executeGate;
+    if (gate != null) {
+      await gate.future;
+    }
+    final error = executeError;
+    if (error != null) {
+      throw error;
+    }
     return commandResults[command] ??
         CommandBlockView(
           command: command,
@@ -221,6 +237,10 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
     if (gate != null) {
       await gate.future;
     }
+    final error = agentListError;
+    if (error != null) {
+      throw error;
+    }
     return agentSessions
         .where((session) => session.source == source)
         .toList(growable: false);
@@ -238,6 +258,10 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
       source: source,
       sessionId: sessionId,
     ));
+    final error = conversationError;
+    if (error != null) {
+      throw error;
+    }
     return conversationMessages;
   }
 

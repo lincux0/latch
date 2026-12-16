@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import '../../../widgets/empty_state.dart';
 import '../../../widgets/pill_badge.dart';
 import '../../../widgets/surface_card.dart';
 import '../../hosts/models/host_profile.dart';
+import '../models/command_history.dart';
 
 enum _ActionType { serviceLogs, diskUsage, listeningPorts, restartService }
 
@@ -74,12 +76,25 @@ class CommandDeckPage extends ConsumerStatefulWidget {
 
 class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
   final TextEditingController _commandController = TextEditingController();
-  final List<_CommandEntry> _entries = <_CommandEntry>[];
+  late final CommandHistory<_CommandEntry> _history =
+      CommandHistory<_CommandEntry>(sizeOf: _commandEntryBytes);
   int _nextId = 1;
+  int _draftRevision = 0;
   bool _running = false;
 
   @override
+  void initState() {
+    super.initState();
+    _commandController.addListener(_onDraftChanged);
+  }
+
+  void _onDraftChanged() {
+    _draftRevision++;
+  }
+
+  @override
   void dispose() {
+    _commandController.removeListener(_onDraftChanged);
     _commandController.dispose();
     super.dispose();
   }
@@ -94,6 +109,8 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     final showQuickActions = ref.watch(
       appSettingsProvider.select((settings) => settings.showQuickActions),
     );
+    final entries = _history.entries;
+    final evicted = _history.evictedCount;
     return Column(
       children: <Widget>[
         if (showQuickActions) ...<Widget>[
@@ -193,27 +210,65 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
           const SizedBox(height: AppSpacing.sm),
         ],
         Expanded(
-          child: _entries.isEmpty
+          child: entries.isEmpty
               ? const EmptyState(icon: Icons.terminal_rounded, title: '还没有命令块')
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.xs,
-                    AppSpacing.md,
-                    AppSpacing.md,
-                  ),
-                  itemCount: _entries.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: AppSpacing.sm),
-                  itemBuilder: (context, index) {
-                    final entry = _entries[index];
-                    return _CommandBlockCard(
-                      key: ValueKey<String>('command-block-${entry.id}'),
-                      entry: entry,
-                      onHandoff: () =>
-                          widget.onHandoffToAgent(_buildHandoffContext(entry)),
-                    );
-                  },
+              : Column(
+                  children: <Widget>[
+                    if (evicted > 0)
+                      Container(
+                        key: const ValueKey<String>(
+                          'command-history-trimmed-notice',
+                        ),
+                        width: double.infinity,
+                        margin: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.xs,
+                          AppSpacing.md,
+                          0,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceRaised,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '已清理 $evicted 条较早命令输出（最多保留 '
+                          '${_history.maxEntries} 条 / '
+                          '${(_history.maxBytes ~/ (1024 * 1024))}MB）',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodySmall?.copyWith(
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.xs,
+                          AppSpacing.md,
+                          AppSpacing.md,
+                        ),
+                        itemCount: entries.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppSpacing.sm),
+                        itemBuilder: (context, index) {
+                          final entry = entries[index];
+                          return _CommandBlockCard(
+                            key: ValueKey<String>('command-block-${entry.id}'),
+                            entry: entry,
+                            onHandoff: () => widget.onHandoffToAgent(
+                              _buildHandoffContext(entry),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
         ),
         SafeArea(
@@ -260,7 +315,10 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                       ),
                     ),
                     onSubmitted: sendOnEnter
-                        ? (_) => _submitCommand(_commandController.text)
+                        ? (_) => _submitCommand(
+                            _commandController.text,
+                            fromInput: true,
+                          )
                         : null,
                   ),
                 ),
@@ -272,7 +330,10 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                     key: const ValueKey<String>('run-command-button'),
                     onPressed: _running
                         ? null
-                        : () => _submitCommand(_commandController.text),
+                        : () => _submitCommand(
+                            _commandController.text,
+                            fromInput: true,
+                          ),
                     style: FilledButton.styleFrom(
                       padding: EdgeInsets.zero,
                       shape: RoundedRectangleBorder(
@@ -312,11 +373,16 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     await _submitCommand(command);
   }
 
-  Future<void> _submitCommand(String rawCommand) async {
+  Future<void> _submitCommand(
+    String rawCommand, {
+    bool fromInput = false,
+  }) async {
     final command = rawCommand.trim();
     if (command.isEmpty || _running) {
       return;
     }
+    final submittedRevision = _draftRevision;
+    final submittedText = _commandController.text;
     final gateway = ref.read(hostConsoleGatewayProvider);
     final risk = gateway.evaluateCommandRisk(command);
     switch (risk.level) {
@@ -349,11 +415,12 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
         return;
       }
       setState(() {
-        _entries.insert(
-          0,
-          _CommandEntry(id: _nextId++, risk: risk, block: block),
-        );
-        _commandController.clear();
+        _history.add(_CommandEntry(id: _nextId++, risk: risk, block: block));
+        if (fromInput &&
+            _draftRevision == submittedRevision &&
+            _commandController.text == submittedText) {
+          _commandController.clear();
+        }
       });
     } catch (error) {
       if (mounted) {
@@ -437,6 +504,12 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     }
     return buffer.toString().trim();
   }
+}
+
+int _commandEntryBytes(_CommandEntry entry) {
+  return utf8.encode(entry.block.command).length +
+      utf8.encode(entry.block.stdout).length +
+      utf8.encode(entry.block.stderr).length;
 }
 
 class _CommandEntry {

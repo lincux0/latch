@@ -272,6 +272,25 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     );
   }
 
+  Future<void> _refreshSessions() async {
+    if (_loadingSessions || _attaching) {
+      return;
+    }
+    final generation = _selectionGeneration;
+    if (mounted) {
+      setState(() {
+        _loadingSessions = true;
+        _agentSessionsError = null;
+        _conversationError = null;
+      });
+    }
+    await _loadAgentInternal(
+      _selectedAgent,
+      preferredSessionId: _activeAgentSession?.id,
+      generation: generation,
+    );
+  }
+
   Future<void> _selectAgent(AgentCli agent) async {
     final generation = ++_selectionGeneration;
     _cancelAgentSubscription();
@@ -314,15 +333,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         _loadingSessions = true;
         _error = null;
         _agentSessionsError = null;
-        _agentSessions = const <AgentSessionView>[];
-        _activeAgentSession = null;
-        _attaching = false;
-        _attached = false;
-        _waitingForReattach = false;
-        _autoReattachAvailable = true;
-        _loadingConversation = false;
-        _conversationError = null;
-        _prompt = null;
       });
     }
     final gateway = ref.read(hostConsoleGatewayProvider);
@@ -339,6 +349,15 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     if (!_isCurrent(generation)) {
       return;
     }
+    if (loadError != null) {
+      if (mounted) {
+        setState(() {
+          _agentSessionsError = loadError.toString();
+          _loadingSessions = false;
+        });
+      }
+      return;
+    }
     AgentSessionView? selected;
     if (preferredSessionId != null) {
       for (final session in sessions) {
@@ -351,10 +370,23 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     selected ??= sessions.isNotEmpty ? sessions.first : null;
     setState(() {
       _agentSessions = sessions;
-      _agentSessionsError = loadError?.toString();
+      _agentSessionsError = null;
       _loadingSessions = false;
     });
     if (selected == null) {
+      if (mounted) {
+        setState(() {
+          _activeAgentSession = null;
+          _conversation = const <AgentConversationMessageView>[];
+          _conversationError = null;
+          _loadingConversation = false;
+          _prompt = null;
+          _attaching = false;
+          _attached = false;
+          _waitingForReattach = false;
+        });
+      }
+      await _invalidateAttachment();
       try {
         await ref
             .read(agentLastViewedStoreProvider)
@@ -736,48 +768,190 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         (settings) => settings.collapseAgentWorkProcess,
       ),
     );
-    return Column(
-      children: <Widget>[
-        _buildTopBar(context),
-        if (_error != null)
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              0,
-              AppSpacing.md,
-              AppSpacing.xs,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact =
+            constraints.maxHeight.isFinite && constraints.maxHeight < 420;
+        final hideTopBar =
+            constraints.maxHeight.isFinite && constraints.maxHeight < 200;
+        return Column(
+          children: <Widget>[
+            if (!hideTopBar)
+              compact ? _buildCompactTopBar(context) : _buildTopBar(context),
+            if (_error != null)
+              Container(
+                width: double.infinity,
+                margin: EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  compact ? 4 : AppSpacing.xs,
+                ),
+                padding: EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: compact ? 4 : AppSpacing.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.danger.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  _error!,
+                  maxLines: compact ? 1 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.latchText.bodySmall?.copyWith(
+                    color: colors.danger,
+                  ),
+                ),
+              ),
+            Expanded(
+              child: ClipRect(
+                child: _assistView
+                    ? _buildAssistView(
+                        context,
+                        showWorkProcess: showWorkProcess,
+                        collapseWorkProcess: collapseWorkProcess,
+                      )
+                    : _buildTerminalView(context),
+              ),
             ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: AppSpacing.xs,
-            ),
-            decoration: BoxDecoration(
-              color: colors.danger.withValues(alpha: 0.10),
+            if (_prompt != null)
+              _buildApprovalBar(context, _prompt!, compact: compact),
+            if (!_assistView && !compact) _buildShortcutBar(context),
+            _buildInputDock(context, compact: compact),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildCompactTopBar(BuildContext context) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    final active = _activeAgentSession;
+    final title =
+        active?.title ??
+        (_loadingSessions
+            ? '正在加载会话…'
+            : _agentSessions.isEmpty
+            ? '暂无 ${_selectedAgent.label} 会话'
+            : '${_selectedAgent.label} 会话');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.md, 2, AppSpacing.md, 2),
+      child: Row(
+        children: <Widget>[
+          PopupMenuButton<AgentCli>(
+            key: const ValueKey<String>('agent-selector'),
+            tooltip: '选择 Agent',
+            elevation: 0,
+            shadowColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            color: colors.floatingSurface,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: colors.hairline),
             ),
-            child: Text(
-              _error!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: context.latchText.bodySmall?.copyWith(
-                color: colors.danger,
+            onSelected: (agent) => unawaited(_selectAgent(agent)),
+            itemBuilder: (context) => <PopupMenuEntry<AgentCli>>[
+              for (final agent in AgentCli.values)
+                PopupMenuItem<AgentCli>(
+                  key: ValueKey<String>('agent-option-${agent.id}'),
+                  value: agent,
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        _iconForAgent(agent),
+                        size: 18,
+                        color: agent == _selectedAgent
+                            ? colors.accent
+                            : colors.textSecondary,
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(agent.label),
+                    ],
+                  ),
+                ),
+            ],
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: colors.surfaceRaised,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    _iconForAgent(_selectedAgent),
+                    size: 15,
+                    color: colors.accent,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    _selectedAgent.label,
+                    key: const ValueKey<String>('agent-selector-label'),
+                    style: text.titleMedium?.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.arrow_drop_down_rounded,
+                    size: 18,
+                    color: colors.textSecondary,
+                  ),
+                ],
               ),
             ),
           ),
-        Expanded(
-          child: _assistView
-              ? _buildAssistView(
-                  context,
-                  showWorkProcess: showWorkProcess,
-                  collapseWorkProcess: collapseWorkProcess,
-                )
-              : _buildTerminalView(context),
-        ),
-        if (_prompt != null) _buildApprovalBar(context, _prompt!),
-        if (!_assistView) _buildShortcutBar(context),
-        _buildInputDock(context),
-      ],
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: const ValueKey<String>('agent-session-title-button'),
+                borderRadius: BorderRadius.circular(AppRadii.control),
+                onTap: _loadingSessions ? null : _openSessionPicker,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 8,
+                    horizontal: 4,
+                  ),
+                  child: Text(
+                    title,
+                    key: const ValueKey<String>('agent-session-title'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleMedium?.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const ValueKey<String>('agent-refresh-sessions'),
+            tooltip: '刷新会话',
+            onPressed: _loadingSessions || _attaching ? null : _refreshSessions,
+            style: IconButton.styleFrom(
+              backgroundColor: colors.surfaceRaised,
+              foregroundColor: colors.textSecondary,
+              disabledBackgroundColor: colors.surfaceRaised.withValues(
+                alpha: 0.5,
+              ),
+              minimumSize: const Size(36, 36),
+              padding: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+          ),
+        ],
+      ),
     );
   }
 
@@ -895,7 +1069,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               IconButton(
                 key: const ValueKey<String>('agent-refresh-sessions'),
                 tooltip: '刷新会话',
-                onPressed: _loadingSessions || _attaching ? null : _bootstrap,
+                onPressed: _loadingSessions || _attaching
+                    ? null
+                    : _refreshSessions,
                 style: IconButton.styleFrom(
                   backgroundColor: colors.surfaceRaised,
                   foregroundColor: colors.textSecondary,
@@ -1092,39 +1268,99 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               (message.reasoning.isNotEmpty || message.toolCalls.isNotEmpty);
         })
         .toList(growable: false);
+    final refreshError = _conversationError ?? _agentSessionsError;
     if (visibleMessages.isEmpty) {
-      return const EmptyState(
-        icon: Icons.forum_outlined,
-        title: '暂无对话消息',
-        message: '在下方输入指令开始对话。',
+      return Column(
+        children: <Widget>[
+          if (refreshError != null)
+            _buildRefreshErrorBanner(context, refreshError),
+          const Expanded(
+            child: EmptyState(
+              icon: Icons.forum_outlined,
+              title: '暂无对话消息',
+              message: '在下方输入指令开始对话。',
+            ),
+          ),
+        ],
       );
     }
-    return ListView.separated(
-      key: const ValueKey<String>('agent-conversation-list'),
-      controller: _conversationScrollController,
-      padding: const EdgeInsets.fromLTRB(
+    return Column(
+      children: <Widget>[
+        if (refreshError != null)
+          _buildRefreshErrorBanner(context, refreshError),
+        Expanded(
+          child: ListView.separated(
+            key: const ValueKey<String>('agent-conversation-list'),
+            controller: _conversationScrollController,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.sm,
+              AppSpacing.md,
+              AppSpacing.md,
+            ),
+            itemCount: visibleMessages.length,
+            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (context, index) {
+              final message = visibleMessages[index];
+              return message.isUser
+                  ? _UserBubble(
+                      key: ValueKey<String>('agent-user-${message.id}'),
+                      text: message.text,
+                    )
+                  : _AssistantMessageCard(
+                      key: ValueKey<String>('agent-assistant-${message.id}'),
+                      message: message,
+                      agentLabel: _selectedAgent.label,
+                      showWorkProcess: showWorkProcess,
+                      collapseWorkProcess: collapseWorkProcess,
+                    );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRefreshErrorBanner(BuildContext context, String message) {
+    final colors = context.latchColors;
+    return Container(
+      key: const ValueKey<String>('agent-refresh-error'),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(
         AppSpacing.md,
-        AppSpacing.sm,
+        AppSpacing.xs,
         AppSpacing.md,
-        AppSpacing.md,
+        0,
       ),
-      itemCount: visibleMessages.length,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (context, index) {
-        final message = visibleMessages[index];
-        return message.isUser
-            ? _UserBubble(
-                key: ValueKey<String>('agent-user-${message.id}'),
-                text: message.text,
-              )
-            : _AssistantMessageCard(
-                key: ValueKey<String>('agent-assistant-${message.id}'),
-                message: message,
-                agentLabel: _selectedAgent.label,
-                showWorkProcess: showWorkProcess,
-                collapseWorkProcess: collapseWorkProcess,
-              );
-      },
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: colors.warning.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(Icons.warning_amber_rounded, size: 16, color: colors.warning),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(
+              '刷新失败：$message',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.latchText.bodySmall?.copyWith(
+                color: colors.warning,
+              ),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey<String>('agent-refresh-retry'),
+            onPressed: _refreshSessions,
+            child: const Text('重试'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1173,9 +1409,81 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     );
   }
 
-  Widget _buildApprovalBar(BuildContext context, AgentPromptView prompt) {
+  Widget _buildApprovalBar(
+    BuildContext context,
+    AgentPromptView prompt, {
+    bool compact = false,
+  }) {
     final colors = context.latchColors;
     final text = context.latchText;
+    if (compact) {
+      return Container(
+        key: const ValueKey<String>('agent-approval-bar'),
+        margin: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(
+            colors.warning.withValues(alpha: colors.isDark ? 0.10 : 0.08),
+            colors.floatingSurface,
+          ),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: AppShadows.floating(context),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.verified_outlined, size: 16, color: colors.warning),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                '${prompt.promptType} · ${prompt.summary}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodySmall?.copyWith(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            FilledButton(
+              key: const ValueKey<String>('agent-approve-button'),
+              onPressed: _canSendInput ? () => _respondPrompt('approve') : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.success,
+                foregroundColor: colors.background,
+                minimumSize: const Size(48, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: const Text('批准'),
+            ),
+            const SizedBox(width: 4),
+            OutlinedButton(
+              key: const ValueKey<String>('agent-reject-button'),
+              onPressed: _canSendInput ? () => _respondPrompt('reject') : null,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(48, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: const Text('拒绝'),
+            ),
+            const SizedBox(width: 4),
+            OutlinedButton(
+              key: const ValueKey<String>('agent-terminate-button'),
+              onPressed: _canSendInput
+                  ? () => _respondPrompt('terminate')
+                  : null,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: colors.danger.withValues(alpha: 0.10),
+                foregroundColor: colors.danger,
+                minimumSize: const Size(48, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: const Text('终止'),
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       key: const ValueKey<String>('agent-approval-bar'),
       margin: const EdgeInsets.fromLTRB(
@@ -1287,11 +1595,11 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       ('esc', 'Esc', <int>[0x1b]),
       ('ctrl-c', '^C', <int>[0x03]),
       ('tab', 'Tab', <int>[0x09]),
-      ('shift-tab', '⇧Tab', <int>[0x1b, 0x5b, 0x5a]),
       ('up', '↑', <int>[0x1b, 0x5b, 0x41]),
       ('down', '↓', <int>[0x1b, 0x5b, 0x42]),
       ('left', '←', <int>[0x1b, 0x5b, 0x44]),
       ('right', '→', <int>[0x1b, 0x5b, 0x43]),
+      ('shift-tab', '⇧Tab', <int>[0x1b, 0x5b, 0x5a]),
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -1307,32 +1615,39 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
           child: Container(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.xs,
-              vertical: 6,
+              vertical: 5,
             ),
             decoration: BoxDecoration(
               color: colors.surface.withValues(alpha: 0.84),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Row(
-              children: <Widget>[
-                for (final entry in entries)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: SingleChildScrollView(
+              key: const ValueKey<String>('agent-shortcut-scroll'),
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  for (
+                    var index = 0;
+                    index < entries.length;
+                    index++
+                  ) ...<Widget>[
+                    if (index > 0) const SizedBox(width: AppSpacing.xs),
+                    SizedBox(
+                      height: 42,
                       child: TextButton(
-                        key: ValueKey<String>('shortcut-${entry.$1}'),
+                        key: ValueKey<String>('shortcut-${entries[index].$1}'),
                         onPressed: _canSendInput
-                            ? () => _sendRaw(entry.$3)
+                            ? () => _sendRaw(entries[index].$3)
                             : null,
                         style: TextButton.styleFrom(
                           backgroundColor: colors.surfaceRaised.withValues(
                             alpha: 0.9,
                           ),
                           foregroundColor: colors.textPrimary,
-                          minimumSize: const Size(0, 36),
-                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(56, 42),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           textStyle: AppTextStyles.mono(
-                            size: 11.5,
+                            size: 12,
                             weight: FontWeight.w600,
                             color: colors.textPrimary,
                           ),
@@ -1340,11 +1655,12 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        child: Text(entry.$2),
+                        child: Text(entries[index].$2),
                       ),
                     ),
-                  ),
-              ],
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1352,20 +1668,20 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     );
   }
 
-  Widget _buildInputDock(BuildContext context) {
+  Widget _buildInputDock(BuildContext context, {bool compact = false}) {
     final colors = context.latchColors;
     final text = context.latchText;
     final hasText = _inputController.text.trim().isNotEmpty;
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(
+      minimum: EdgeInsets.fromLTRB(
         AppSpacing.sm,
-        AppSpacing.xs,
+        compact ? 2 : AppSpacing.xs,
         AppSpacing.sm,
-        AppSpacing.xs,
+        compact ? 2 : AppSpacing.xs,
       ),
       child: Container(
-        padding: const EdgeInsets.all(AppSpacing.xs),
+        padding: EdgeInsets.all(compact ? 4 : AppSpacing.xs),
         decoration: BoxDecoration(
           color: colors.surface,
           borderRadius: BorderRadius.circular(AppRadii.card),
@@ -1385,7 +1701,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                   controller: _inputController,
                   enabled: _canSendInput,
                   minLines: 1,
-                  maxLines: 5,
+                  maxLines: compact ? 2 : 5,
                   keyboardType: TextInputType.multiline,
                   style: text.bodyLarge?.copyWith(
                     color: colors.textPrimary,
@@ -1397,9 +1713,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(
+                    contentPadding: EdgeInsets.symmetric(
                       horizontal: AppSpacing.sm,
-                      vertical: 10,
+                      vertical: compact ? 8 : 10,
                     ),
                   ),
                 ),

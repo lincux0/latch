@@ -156,11 +156,10 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
         ) /
         1000;
     final runtime = ref.watch(hostConnectionProvider)[widget.host.id];
-    final online =
-        runtime?.status.phase == HostConnectionPhase.connected ||
-        _latest != null;
+    final online = runtime?.status.phase == HostConnectionPhase.connected;
     final latest = _latest;
     final history = _history;
+    final timestamps = history.map((metrics) => metrics.timestamp).toList();
 
     final cpuSeries = history.map((m) => m.cpuUsagePercent).toList();
     final memSeries = history.map((m) => m.memoryPercent).toList();
@@ -226,6 +225,21 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                         ),
                       ],
                     ),
+                    if (latest != null) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        '最后采样 ${_formatClock(latest.timestamp)}',
+                        key: const ValueKey<String>('monitor-last-updated'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.mono(
+                          size: 10.5,
+                          color: _error != null
+                              ? colors.warning
+                              : colors.textMuted,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -265,6 +279,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                   ? '等待采样'
                   : 'Load ${latest.loadAvg1m.toStringAsFixed(2)} · 1m',
               values: cpuSeries,
+              timestamps: timestamps,
               maxY: 100,
               sampleIntervalSeconds: sampleIntervalSeconds,
               onTap: () => _openDetails('CPU 与 Top 进程'),
@@ -282,6 +297,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                   : '${latest.memUsedMb} / ${latest.memTotalMb} MB\nSwap ${latest.swapUsedMb} MB',
               subtitleMaxLines: 2,
               values: memSeries,
+              timestamps: timestamps,
               maxY: 100,
               sampleIntervalSeconds: sampleIntervalSeconds,
               onTap: () => _openDetails('内存与 Top 进程'),
@@ -296,6 +312,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                   : '${latest.diskRootPercent.toStringAsFixed(1)}%',
               subtitle: '根分区 /',
               values: diskSeries,
+              timestamps: timestamps,
               maxY: 100,
               sampleIntervalSeconds: sampleIntervalSeconds,
               onTap: () => _openDetails('磁盘与监听端口'),
@@ -312,6 +329,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                   ? '等待采样'
                   : '↓ ${_formatRate(latest.netRxKbps)}  ↑ ${_formatRate(latest.netTxKbps)}',
               values: netSeries,
+              timestamps: timestamps,
               sampleIntervalSeconds: sampleIntervalSeconds,
               onTap: () => _openDetails('网络与监听端口'),
             ),
@@ -385,6 +403,11 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
     }
     return kbps.toStringAsFixed(1);
   }
+
+  static String _formatClock(DateTime time) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(time.hour)}:${two(time.minute)}:${two(time.second)}';
+  }
 }
 
 class _MetricCard extends StatelessWidget {
@@ -396,6 +419,7 @@ class _MetricCard extends StatelessWidget {
     required this.value,
     required this.subtitle,
     required this.values,
+    required this.timestamps,
     required this.sampleIntervalSeconds,
     required this.onTap,
     this.maxY,
@@ -408,6 +432,7 @@ class _MetricCard extends StatelessWidget {
   final String value;
   final String subtitle;
   final List<double> values;
+  final List<DateTime> timestamps;
   final double sampleIntervalSeconds;
   final double? maxY;
   final VoidCallback onTap;
@@ -476,6 +501,7 @@ class _MetricCard extends StatelessWidget {
           Expanded(
             child: MetricSparkline(
               values: values,
+              timestamps: timestamps,
               color: color,
               maxY: maxY,
               sampleIntervalSeconds: sampleIntervalSeconds,

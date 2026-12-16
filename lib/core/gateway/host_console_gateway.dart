@@ -18,7 +18,9 @@ class SystemMetricsView {
 
   factory SystemMetricsView.fromBridge(frb_types.SystemMetrics metrics) {
     return SystemMetricsView(
-      timestamp: DateTime.now(),
+      timestamp: DateTime.fromMillisecondsSinceEpoch(
+        metrics.timestampMs.toInt(),
+      ),
       cpuUsagePercent: metrics.cpuUsagePercent,
       loadAvg1m: metrics.loadAvg1M,
       memUsedMb: metrics.memUsedMb.toInt(),

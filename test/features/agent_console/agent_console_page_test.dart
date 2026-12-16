@@ -1097,4 +1097,148 @@ void main() {
       expect(gateway.sentAttachmentIds.last, attachmentId);
     },
   );
+
+  testWidgets('conversation refresh failure keeps messages and exposes retry', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+    gateway.conversationMessages = const <AgentConversationMessageView>[
+      AgentConversationMessageView(
+        id: 'keep-1',
+        role: 'user',
+        text: '保留的对话内容',
+        toolCalls: <AgentToolCallView>[],
+        timestampMs: 100,
+      ),
+    ];
+    await pumpAgent(tester);
+    await pumpUntil(tester, () => find.text('保留的对话内容').evaluate().isNotEmpty);
+
+    gateway.conversationError = StateError('probe parse failed');
+    gateway.emitAgentEvent(
+      const AgentEventView(
+        kind: AgentEventKind.outputSummary,
+        summary: 'summary',
+        diff: 'diff',
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+
+    expect(find.text('保留的对话内容'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('agent-refresh-error')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('probe parse failed'), findsOneWidget);
+
+    gateway.conversationError = null;
+    await tester.tap(find.byKey(const ValueKey<String>('agent-refresh-retry')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      find.byKey(const ValueKey<String>('agent-refresh-error')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('session list refresh failure keeps active session content', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+    gateway.conversationMessages = const <AgentConversationMessageView>[
+      AgentConversationMessageView(
+        id: 'keep-2',
+        role: 'assistant',
+        text: '已有助手回复',
+        toolCalls: <AgentToolCallView>[],
+        timestampMs: 100,
+      ),
+    ];
+    await pumpAgent(tester);
+    await pumpUntil(tester, () => find.text('已有助手回复').evaluate().isNotEmpty);
+    expect(gateway.attachedAttachmentIds, hasLength(1));
+
+    gateway.agentListError = StateError('list probe failed');
+    await tester.tap(
+      find.byKey(const ValueKey<String>('agent-refresh-sessions')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('已有助手回复'), findsOneWidget);
+    expect(find.text('修复登录流程'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('agent-refresh-error')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('list probe failed'), findsOneWidget);
+    expect(gateway.attachedAttachmentIds, hasLength(1));
+  });
+
+  testWidgets('compact keyboard height keeps approval actionable', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+    gateway.conversationMessages = const <AgentConversationMessageView>[
+      AgentConversationMessageView(
+        id: 'c1',
+        role: 'user',
+        text: '正文',
+        toolCalls: <AgentToolCallView>[],
+        timestampMs: 100,
+      ),
+    ];
+    await pumpAgent(tester, size: const Size(800, 300));
+    gateway.emitAgentEvent(
+      const AgentEventView(
+        kind: AgentEventKind.promptDetected,
+        promptType: 'yes_no',
+        summary: 'Allow this tool to run command? [y/N]',
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(const ValueKey<String>('agent-approval-bar')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('agent-tab-assist')),
+      findsNothing,
+    );
+    final approve = find.byKey(const ValueKey<String>('agent-approve-button'));
+    expect(tester.getRect(approve).bottom, lessThanOrEqualTo(300));
+    expect(tester.widget<FilledButton>(approve).onPressed, isNotNull);
+    await tester.tap(approve);
+    await tester.pump();
+    expect(gateway.sentInputs.last.data, utf8.encode('y\r'));
+  });
+
+  testWidgets('terminal shortcut bar scrolls with comfortable touch targets', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+    await pumpAgent(tester, size: const Size(320, 800));
+    await tester.tap(find.byKey(const ValueKey<String>('agent-tab-terminal')));
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    final scroll = find.byKey(const ValueKey<String>('agent-shortcut-scroll'));
+    expect(scroll, findsOneWidget);
+    final esc = find.byKey(const ValueKey<String>('shortcut-esc'));
+    expect(tester.getSize(esc).width, greaterThanOrEqualTo(56));
+    expect(tester.getSize(esc).height, greaterThanOrEqualTo(42));
+    await tester.drag(scroll, const Offset(-260, 0));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('shortcut-shift-tab')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('shortcut-shift-tab')));
+    await tester.pump();
+    expect(gateway.sentInputs.last.data, <int>[27, 91, 90]);
+  });
 }

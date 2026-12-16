@@ -120,4 +120,19 @@ void main() {
     expect(block.failed, isTrue);
     expect(block.combinedOutput, 'out\nerr');
   });
+  test('maps bridge metrics timestamp from rust timestampMs', () {
+    final metrics = frb_types.SystemMetrics(
+      timestampMs: 1700000000123,
+      cpuUsagePercent: 1,
+      loadAvg1M: 2,
+      memUsedMb: BigInt.from(3),
+      memTotalMb: BigInt.from(4),
+      swapUsedMb: BigInt.from(5),
+      diskRootPercent: 6,
+      netRxKbps: 7,
+      netTxKbps: 8,
+    );
+    final view = SystemMetricsView.fromBridge(metrics);
+    expect(view.timestamp.millisecondsSinceEpoch, 1700000000123);
+  });
 }

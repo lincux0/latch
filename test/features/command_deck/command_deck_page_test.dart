@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -388,5 +389,67 @@ void main() {
 
     expect(gateway.executed.single.command, 'rm -rf /srv');
     expect(gateway.executed.single.confirmed, isTrue);
+  });
+
+  testWidgets('editing the command draft while running keeps the new text', (
+    tester,
+  ) async {
+    gateway.commandResults['first'] = const CommandBlockView(
+      command: 'first',
+      exitCode: 0,
+      stdout: 'done',
+      stderr: '',
+      durationMs: 5,
+      truncated: false,
+    );
+    final gate = Completer<void>();
+    gateway.executeGate = gate;
+    await pumpDeck(tester);
+
+    final field = find.byKey(const ValueKey<String>('command-input-field'));
+    await tester.enterText(field, 'first');
+    await tester.tap(find.byKey(const ValueKey<String>('run-command-button')));
+    await tester.pump();
+    await tester.enterText(field, 'second draft');
+    await tester.pump();
+
+    gate.complete();
+    await pumpSheet(tester);
+
+    expect(tester.widget<TextField>(field).controller!.text, 'second draft');
+    expect(
+      find.byKey(const ValueKey<String>('command-block-1')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('history trims oldest entries and shows a clear notice', (
+    tester,
+  ) async {
+    for (var i = 1; i <= 21; i++) {
+      gateway.commandResults['cmd$i'] = CommandBlockView(
+        command: 'cmd$i',
+        exitCode: 0,
+        stdout: 'out$i',
+        stderr: '',
+        durationMs: 1,
+        truncated: false,
+      );
+    }
+    await pumpDeck(tester);
+    for (var i = 1; i <= 21; i++) {
+      await runCommand(tester, 'cmd$i');
+    }
+
+    expect(
+      find.byKey(const ValueKey<String>('command-history-trimmed-notice')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('已清理 1 条较早命令输出'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('command-block-1')), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('command-block-21')),
+      findsOneWidget,
+    );
   });
 }

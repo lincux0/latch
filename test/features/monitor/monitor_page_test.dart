@@ -7,13 +7,35 @@ import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
 import 'package:latch/core/settings/app_settings.dart';
 import 'package:latch/core/theme/app_theme.dart';
+import 'package:latch/features/hosts/models/host_connection.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
+import 'package:latch/features/hosts/state/host_controllers.dart';
 import 'package:latch/features/monitor/presentation/monitor_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/console_fakes.dart';
 
-final DateTime _fixedTime = DateTime(2026, 1, 1);
+final DateTime _fixedTime = DateTime(2026, 1, 1, 12, 34, 56);
+
+class _TestHostConnectionController extends HostConnectionController {
+  void setPhase(String hostId, HostConnectionPhase phase) {
+    final status = switch (phase) {
+      HostConnectionPhase.disconnected =>
+        const HostConnectionStatus.disconnected(),
+      HostConnectionPhase.connecting => const HostConnectionStatus.connecting(),
+      HostConnectionPhase.connected => const HostConnectionStatus.connected(),
+      HostConnectionPhase.reconnecting =>
+        const HostConnectionStatus.reconnecting(),
+      HostConnectionPhase.failed => const HostConnectionStatus.failed(
+        reason: 'failed',
+      ),
+    };
+    state = <String, HostRuntime>{
+      ...state,
+      hostId: HostRuntime(status: status),
+    };
+  }
+}
 
 void main() {
   late FakeHostConsoleGateway gateway;
@@ -27,8 +49,8 @@ void main() {
     osTag: 'Ubuntu 24.04',
   );
 
-  final metrics = SystemMetricsView(
-    timestamp: _fixedTime,
+  SystemMetricsView metricsAt(DateTime time) => SystemMetricsView(
+    timestamp: time,
     cpuUsagePercent: 25,
     loadAvg1m: 0.42,
     memUsedMb: 1024,
@@ -38,6 +60,8 @@ void main() {
     netRxKbps: 8.2,
     netTxKbps: 16.4,
   );
+
+  final metrics = metricsAt(_fixedTime);
 
   setUp(() {
     gateway = FakeHostConsoleGateway();
@@ -56,6 +80,9 @@ void main() {
       ProviderScope(
         overrides: [
           hostConsoleGatewayProvider.overrideWithValue(gateway),
+          hostConnectionProvider.overrideWith(
+            _TestHostConnectionController.new,
+          ),
           secureKeyValueStoreProvider.overrideWithValue(
             InMemorySecureKeyValueStore(),
           ),
@@ -72,14 +99,24 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
+  _TestHostConnectionController connectionOf(WidgetTester tester) {
+    return ProviderScope.containerOf(tester.element(find.byType(MonitorPage)))
+            .read(hostConnectionProvider.notifier)
+        as _TestHostConnectionController;
+  }
+
   testWidgets('renders bento metrics, uptime and service pills', (
     tester,
   ) async {
     await pumpMonitor(tester);
+    connectionOf(tester).setPhase(host.id, HostConnectionPhase.connected);
+    await tester.pump();
     gateway.emitMetrics(metrics);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
+    expect(find.text('在线'), findsOneWidget);
+    expect(find.text('最后采样 12:34:56'), findsOneWidget);
     expect(find.text('东京生产'), findsOneWidget);
     expect(find.text('deploy@203.0.113.10:22'), findsNothing);
     final nameRect = tester.getRect(find.text('东京生产'));
@@ -207,30 +244,57 @@ void main() {
     expect(gateway.metricsHasListener, isFalse);
   });
 
-  testWidgets('sparkline x-axis divisions adapt to existing sample count', (
-    tester,
-  ) async {
-    await pumpMonitor(tester);
-    gateway.emitMetrics(metrics);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    var chart = tester.widgetList<LineChart>(find.byType(LineChart)).first;
-    expect(chart.data.maxX, 1);
-    expect(chart.data.titlesData.bottomTitles.sideTitles.showTitles, isFalse);
-
-    for (var i = 0; i < 4; i++) {
+  testWidgets(
+    'old samples stay visible but offline when controller is not connected',
+    (tester) async {
+      await pumpMonitor(tester);
       gateway.emitMetrics(metrics);
-    }
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('离线'), findsOneWidget);
+      expect(find.text('25.0%'), findsOneWidget);
+      expect(find.text('最后采样 12:34:56'), findsOneWidget);
 
-    chart = tester.widgetList<LineChart>(find.byType(LineChart)).first;
-    expect(chart.data.maxX, 4);
-    final sideTitles = chart.data.titlesData.bottomTitles.sideTitles;
-    expect(sideTitles.showTitles, isTrue);
-    expect(sideTitles.interval, closeTo(2, 0.001));
-    expect(find.text('0s'), findsWidgets);
-    expect(find.text('-12s'), findsWidgets);
-  });
+      connectionOf(tester).setPhase(host.id, HostConnectionPhase.connected);
+      await tester.pump();
+      expect(find.text('在线'), findsOneWidget);
+
+      connectionOf(tester).setPhase(host.id, HostConnectionPhase.reconnecting);
+      await tester.pump();
+      expect(find.text('离线'), findsOneWidget);
+      expect(find.text('25.0%'), findsOneWidget);
+      expect(find.text('最后采样 12:34:56'), findsOneWidget);
+
+      gateway.emitMetricsError(StateError('monitor probe failed'));
+      await tester.pump();
+      expect(find.textContaining('监控流中断'), findsOneWidget);
+      expect(find.text('最后采样 12:34:56'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'sparkline x-axis uses metric timestamps including half seconds',
+    (tester) async {
+      await pumpMonitor(tester);
+      gateway.emitMetrics(metricsAt(DateTime(2026, 1, 1, 12, 0, 0)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      var chart = tester.widgetList<LineChart>(find.byType(LineChart)).first;
+      expect(chart.data.maxX, 1);
+      expect(chart.data.titlesData.bottomTitles.sideTitles.showTitles, isFalse);
+
+      gateway.emitMetrics(metricsAt(DateTime(2026, 1, 1, 12, 0, 0, 500)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      chart = tester.widgetList<LineChart>(find.byType(LineChart)).first;
+      expect(chart.data.maxX, closeTo(0.5, 0.001));
+      final sideTitles = chart.data.titlesData.bottomTitles.sideTitles;
+      expect(sideTitles.showTitles, isTrue);
+      expect(sideTitles.interval, closeTo(0.5, 0.001));
+      expect(find.text('-0.5s'), findsWidgets);
+      expect(find.text('0s'), findsWidgets);
+    },
+  );
 }
