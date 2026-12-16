@@ -279,6 +279,7 @@ jobs:
           sleep 1
           rm -rf "$ANDROID_NDK_HOME" "$ANDROID_NDK_ROOT" /home/runner/.cargo/registry /home/runner/.cargo/git rust/target /home/runner/.pub-cache build || true
           rm -rf /home/runner/.gradle || true
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
           mkdir -p build/app/outputs/flutter-apk
           mv /tmp/latch-apk/app-release.apk build/app/outputs/flutter-apk/app-release.apk
           df -h
@@ -299,6 +300,7 @@ jobs:
           cores: 2
           ram-size: 2048M
           disk-size: 2048M
+          emulator-boot-timeout: 300
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: ./tool/smoke_test_android_apk.sh build/app/outputs/flutter-apk/app-release.apk build/smoke
