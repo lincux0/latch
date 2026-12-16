@@ -48,13 +48,14 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           ),
         ),
         actions: <Widget>[
-          IconButton(
+          _AppBarAction(
             key: const ValueKey<String>('settings-button'),
             tooltip: '设置',
             onPressed: () => _openSettings(),
-            icon: const Icon(Icons.settings_outlined),
+            icon: const Icon(Icons.settings_outlined, size: 20),
           ),
-          IconButton(
+          const SizedBox(width: AppSpacing.xs),
+          _AppBarAction(
             key: const ValueKey<String>('connect-all-hosts-button'),
             tooltip: '连接全部 VPS',
             onPressed: _connectingAll || hosts == null || hosts.isEmpty
@@ -66,7 +67,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.hub_rounded),
+                : const Icon(Icons.hub_rounded, size: 20),
           ),
           const SizedBox(width: AppSpacing.xs),
         ],
@@ -360,5 +361,39 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+
+class _AppBarAction extends StatelessWidget {
+  const _AppBarAction({
+    super.key,
+    required this.tooltip,
+    required this.onPressed,
+    required this.icon,
+  });
+
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final Widget icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: colors.surfaceRaised,
+        foregroundColor: colors.textPrimary,
+        disabledBackgroundColor: colors.surfaceRaised.withValues(alpha: 0.5),
+        minimumSize: const Size(40, 40),
+        padding: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
+      ),
+      icon: icon,
+    );
   }
 }

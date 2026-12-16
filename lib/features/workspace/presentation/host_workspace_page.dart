@@ -75,23 +75,37 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
         actions: <Widget>[
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.md),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                StatusPulseDot(
-                  color: online ? colors.success : colors.textMuted,
-                  active: online,
-                  size: 8,
-                  semanticLabel: statusLabel,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
                 ),
-                const SizedBox(width: AppSpacing.xxs),
-                Text(
-                  statusLabel,
-                  style: text.bodySmall?.copyWith(
-                    color: online ? colors.success : colors.textMuted,
-                  ),
+                decoration: BoxDecoration(
+                  color: (online ? colors.success : colors.textMuted)
+                      .withValues(alpha: 0.11),
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
                 ),
-              ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    StatusPulseDot(
+                      color: online ? colors.success : colors.textMuted,
+                      active: online,
+                      size: 7,
+                      semanticLabel: statusLabel,
+                    ),
+                    const SizedBox(width: 2),
+                    Text(
+                      statusLabel,
+                      style: text.bodySmall?.copyWith(
+                        color: online ? colors.success : colors.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -110,29 +124,52 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
-            key: ValueKey<String>('workspace-tab-monitor'),
-            icon: Icon(Icons.monitor_heart_outlined),
-            selectedIcon: Icon(Icons.monitor_heart_rounded),
-            label: '监控',
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          0,
+          AppSpacing.md,
+          AppSpacing.xs,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(AppRadii.sheet),
+            boxShadow: AppShadows.floating(context),
           ),
-          NavigationDestination(
-            key: ValueKey<String>('workspace-tab-command'),
-            icon: Icon(Icons.terminal_outlined),
-            selectedIcon: Icon(Icons.terminal_rounded),
-            label: '命令台',
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadii.sheet),
+            child: NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (index) =>
+                  setState(() => _index = index),
+              height: 64,
+              elevation: 0,
+              backgroundColor: Colors.transparent,
+              destinations: const <NavigationDestination>[
+                NavigationDestination(
+                  key: ValueKey<String>('workspace-tab-monitor'),
+                  icon: Icon(Icons.monitor_heart_outlined),
+                  selectedIcon: Icon(Icons.monitor_heart_rounded),
+                  label: '监控',
+                ),
+                NavigationDestination(
+                  key: ValueKey<String>('workspace-tab-command'),
+                  icon: Icon(Icons.terminal_outlined),
+                  selectedIcon: Icon(Icons.terminal_rounded),
+                  label: '命令台',
+                ),
+                NavigationDestination(
+                  key: ValueKey<String>('workspace-tab-agent'),
+                  icon: Icon(Icons.smart_toy_outlined),
+                  selectedIcon: Icon(Icons.smart_toy_rounded),
+                  label: 'Agent',
+                ),
+              ],
+            ),
           ),
-          NavigationDestination(
-            key: ValueKey<String>('workspace-tab-agent'),
-            icon: Icon(Icons.smart_toy_outlined),
-            selectedIcon: Icon(Icons.smart_toy_rounded),
-            label: 'Agent',
-          ),
-        ],
+        ),
       ),
     );
   }

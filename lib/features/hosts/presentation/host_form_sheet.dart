@@ -63,8 +63,8 @@ class _HostFormSheetState extends State<HostFormSheet> {
     final existing = widget.initialHost;
     final host = _hostController.text.trim();
     final port = int.parse(_portController.text.trim());
-    final endpointChanged = existing != null &&
-        (existing.host != host || existing.port != port);
+    final endpointChanged =
+        existing != null && (existing.host != host || existing.port != port);
     final profile = HostProfile(
       id: existing?.id ?? 'host-${DateTime.now().microsecondsSinceEpoch}',
       name: _nameController.text.trim(),
@@ -82,15 +82,15 @@ class _HostFormSheetState extends State<HostFormSheet> {
       credential = HostCredential(
         authMethod: _authMethod,
         secret: secret,
-        passphrase: _authMethod == HostAuthMethod.privateKey &&
+        passphrase:
+            _authMethod == HostAuthMethod.privateKey &&
                 _passphraseController.text.isNotEmpty
             ? _passphraseController.text
             : null,
       );
     }
-    Navigator.of(context).pop(
-      HostFormSubmission(profile: profile, credential: credential),
-    );
+    Navigator.of(context)
+        .pop(HostFormSubmission(profile: profile, credential: credential));
   }
 
   @override
@@ -129,8 +129,9 @@ class _HostFormSheetState extends State<HostFormSheet> {
                     labelText: '地址',
                     hintText: '203.0.113.10 或 vps.example.com',
                   ),
-                  validator: (value) =>
-                      (value == null || value.trim().isEmpty) ? '请输入主机地址' : null,
+                  validator: (value) => (value == null || value.trim().isEmpty)
+                      ? '请输入主机地址'
+                      : null,
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -183,7 +184,13 @@ class _HostFormSheetState extends State<HostFormSheet> {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          Text('认证方式', style: text.labelLarge),
+          Text(
+            '认证方式',
+            style: text.bodySmall?.copyWith(
+              color: context.latchColors.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           const SizedBox(height: AppSpacing.xs),
           Wrap(
             spacing: AppSpacing.xs,
@@ -239,17 +246,32 @@ class _HostFormSheetState extends State<HostFormSheet> {
             ),
           ],
           const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: <Widget>[
-              Icon(Icons.lock_outline_rounded, size: 16, color: context.latchColors.textMuted),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  '凭证仅写入系统安全存储，连接时需要通过生物识别验证。',
-                  style: text.bodySmall,
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: 10,
+            ),
+            decoration: BoxDecoration(
+              color: context.latchColors.surfaceRaised,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 16,
+                  color: context.latchColors.textSecondary,
                 ),
-              ),
-            ],
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    '凭证仅写入系统安全存储，连接时需要通过生物识别验证。',
+                    style: text.bodySmall,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.lg),
           FilledButton(

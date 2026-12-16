@@ -38,9 +38,11 @@ class HostCard extends StatelessWidget {
 
     return SurfaceCard(
       key: ValueKey<String>('host-card-${host.id}'),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.md,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -48,7 +50,12 @@ class HostCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              StatusPulseDot(color: tone, active: pulse, semanticLabel: label),
+              StatusPulseDot(
+                color: tone,
+                active: pulse,
+                size: 9,
+                semanticLabel: label,
+              ),
               const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: Row(
@@ -58,7 +65,9 @@ class HostCard extends StatelessWidget {
                         host.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: text.titleMedium,
+                        style: text.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.xs),
@@ -75,18 +84,23 @@ class HostCard extends StatelessWidget {
               PopupMenuButton<String>(
                 key: ValueKey<String>('host-menu-${host.id}'),
                 tooltip: '主机操作',
-                color: colors.surfaceRaised,
+                color: colors.floatingSurface,
                 padding: EdgeInsets.zero,
-                iconSize: 20,
+                iconSize: 18,
                 style: IconButton.styleFrom(
+                  backgroundColor: colors.surfaceRaised,
+                  foregroundColor: colors.textSecondary,
                   minimumSize: const Size(32, 32),
                   padding: EdgeInsets.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   visualDensity: VisualDensity.compact,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
                 ),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.control),
-                  side: BorderSide(color: colors.border),
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: colors.hairline),
                 ),
                 onSelected: (value) {
                   if (value == 'edit') {
@@ -100,9 +114,16 @@ class HostCard extends StatelessWidget {
                     value: 'edit',
                     child: Row(
                       children: <Widget>[
-                        const Icon(Icons.edit_outlined, size: 18),
+                        Icon(
+                          Icons.edit_outlined,
+                          size: 18,
+                          color: colors.textSecondary,
+                        ),
                         const SizedBox(width: AppSpacing.xs),
-                        const Text('编辑主机'),
+                        Text(
+                          '编辑主机',
+                          style: TextStyle(color: colors.textPrimary),
+                        ),
                       ],
                     ),
                   ),
@@ -131,11 +152,22 @@ class HostCard extends StatelessWidget {
           if (status.phase == HostConnectionPhase.failed &&
               status.reason != null) ...<Widget>[
             const SizedBox(height: AppSpacing.xs),
-            Text(
-              status.reason!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: text.bodySmall?.copyWith(color: colors.danger),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: colors.danger.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                status.reason!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodySmall?.copyWith(color: colors.danger),
+              ),
             ),
           ],
           const SizedBox(height: AppSpacing.xs),

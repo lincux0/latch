@@ -37,9 +37,8 @@ class TofuTrustSheet extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
-            color: colors.warning.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(AppRadii.control),
-            border: Border.all(color: colors.warning.withValues(alpha: 0.3)),
+            color: colors.warning.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -56,7 +55,13 @@ class TofuTrustSheet extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        Text('服务器主机指纹', style: text.bodySmall),
+        Text(
+          '服务器主机指纹',
+          style: text.bodySmall?.copyWith(
+            color: colors.textSecondary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         const SizedBox(height: AppSpacing.xs),
         Container(
           key: const ValueKey<String>('tofu-fingerprint-box'),
@@ -64,8 +69,7 @@ class TofuTrustSheet extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.sm),
           decoration: BoxDecoration(
             color: colors.codeBackground,
-            borderRadius: BorderRadius.circular(AppRadii.control),
-            border: Border.all(color: colors.border),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: SelectableText(
             fingerprint,
@@ -87,8 +91,12 @@ class TofuTrustSheet extends StatelessWidget {
         OutlinedButton.icon(
           key: const ValueKey<String>('tofu-reject-button'),
           onPressed: () => Navigator.of(context).pop(false),
-          icon: Icon(Icons.link_off_rounded, size: 18, color: colors.danger),
-          label: Text('拒绝并断开', style: TextStyle(color: colors.danger)),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: colors.danger.withValues(alpha: 0.10),
+            foregroundColor: colors.danger,
+          ),
+          icon: const Icon(Icons.link_off_rounded, size: 18),
+          label: const Text('拒绝并断开'),
         ),
       ],
     );
