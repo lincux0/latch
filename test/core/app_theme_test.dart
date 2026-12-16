@@ -32,6 +32,63 @@ void main() {
   });
 
   test(
+    'all palette, brightness and depth combinations meet WCAG AA contrast',
+    () {
+      for (final brightness in Brightness.values) {
+        for (final palette in LatchPalette.values) {
+          for (var step = 0; step <= 10; step++) {
+            final depth = step / 10;
+            final colors = LatchColors.resolve(
+              brightness,
+              palette: palette,
+              depth: depth,
+            );
+            final label = '$brightness/${palette.name}/${step * 10}%';
+            for (final background in <Color>[
+              colors.background,
+              colors.surface,
+              colors.surfaceRaised,
+              colors.accentSoft,
+            ]) {
+              expect(
+                _contrastRatio(colors.accent, background),
+                greaterThanOrEqualTo(4.5),
+                reason: 'accent contrast on $background at $label',
+              );
+            }
+            expect(
+              _contrastRatio(colors.onAccent, colors.accent),
+              greaterThanOrEqualTo(4.5),
+              reason: 'button text contrast at $label',
+            );
+            for (final background in <Color>[
+              colors.background,
+              colors.surface,
+              colors.surfaceRaised,
+            ]) {
+              expect(
+                _contrastRatio(colors.textPrimary, background),
+                greaterThanOrEqualTo(4.5),
+                reason: 'primary text at $label',
+              );
+              expect(
+                _contrastRatio(colors.textSecondary, background),
+                greaterThanOrEqualTo(4.5),
+                reason: 'secondary text at $label',
+              );
+              expect(
+                _contrastRatio(colors.textMuted, background),
+                greaterThanOrEqualTo(4.5),
+                reason: 'muted text at $label',
+              );
+            }
+          }
+        }
+      }
+    },
+  );
+
+  test(
     'palettes and depth produce distinct accents with readable foreground',
     () {
       final teal = LatchTheme.light().extension<LatchColors>()!;
@@ -68,4 +125,16 @@ void main() {
       );
     },
   );
+}
+
+double _contrastRatio(Color first, Color second) {
+  final firstLuminance = first.computeLuminance();
+  final secondLuminance = second.computeLuminance();
+  final lighter = firstLuminance > secondLuminance
+      ? firstLuminance
+      : secondLuminance;
+  final darker = firstLuminance > secondLuminance
+      ? secondLuminance
+      : firstLuminance;
+  return (lighter + 0.05) / (darker + 0.05);
 }

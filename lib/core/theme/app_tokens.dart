@@ -216,6 +216,46 @@ class LatchColors extends ThemeExtension<LatchColors> {
     overlay: Color(0xB30F172A),
   );
 
+  static const Color _darkOnAccent = Color(0xFF04211D);
+  static const Color _lightOnAccent = Color(0xFFFFFFFF);
+  static const double _minimumContrast = 4.55;
+
+  static double _contrastRatio(Color first, Color second) {
+    final firstLuminance = first.computeLuminance();
+    final secondLuminance = second.computeLuminance();
+    final lighter = firstLuminance > secondLuminance
+        ? firstLuminance
+        : secondLuminance;
+    final darker = firstLuminance > secondLuminance
+        ? secondLuminance
+        : firstLuminance;
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  static Color _onAccentFor(Color accent) {
+    return _contrastRatio(accent, _darkOnAccent) >=
+            _contrastRatio(accent, _lightOnAccent)
+        ? _darkOnAccent
+        : _lightOnAccent;
+  }
+
+  static Color _accentSoftFor(Color accent, LatchColors base) {
+    return Color.alphaBlend(
+      accent.withValues(alpha: base.isDark ? 0.18 : 0.14),
+      base.surface,
+    );
+  }
+
+  static bool _isAccessibleAccent(Color accent, LatchColors base) {
+    final accentSoft = _accentSoftFor(accent, base);
+    final onAccent = _onAccentFor(accent);
+    return _contrastRatio(onAccent, accent) >= _minimumContrast &&
+        _contrastRatio(accent, base.surface) >= _minimumContrast &&
+        _contrastRatio(accent, base.background) >= _minimumContrast &&
+        _contrastRatio(accent, base.surfaceRaised) >= _minimumContrast &&
+        _contrastRatio(accent, accentSoft) >= _minimumContrast;
+  }
+
   static LatchColors resolve(
     Brightness brightness, {
     LatchPalette palette = LatchPalette.teal,
@@ -230,18 +270,36 @@ class LatchColors extends ThemeExtension<LatchColors> {
         ? palette.darkAccent
         : palette.lightAccent;
     final hsl = HSLColor.fromColor(seed);
-    final adjusted = hsl
-        .withLightness(
-          (hsl.lightness + (0.5 - clamped) * 0.24).clamp(0.20, 0.86).toDouble(),
-        )
-        .toColor();
-    final onAccent = adjusted.computeLuminance() > 0.25
-        ? const Color(0xFF04211D)
-        : Colors.white;
-    final accentSoft = Color.alphaBlend(
-      adjusted.withValues(alpha: brightness == Brightness.dark ? 0.18 : 0.14),
-      base.surface,
-    );
+    var lightness = (hsl.lightness + (0.5 - clamped) * 0.24)
+        .clamp(0.20, 0.86)
+        .toDouble();
+    Color candidate(double value) =>
+        hsl.withLightness(value.clamp(0.0, 1.0).toDouble()).toColor();
+    if (!_isAccessibleAccent(candidate(lightness), base)) {
+      var low = brightness == Brightness.dark ? lightness : 0.0;
+      var high = brightness == Brightness.dark ? 1.0 : lightness;
+      for (var i = 0; i < 16; i++) {
+        final mid = (low + high) / 2;
+        final accessible = _isAccessibleAccent(candidate(mid), base);
+        if (brightness == Brightness.dark) {
+          if (accessible) {
+            high = mid;
+          } else {
+            low = mid;
+          }
+        } else {
+          if (accessible) {
+            low = mid;
+          } else {
+            high = mid;
+          }
+        }
+      }
+      lightness = brightness == Brightness.dark ? high : low;
+    }
+    final adjusted = candidate(lightness);
+    final onAccent = _onAccentFor(adjusted);
+    final accentSoft = _accentSoftFor(adjusted, base);
     return base.copyWith(
       accent: adjusted,
       onAccent: onAccent,
