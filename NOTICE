@@ -1,0 +1,11 @@
+Latch
+Copyright 2026 赵泽玮
+
+This repository includes third-party components under their own licenses:
+- Cargokit (rust_builder/cargokit): Copyright 2022 Matej Knopp, licensed under
+  the MIT License and Apache License 2.0; see rust_builder/cargokit/LICENSE.
+- Flutter, Rust crates and Dart packages: see pubspec.lock and rust/Cargo.lock
+  and each package's license file.
+- Product artwork (assets/branding/*) and documentation imagery are provided
+  by the project copyright holder under the same Apache License 2.0 unless
+  otherwise noted.

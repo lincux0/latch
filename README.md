@@ -201,6 +201,11 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 12. 历史 `v1.1.5`（Run `49693769376`，run #15，versionCode 1015）APK SHA-256 `883ed14012d065f40b87b764331d6a25c50f67dffdbae5b5a7383e893e8656b6`，旧固定签名证书 SHA-256 与 `v1.0.8` 一致。
 13. 历史 `v1.1.4`（特性分支 Artifact Run `49685232165`，versionCode 1014）APK SHA-256 `6d1cef7dbf5c5f2f2542f545695a96353c6ecfeb55c2523d07e7bf6a837f5767`；`v1.1.3`（Run `49565080061`，versionCode 1013）APK SHA-256 `c94b902b7e7a87e6562864bc2fa6e19425047798da17b9a4e1d398284645eec6`；`v1.1.2`（Run `49554307515`）APK SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8`；`v1.1.1`（Run `49544270039`）APK SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1`；`v1.1.0`（Run `49535782703`）APK SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a`。
 
+## 许可证与版权
+
+- 项目代码、文档及 `assets/branding` 下的产品图标/SVG 等原创资产采用 **Apache License 2.0** 开源，版权归 **赵泽玮（2026）** 所有；详见根目录 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。
+- `rust_builder/cargokit` 为第三方组件，遵循其自带 `rust_builder/cargokit/LICENSE` 中的 MIT/Apache-2.0 声明；Flutter/Dart/Rust 依赖遵循各自许可证。
+
 ## 安全边界与已知限制
 
 - 凭证不落盘明文：仅通过系统安全存储保存；Rust 侧 `SecretAuth` 实现 `ZeroizeOnDrop`，不打印凭证日志。
