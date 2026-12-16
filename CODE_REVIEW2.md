@@ -1,3 +1,5 @@
+> **后续进展（2026-12-16）**：P0、P1、P2 修复与开源前文档/CI 门禁已实施，详见 [`PROGRESS.md`](PROGRESS.md) Step 20。本文保留审查时结论与验收清单原貌；清单 A/B 中依赖真实 ARM64 真机、完整 Android 15/16 保活真机与真实 VPS/四类 Agent 端到端验收的项尚未勾选，正式 v1.2.0 发布前仍需按清单完成并核对候选提交/APK。
+
 # Latch 第二轮代码审查与 v1.2.0 开源发布验收清单
 
 2026-12-16 · Android · 审查范围 [`4f69a36…e48b8a8`](https://github.com/lincux0/latch/compare/4f69a36...e48b8a8) · 41 个提交，124 个文件

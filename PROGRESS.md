@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 20`（v1.2.0 开源前 P0/P1 修复已完成、历史重写与远端旧资产清理已完成并通过临时分支云端 CI；v1.2.0 候选正式发布与真机/真实 VPS 验收待后续执行）
+- **当前所处阶段**：`Step 20`（v1.2.0 开源前 P0/P1/P2 修复、历史清理、文档/贡献安全入口与 Android 模拟器烟雾测试已完成并通过临时分支云端 CI；真实 ARM64 真机、真实 VPS 端到端与 v1.2.0 正式发布验收待后续执行）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -323,7 +323,7 @@
 
 ---
 
-## Step 20：v1.2.0 开源发布前 P0/P1 修复
+## Step 20：v1.2.0 开源发布前 P0/P1/P2 修复
 
 - [x] **P0-01 许可证**：新增根目录 `LICENSE`（Apache License 2.0，Copyright 2026 赵泽玮）与 `NOTICE`（声明 Cargokit 第三方 MIT/Apache-2.0 及原创品牌资产范围），README 增加许可证与版权章节。
 - [x] **P0-02 旧签名与历史清理**：生成仓库外新内测签名密钥（PKCS12，SHA-256 指纹 `5B:11:59:99:CF:24:83:63:BD:24:F3:70:FA:FD:99:21:EE:A4:91:86:AB:AE:11:0D:D5:FF:F8:DB:D8:5D:7B:33`），私钥与口令保存于 `/home/ubuntu/secure/latch-internal-signing/` 及备份，写入 GitHub Actions Secrets（`LATCH_INTERNAL_*`）；删除 `android/app/ci-debug.p12`；Gradle 与 CI 改为从 Secrets 注入内测/正式签名，正式分支缺少生产签名直接失败，PR 使用一次性临时签名；新增 `docs/SIGNING_MIGRATION.md` 说明旧共享签名（`v1.1.5` 及更早）风险与卸载重装迁移步骤；使用 `git filter-branch` 重写全部历史（含 `master`、全部标签、`feat/product-website`、`feat/ui-polish-flclash` 分支），所有本地/远端分支与标签验证不含旧签名对象；强制推送 `master`、全部标签及历史分支；撤下全部 17 个历史 Release 的 34 个 APK/校验资产并追加安全/迁移提示；重写前完整仓库 bundle 备份保存在 `/home/ubuntu/latch-pre-history-rewrite-20261216.bundle`。
@@ -332,7 +332,14 @@
 - [x] **P1-03 Agent 写回执与防重**：`AgentPtyCommand::Input/Resize` 携带 `oneshot` 回执，PTY 实际写入/窗口调整成功或失败回传；`SessionActor` 对输入/尺寸等待回执并设 15 秒总超时；Dart 发送与审批记录附着内请求状态、禁止重复提交（允许编辑草稿）、仅在同代次/同附着/同文本条件下清理草稿或审批，失败保留状态并提示，旧回执不影响新会话；成功语义为“写入 PTY 通道”而非远端执行完成。
 - [x] **P1-04 PTY 附着/输入非阻塞与超时**：`AttachAgent` 改为后台任务 + 请求 ID/代次事件回传，整个开通道/PTY/exec 流程 15 秒超时；`SendAgentInput`/`ResizeAgent` 移出 Actor 主循环并支持超时/取消；投递/附着/切换/断线时中止 pending 任务并回复错误，迟到结果按 generation/attachmentId 丢弃；Agent 页错误条新增“重试附着”入口。
 - [x] **P1-05 主机配置/指纹/凭证一致性**：`HostListController` 所有保存/删除/指纹更新进入串行队列并基于最新列表操作；`HostProfile` 增加 `credentialRef`，凭证写入 `latch.credential.v2.<hostId>.<ref>` 版本化键，先写新凭证再写主机列表、列表失败清理新凭证回滚；删除先写主机列表再清理凭证（删除失败进入 `latch.credential.cleanup.v1` 队列下次加载重试）；旧 `latch.credential.v1` 自动复制迁移为新引用并保留 `latch.hosts.v1.migration-backup` 备份；`HostConnectionController` 连接时解析最新持久化主机配置并使用对应 credentialRef；HostsPage 在保存/删除期间禁用对应主机按钮与批量连接入口。
-- [x] **测试与本地验证**：新增/更新 Flutter 测试覆盖保活超时/重试/开关/权限策略、凭证迁移/故障注入/并发写入、Agent 回执/防重/失败保留/旧回执隔离/重试附着；`flutter analyze` 无问题；Flutter `flutter test` 128 passed；Rust `cargo test --locked` 81 passed；`cargo check --locked` 通过；Android XML 与 workflow YAML 解析通过；`git diff --check` 干净。未执行本地 Gradle 构建。
+- [x] **P2-01 配色可读性**：`LatchColors.resolve` 改为按实际前景/背景计算 WCAG 对比度（`onAccent` 取更高对比色，强调色 HSL 明度在失败时按明暗方向二分收敛至 4.55:1 安全阈值），覆盖 `background/surface/surfaceRaised/accentSoft` 与按钮前景；新增矩阵测试遍历 5 套配色×明暗模式×11 档深浅（0–100%），全部满足 WCAG AA 4.5:1 且保留配色差异。
+- [x] **P2-03 命令排队上限与总超时**：新增 `MAX_PENDING_EXEC_TASKS = 16` 待执行队列信号量；`acquire_exec_slot` 在并发槽满时申请队列许可，超限返回 `command queue is busy; retry later`；命令请求在 `spawn_exec` 接收时生成 `started/deadline`，`execute_command_until` 与排队等待共用该截止时间，排队超时返回明确超时错误；新增队列上限/释放与排队计入超时测试。
+- [x] **P2-04 README 首屏重构与实际截图**：5 张实际应用截图脱敏公网主机地址为文档示例 `203.0.113.10:30120` 后保存于 `docs/screenshots/`；README 首屏新增截图、支持平台/仅 `arm64-v8a`、发布状态与最新下载、`sha256sum`/`apksigner` 校验、首次连接步骤、已知限制；历次构建号/commit/APK SHA-256 迁移记录移至 `CHANGELOG.md`，README 链接贡献/安全/变更日志/迁移说明。
+- [x] **P2-05 贡献与安全入口**：新增 `CONTRIBUTING.md`（开发环境、本地检查、PR/提交规范、生成文件与签名密钥红线）与 `SECURITY.md`（支持版本、私密漏洞报告渠道、敏感信息要求、重点范围、已知限制与处理方式）。
+- [x] **P2-06 历史审查证据范围**：`CODE_REVIEW.md` 顶部标注历史快照、基线为 Git 历史重写前哈希；24 处本机 `../Android/LatchReview/...` 链接转换为纯文本路径并标注“本机证据”，不发布本机日志/原始截图，当前脱敏截图链接至 `docs/screenshots/` 与 README。
+- [x] **P1-01 补充 Android 模拟器默认安装/冷启动烟雾测试**：CI `build-android` 在构建前释放 NDK/Gradle/Cargo/Pub 缓存磁盘空间，启用 KVM 并使用 `reactivecircus/android-emulator-runner@v2`（Android 16 / API 36、x86_64、google_apis、pixel_6）；新增 `tool/smoke_test_android_apk.sh` 以系统默认 ABI 安装（不传 `--abi`）、冷启动 `am start -W -S`、校验首页 UI 文本、20 秒后核对 PID 存活与 Activity 前台、检查 logcat/crash buffer 无致命异常/缺库/Rust panic/RenderFlex 溢出；日志与截图上传 `android-smoke-evidence` Artifact，CI 依赖使用 `flutter pub get --enforce-lockfile`。
+- [x] **测试与本地验证**：新增/更新 Flutter 测试覆盖保活超时/重试/开关/权限策略、凭证迁移/故障注入/并发写入、Agent 回执/防重/失败保留/旧回执隔离/重试附着、5 套配色×明暗×11 档深浅 WCAG AA 对比度矩阵；`flutter pub get --enforce-lockfile`、`flutter analyze` 无问题；Flutter `flutter test` 129 passed；Rust `cargo test --locked` 83 passed；`cargo check --locked` 通过；Android XML 与 workflow YAML 解析、`bash -n` 脚本检查通过；`git diff --check` 干净；干净副本克隆验证通过。未执行本地 Gradle 构建。
+- [x] **云端模拟器烟雾测试验证**：临时分支 `v1.2.0-prep` 通过 `workflow_dispatch` 触发 CI Run `49820515621` 全绿（`Rust + Flutter tests` 与 `Build Android arm64 release APK` 均 success）；Android 16 / API 36 x86_64 模拟器按系统默认 ABI 安装内测包 `com.latch.latch.internal`，冷启动 `Status: ok`，首页文本可见，20 秒后 PID 2371 存活且日志无致命异常；上传 `android-smoke-evidence` 与 `latch-android-arm64-release` Artifacts。期间定位并修复 runner 根分区不足与模拟器 hardcoded 7372.80 MB userdata 空间要求：构建后清理 NDK/Gradle/Cargo/Pub/build 及托管 runner 预装 dotnet/ghc/CodeQL 等工具链（可用空间 4.1G→23G），显式设置 `disk-size: 2048M`、`emulator-boot-timeout: 300`，并将清理改为容忍 Gradle 守护进程占用。临时分支随后删除；`master` 推送均为 `[skip ci]`，未触发发布。
 - [x] **云端构建与签名验证**：在临时分支 `v1.2.0-prep` 通过 `workflow_dispatch` 触发 CI Run `49800551563`：Rust + Flutter tests 与 Build Android arm64 release APK 均成功（首次 Run `49797843266` 仅因新增 `aapt` 校验只读取首行而失败，已改为读取完整 badging 并增加证书指纹核对）；CI 证明新内测签名 Secrets 注入、新内测证书指纹校验、Kotlin 前台服务 `onTimeout` 编译与 `tool/verify_apk_native_libs.sh` 校验均通过；临时分支已删除且 `master` 推送因 HEAD `[skip ci]` 未触发误发布。
 - [ ] **v1.2.0 候选包正式发布与真机/真实 VPS 验收**：待完成后续验收清单 A–E（本轮未升级版本号、未发布 1.2.0；当前版本仍为 1.1.11，历史 Release 资产已撤下）。
 
@@ -394,6 +401,9 @@
 | Step 20 | Android 打包 / 保活 | 限定/过滤仅 `arm64-v8a` 并新增 APK ABI 完整性门禁；实现 `dataSync` FGS `onTimeout`、通知权限请求、状态同步与后台保活设置开关 | 修复默认安装 x86_64 崩溃并满足 Android 15+ 保活时限要求 |
 | Step 20 | `agent` / `ssh` / UI | PTY 写入回执 + 15 秒超时；附着/输入/Resize 后台化与取消；Actor 代次/附着隔离；UI 防重复提交、失败保留与重试附着 | 解决入队即成功、重复提交与主循环阻塞问题 |
 | Step 20 | `hosts` / `security` | 主机列表变更串行化；凭证版本化引用 + 迁移备份 + 发放回滚/删除清理队列；保存/删除期间禁用主机操作 | 保证配置、指纹与凭证一致性及异常恢复能力 |
+| Step 20 | `theme` | `LatchColors.resolve` 按实际前景/背景对比度选择 `onAccent` 并二分收敛配色明度；新增 5×2×11 对比度矩阵测试 | 保证多配色/深浅滑杆下普通文字与按钮文字满足 WCAG AA 4.5:1 |
+| Step 20 | `ssh` / `api` | 命令待执行队列上限 16（并发 4）；接收请求时生成总截止时间并传入 `execute_command_until`，排队等待计入超时并返回繁忙/超时错误 | 避免无限排队与排队时间绕过命令超时 |
+| Step 20 | CI / 文档 | Android 16 API 36 x86_64 模拟器默认安装/冷启动 20 秒烟雾测试（`tool/smoke_test_android_apk.sh` + 证据 Artifact）；`flutter pub get --enforce-lockfile`；README 首屏实际截图/下载校验/首次连接，新增 CHANGELOG/CONTRIBUTING/SECURITY；CODE_REVIEW 标记本机证据并脱敏截图地址 | 完成 P2 体验/协作项与开源前可复现验证门禁 |
 
 ---
 
