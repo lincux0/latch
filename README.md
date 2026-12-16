@@ -167,7 +167,7 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
    - `cargo ndk --target arm64-v8a --platform 24 build --release --locked` 交叉编译 Rust 核心
    - 根据受保护签名配置选择渠道：配置了生产签名 secrets 且非 PR 的 `master`/`main` 构建正式包（`com.latch.latch`）；其余构建显式设置 `LATCH_INTERNAL_BUILD=true` 生成内测包（`com.latch.latch.internal` + 固定内测签名）
    - `flutter build apk --release --target-platform android-arm64` 构建 APK
-   - 解包校验 APK 仅包含预期的 `lib/arm64-v8a/liblatch_core.so`、`libflutter.so`、`libapp.so` 且非空
+   - 解包校验 APK 中 `liblatch_core.so` 仅位于预期 `lib/arm64-v8a/`，且 `liblatch_core.so`、`libflutter.so`、`libapp.so` 非空
    - 上传 Artifact：`latch-android-arm64-release`（`build/app/outputs/flutter-apk/app-release.apk`，保留 14 天）
    - 生成 `app-release.apk.sha256`；只有生产签名渠道构建成功后才自动发布 GitHub Release，未配置生产密钥时跳过发布并给出警告
 
@@ -175,8 +175,8 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 每次完整 CI 成功（非 Pull Request，且分支为 `master`/`main`）后，工作流自动执行：
 
-- 版本规则：`versionName` 取工作流环境变量 `APP_VERSION_NAME`（当前 `1.1.5`），`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增，保障覆盖安装）；后续发布新版本时更新 `APP_VERSION_NAME`（同时通过 `--dart-define=APP_VERSION` 注入关于页显示）
-- Tag：`v${APP_VERSION_NAME}`（当前 `v1.1.5`；重跑或重复推送同一版本时覆盖更新资产）
+- 版本规则：`versionName` 取工作流环境变量 `APP_VERSION_NAME`（当前 `1.1.6`），`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增，保障覆盖安装）；后续发布新版本时更新 `APP_VERSION_NAME`（同时通过 `--dart-define=APP_VERSION` 注入关于页显示）
+- Tag：`v${APP_VERSION_NAME}`（当前 `v1.1.6`；重跑或重复推送同一版本时覆盖更新资产）
 - Release 标题：`Latch Android arm64 · v${APP_VERSION_NAME}`
 - 资产：`app-release.apk`、`app-release.apk.sha256`
 - 说明：包含触发 commit SHA、版本号、versionCode 与对应 Actions Run 链接
@@ -188,11 +188,12 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 
 1. **GitHub Releases**：打开 <https://github.com/lincux0/latch/releases>，选择最新版本（`v1.0.8` 起）下载 `app-release.apk` 与校验文件。
 2. **Actions Artifacts**：在 `Android ARM64 CI` → `build-android` Job → Artifacts 下载 `latch-android-arm64-release`。
-3. 当前 CI 未配置生产签名时只产内测包（`com.latch.latch.internal` + 固定内测签名），不发布 GitHub Release；配置生产签名 secrets 后才发布正式包（`com.latch.latch`）。
+3. 当前仓库已配置生产签名 Secrets，正式包使用生产证书（SHA-256 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C`）与包名 `com.latch.latch`；若在未配置 Secrets 的环境中构建，则只产内测包（`com.latch.latch.internal` + 固定内测签名）并跳过 GitHub Release。
 4. **迁移说明**：`v1.1.5` 及更早版本使用旧的 `com.latch.latch` + 固定调试签名，无法直接覆盖升级到新的内测包（包名不同）或正式包（签名不同），需先卸载旧版再安装；卸载会清除应用私有数据（主机配置、固定指纹与凭证），请先自行记录并重新添加。历史版本 `v1.0.0-build.4` ~ `v1.0.0-build.7` 为随机 debug 签名，同样需卸载一次后安装新渠道包。
 5. 云端构建已实测通过（Run `49506825127`），产物包含 `arm64-v8a` 的 `liblatch_core.so` / `libapp.so` / `libflutter.so`。
-6. 历史最新正式发布 `v1.1.5`（Run `49693769376`，run #15，versionCode 1015）APK SHA-256 `883ed14012d065f40b87b764331d6a25c50f67dffdbae5b5a7383e893e8656b6`，固定签名证书 SHA-256 与 `v1.0.8` 一致；该旧渠道仅可在旧版本之间覆盖安装，迁移到新内测/正式渠道需按上文卸载重装。
-7. 历史 `v1.1.4`（特性分支 Artifact Run `49685232165`，versionCode 1014）APK SHA-256 `6d1cef7dbf5c5f2f2542f545695a96353c6ecfeb55c2523d07e7bf6a837f5767`；`v1.1.3`（Run `49565080061`，versionCode 1013）APK SHA-256 `c94b902b7e7a87e6562864bc2fa6e19425047798da17b9a4e1d398284645eec6`；`v1.1.2`（Run `49554307515`）APK SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8`；`v1.1.1`（Run `49544270039`）APK SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1`；`v1.1.0`（Run `49535782703`）APK SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a`。
+6. 最新正式发布 `v1.1.6`（Run `49726019735`，run #18，versionCode 1018，commit `b4f95cf`）APK SHA-256 `000d3ca54004ac0a9d483366636f4abc16495bb91be7a75b5c1ef993a91f36b1`；manifest 为 versionName `1.1.6` / versionCode `1018` / 包名 `com.latch.latch`；APK v2 签名证书 SHA-256 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C` 与生产 keystore 一致；含 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`。该版本使用全新正式签名，无法直接覆盖安装旧版 `v1.1.5`，需按迁移说明卸载重装。
+7. 历史 `v1.1.5`（Run `49693769376`，run #15，versionCode 1015）APK SHA-256 `883ed14012d065f40b87b764331d6a25c50f67dffdbae5b5a7383e893e8656b6`，旧固定签名证书 SHA-256 与 `v1.0.8` 一致。
+8. 历史 `v1.1.4`（特性分支 Artifact Run `49685232165`，versionCode 1014）APK SHA-256 `6d1cef7dbf5c5f2f2542f545695a96353c6ecfeb55c2523d07e7bf6a837f5767`；`v1.1.3`（Run `49565080061`，versionCode 1013）APK SHA-256 `c94b902b7e7a87e6562864bc2fa6e19425047798da17b9a4e1d398284645eec6`；`v1.1.2`（Run `49554307515`）APK SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8`；`v1.1.1`（Run `49544270039`）APK SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1`；`v1.1.0`（Run `49535782703`）APK SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a`。
 
 ## 安全边界与已知限制
 
