@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 14`（代码审查 P0/P1 修复完成，生产签名隔离与正式渠道已配置，`v1.1.6` 已发布并通过 APK 签名与版本验收）
+- **当前所处阶段**：`Step 15`（代码审查 P2 修复完成，`v1.1.7` 已通过正式签名 CI 发布并完成 APK 验收）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -251,6 +251,25 @@
 
 ---
 
+## Step 15：代码审查 P2 修复与 1.1.7 发布
+
+**目标目录**：`rust/src/{ssh,agent,api}/`、`lib/core/gateway/`、`lib/widgets/`、`lib/features/{monitor,agent_console,command_deck,hosts,workspace,settings}/`、`assets/branding/`、`android/app/src/main/res/`、`.github/workflows/`、`test/`
+
+- [x] **P2 15 监控状态与时间轴**：监控在线状态统一取 `HostConnectionProvider`，旧样本保留并显示最后采样时间；Rust 采样失败/解析错误通过流错误透传；`SystemMetricsView` 使用 Rust `timestampMs`；`MetricSparkline` 使用真实时间戳绘制横轴、长空档分段断线、0.5 秒保留小数，窄卡减少刻度并提升字号至 10.5（`0185ea8`、`814fc03`）。
+- [x] **P2 16 Agent 探测错误与截断**：Rust 脚本移除 Python 静默错误、区分成功空集与失败并传递退出码；新增 `@@LATCH_ERROR@@` 与解析器 Result 校验缺失标记/坏 JSON；`list_agent_sessions`/`load_agent_conversation` 在输出截断时自动减半条数重试，仍超限则报错；Flutter 刷新失败保留已有会话/对话并显示重试条（`0185ea8`、`814fc03`）。
+- [x] **P2 17 tmux 唯一标识**：`agent_tmux_session_name` 使用来源与完整会话 ID 的 SHA-256 前 24 位十六进制摘要（同后缀/清洗后相同/空值均不再冲突）；创建 tmux 时写入 `@latch_source` 与 `@latch_session_id`，复用前核验元数据，不匹配返回冲突并拒绝附着（`0185ea8`）。
+- [x] **P2 18 Agent 紧凑布局**：按可用高度进入紧凑模式，折叠为单行顶部（极矮时隐藏顶部）、隐藏快捷键栏、审批栏改为单行紧凑按钮、输入框限高 2 行内部滚动；补 800×300 紧凑审批与工作区横屏键盘测试（`814fc03`）。
+- [x] **P2 19 首页横幅与快捷键**：恢复横幅移入正常布局，不再覆盖首卡；终端快捷键改为横向滚动并保持 56×42 触控区（`e508809`）。
+- [x] **P2 20 命令草稿与历史**：执行时记录草稿版本，仅当输入未变且来自输入框才清空；新增 `CommandHistory` 限制 20 条/累计 2MB，淘汰最旧输出并显示清理提示（`814fc03`）。
+- [x] **P2 21 版本来源与发布一致性**：`pubspec.yaml` 成为唯一版本来源（`1.1.7+1019`），CI 从 `pubspec.yaml` 解析 versionName，仅覆盖 `--build-number` 并校验 APK 包名/versionName/versionCode；`AppInfo` 默认版本由测试校验与 pubspec 一致；PR/发布前校验同名标签提交，不一致拒绝覆盖（`c844b9a`）。
+- [x] **P2 22/23 表单与横屏键盘**：主机表单首次校验失败后启用 `AutovalidateMode.onUserInteraction`，修正字段后错误即时消失；`AppBottomSheet` 在可用高度不足 360 时隐藏说明并将紧凑标题放入滚动区、保持子树 keyed 稳定以保留焦点，旋转后 `ensureVisible` 聚焦字段滚入视口（`e508809`）。
+- [x] **P2 24 首屏入口与品牌图标**：空主机列表隐藏右下角 FAB，仅保留中央添加入口；重绘产品图标（锁体 + 终端提示符，墨色圆角底 + 青绿图形），替换 `assets/branding/app_icon.png`、Android 各密度 `ic_launcher.png`，新增自适应图标 `mipmap-anydpi-v26/ic_launcher.xml`、矢量前景 `drawable/ic_latch_mark.xml`、主题色与启动图（`e508809`）。
+- [x] **本地验证**：`flutter analyze` 无问题；Rust `cargo test --locked` 78 passed；`cargo check --locked` 通过；Flutter `flutter test` 107 passed；YAML/Android XML 解析通过。未执行本地 `flutter build apk`/Gradle。
+- [x] **发布验收**：Run `49732770762`（run #19，commit `c844b9a`）全绿（test 3m / build-android 约 10m30s）；自动发布 GitHub Release `v1.1.7`。下载 APK 验证 SHA-256 `b42cbc0c147d032b644f5926fcee4b1d5cbac004d3ee323433d780fdb8aead3f` 与 `app-release.apk.sha256` 及 GitHub asset digest 一致；manifest 为 versionName `1.1.7` / versionCode `1019` / 包名 `com.latch.latch`；APK v2 签名证书 SHA-256 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C` 与生产证书一致；含 `assets/flutter_assets/assets/branding/app_icon.png`（SHA-256 `de7433b6a648358c4d0843813fb805d7510129376ee6661d7885f0e1d6de83fc`）与 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`。
+- [x] **文档同步**：更新 `README.md` 测试数量、P2 行为与限制、版本来源规则及 `v1.1.7` 发布记录；本文件记录 Step 15 修复与验收结果。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -286,6 +305,10 @@
 | Step 14 | `ssh` / `security` | Actor 的长命令与监控任务异步化并受并发信号量/统一截止时间控制；`execute_command` 超时覆盖开通道与 exec 并显式关闭通道；命令风险词法器处理多行/注释/续行 | 避免长任务阻塞断开与输入，关闭命令分级绕过 |
 | Step 14 | `android` / CI | 内测与正式渠道分离包名和签名：内测 `com.latch.latch.internal` + 固定内测签名；正式 release 必须提供生产 keystore 环境变量，缺失失败；CI 未配置生产 secrets 时只产内测包且不发布 Release；已配置生产 Secrets 并发布正式签名 `v1.1.6` | 消除仓库公开调试签名被用于正式发布的信任问题，同时保留内测交付 |
 | Step 14 | `rust_builder` / CI | Windows 批处理透传 Cargokit 退出码；Gradle 校验目标 ABI 的 `liblatch_core.so`；CI 解包验证核心原生库 | 防止原生编译失败仍产出无法启动的 APK |
+| Step 15 | `agent` / `api` | 直接启用已在锁文件中的 `sha2` 计算 tmux 会话名稳定摘要；Agent 探测/对话脚本错误透传与解析错误结果化；截断时减半条数重试 | 解决同后缀/清洗冲突、静默空结果与超限截断 |
+| Step 15 | `monitor` / `ssh` | 监控错误通过流错误发送；横轴改用 Rust `timestampMs`，长空档分段断线，窄卡减少刻度并放大字号；在线状态取连接控制器 | 消除旧样本误报在线、静默采样失败与不真实时间轴 |
+| Step 15 | `command_deck` / `hosts` / `widgets` | 命令历史 20 条/2MB 预算并淘汰提示；草稿版本保护；表单交互校验；抽屉短视口收起说明且保持子树稳定与聚焦滚动；首页横幅正常流布局、空列表隐藏 FAB、产品自绘启动器/启动图 | 修复 P2 内存、布局、校验与品牌一致性 |
+| Step 15 | CI / `pubspec` / `AppInfo` | `pubspec.yaml` 成为唯一版本来源（1.1.7+1019）；CI 解析 versionName 仅覆盖构建号并校验 APK 版本/包名；发布前比对已有标签提交，不同提交拒绝覆盖 | 避免同版本重发错配标签、安装包与关于页版本不一致 |
 
 ---
 
