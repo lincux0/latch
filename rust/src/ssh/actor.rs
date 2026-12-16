@@ -11,7 +11,8 @@ use russh::keys::{
     decode_secret_key, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate,
 };
 use russh::{Disconnect, MethodKind};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch, Semaphore};
+use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout};
 
 use crate::agent::{
@@ -35,10 +36,19 @@ const AUTH_TIMEOUT: Duration = Duration::from_secs(15);
 const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
 const MONITOR_EXEC_TIMEOUT: Duration = Duration::from_secs(5);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
+const MAX_CONCURRENT_EXEC_TASKS: usize = 4;
 
 #[derive(Debug)]
 enum BackendEvent {
-    Disconnected { generation: u64, reason: String },
+    Disconnected {
+        generation: u64,
+        reason: String,
+    },
+    MonitorFinished {
+        generation: u64,
+        result: std::result::Result<CommandBlockResult, String>,
+        closed: bool,
+    },
 }
 
 struct ClientHandler {
@@ -79,11 +89,17 @@ impl Handler for ClientHandler {
     }
 }
 
+struct MonitorSink {
+    id: String,
+    sink: StreamSink<SystemMetrics>,
+}
+
 struct MonitorState {
     interval: Duration,
     next_tick: Instant,
     calculator: MonitorCalculator,
-    sinks: Vec<StreamSink<SystemMetrics>>,
+    sinks: Vec<MonitorSink>,
+    in_flight: bool,
 }
 
 pub(crate) enum SessionCommand {
@@ -105,23 +121,38 @@ pub(crate) enum SessionCommand {
         reply: oneshot::Sender<Result<CommandBlockResult>>,
     },
     SubscribeMonitor {
+        subscription_id: String,
         interval_ms: u64,
         sink: StreamSink<SystemMetrics>,
         reply: oneshot::Sender<Result<()>>,
     },
+    UnsubscribeMonitor {
+        subscription_id: String,
+        reply: oneshot::Sender<Result<()>>,
+    },
+    Shutdown {
+        reply: oneshot::Sender<Result<()>>,
+    },
     AttachAgent {
+        attachment_id: String,
         session_name: String,
         cols: u16,
         rows: u16,
         event_sink: StreamSink<AgentUiEvent>,
         reply: oneshot::Sender<Result<()>>,
     },
+    DetachAgent {
+        attachment_id: String,
+        reply: oneshot::Sender<Result<()>>,
+    },
     SendAgentInput {
+        attachment_id: String,
         data: Vec<u8>,
         use_bracketed_paste: bool,
         reply: oneshot::Sender<Result<()>>,
     },
     ResizeAgent {
+        attachment_id: String,
         cols: u16,
         rows: u16,
         reply: oneshot::Sender<Result<()>>,
@@ -135,6 +166,7 @@ pub(crate) enum SessionCommand {
 }
 
 struct AgentAttachment {
+    id: String,
     control: mpsc::Sender<AgentPtyCommand>,
 }
 
@@ -145,7 +177,13 @@ struct SessionActor {
     fsm: ConnectionFsm,
     policy: ReconnectPolicy,
     gate: ReconnectGate,
-    handle: Option<Handle<ClientHandler>>,
+    handle: Option<Arc<Handle<ClientHandler>>>,
+    exec_semaphore: Arc<Semaphore>,
+    exec_tasks: Vec<JoinHandle<()>>,
+    monitor_task: Option<JoinHandle<()>>,
+    shutdown_requested: bool,
+    #[cfg(test)]
+    test_exec_pending: bool,
     config: Option<HostConfig>,
     auth: Option<SecretAuth>,
     fingerprint: Option<String>,
@@ -171,6 +209,12 @@ impl SessionActor {
             policy: ReconnectPolicy::default(),
             gate: ReconnectGate::default(),
             handle: None,
+            exec_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_EXEC_TASKS)),
+            exec_tasks: Vec::new(),
+            monitor_task: None,
+            shutdown_requested: false,
+            #[cfg(test)]
+            test_exec_pending: false,
             config: None,
             auth: None,
             fingerprint: None,
@@ -185,17 +229,26 @@ impl SessionActor {
 
     async fn run(mut self) {
         loop {
+            self.exec_tasks.retain(|task| !task.is_finished());
             let retry_deadline = self.retry_at.unwrap_or_else(far_future);
             let monitor_deadline = self
                 .monitor
                 .as_ref()
+                .filter(|monitor| !monitor.in_flight)
                 .map(|monitor| monitor.next_tick)
                 .unwrap_or_else(far_future);
 
             tokio::select! {
                 command = self.commands.recv() => {
-                    let Some(command) = command else { break; };
+                    let Some(command) = command else {
+                        self.abort_background_tasks();
+                        break;
+                    };
                     self.handle_command(command).await;
+                    if self.shutdown_requested {
+                        self.abort_background_tasks();
+                        break;
+                    }
                 }
                 event = self.events.recv() => {
                     if let Some(event) = event {
@@ -207,7 +260,7 @@ impl SessionActor {
                     self.auto_reconnect().await;
                 }
                 _ = tokio::time::sleep_until(monitor_deadline), if self.monitor_active() => {
-                    self.poll_monitor().await;
+                    self.poll_monitor();
                 }
             }
         }
@@ -234,6 +287,7 @@ impl SessionActor {
                     return;
                 }
 
+                self.abort_background_tasks();
                 self.config = Some(config);
                 self.auth = Some(auth);
                 self.fsm.begin_connect();
@@ -254,6 +308,7 @@ impl SessionActor {
                 }
             }
             SessionCommand::Disconnect { reply } => {
+                self.abort_background_tasks();
                 if let Some(handle) = self.handle.take() {
                     let _ = handle
                         .disconnect(Disconnect::ByApplication, "user disconnect", "en")
@@ -272,6 +327,27 @@ impl SessionActor {
                 self.publish_state();
                 let _ = reply.send(Ok(()));
             }
+            SessionCommand::Shutdown { reply } => {
+                self.abort_background_tasks();
+                if let Some(handle) = self.handle.take() {
+                    let _ = handle
+                        .disconnect(Disconnect::ByApplication, "host removed", "en")
+                        .await;
+                }
+                self.generation = self.generation.wrapping_add(1);
+                self.config = None;
+                self.auth = None;
+                self.fingerprint = None;
+                self.last_handshake_ms = None;
+                self.monitor = None;
+                self.agent = None;
+                self.retry_at = None;
+                self.gate.finish();
+                self.fsm.on_disconnect();
+                self.publish_state();
+                self.shutdown_requested = true;
+                let _ = reply.send(Ok(()));
+            }
             SessionCommand::Reconnect { reply } => {
                 let result = self.reconnect().await;
                 let _ = reply.send(result);
@@ -281,18 +357,26 @@ impl SessionActor {
                 timeout_secs,
                 reply,
             } => {
-                let result = self.exec_command(command, timeout_secs).await;
-                let _ = reply.send(result);
+                self.spawn_exec(command, timeout_secs, reply);
             }
             SessionCommand::SubscribeMonitor {
+                subscription_id,
                 interval_ms,
                 sink,
                 reply,
             } => {
-                let result = self.subscribe_monitor(interval_ms, sink);
+                let result = self.subscribe_monitor(subscription_id, interval_ms, sink);
+                let _ = reply.send(result);
+            }
+            SessionCommand::UnsubscribeMonitor {
+                subscription_id,
+                reply,
+            } => {
+                let result = self.unsubscribe_monitor(&subscription_id);
                 let _ = reply.send(result);
             }
             SessionCommand::AttachAgent {
+                attachment_id,
                 session_name,
                 cols,
                 rows,
@@ -300,22 +384,35 @@ impl SessionActor {
                 reply,
             } => {
                 let result = self
-                    .attach_agent(session_name, cols, rows, event_sink)
+                    .attach_agent(attachment_id, session_name, cols, rows, event_sink)
                     .await;
                 let _ = reply.send(result);
             }
+            SessionCommand::DetachAgent {
+                attachment_id,
+                reply,
+            } => {
+                let result = self.detach_agent(&attachment_id);
+                let _ = reply.send(result);
+            }
             SessionCommand::SendAgentInput {
+                attachment_id,
                 data,
                 use_bracketed_paste,
                 reply,
             } => {
                 let result = self
-                    .send_agent_input(data, use_bracketed_paste)
+                    .send_agent_input(&attachment_id, data, use_bracketed_paste)
                     .await;
                 let _ = reply.send(result);
             }
-            SessionCommand::ResizeAgent { cols, rows, reply } => {
-                let result = self.resize_agent(cols, rows).await;
+            SessionCommand::ResizeAgent {
+                attachment_id,
+                cols,
+                rows,
+                reply,
+            } => {
+                let result = self.resize_agent(&attachment_id, cols, rows).await;
                 let _ = reply.send(result);
             }
             SessionCommand::Fingerprint { reply } => {
@@ -337,6 +434,57 @@ impl SessionActor {
                     self.mark_lost(&reason);
                     self.retry_at =
                         Some(Instant::now() + self.policy.delay_for_attempt(1));
+                }
+            }
+            BackendEvent::MonitorFinished {
+                generation,
+                result,
+                closed,
+            } => {
+                if generation != self.generation {
+                    return;
+                }
+                if let Some(monitor) = self.monitor.as_mut() {
+                    monitor.in_flight = false;
+                    monitor.next_tick = Instant::now() + monitor.interval;
+                }
+                if !matches!(self.fsm.state(), ConnectionState::Connected) {
+                    return;
+                }
+                match result {
+                    Ok(output) => {
+                        if let Ok(sample) = parse_sample(&output.stdout) {
+                            let metrics = self
+                                .monitor
+                                .as_mut()
+                                .map(|monitor| monitor.calculator.ingest(now_ms(), &sample));
+                            if let (Some(metrics), Some(monitor)) =
+                                (metrics, self.monitor.as_mut())
+                            {
+                                monitor
+                                    .sinks
+                                    .retain(|sink| sink.sink.add(metrics.clone()).is_ok());
+                            }
+                            let empty = self
+                                .monitor
+                                .as_ref()
+                                .map(|monitor| monitor.sinks.is_empty())
+                                .unwrap_or(false);
+                            if empty {
+                                self.monitor = None;
+                                if let Some(task) = self.monitor_task.take() {
+                                    task.abort();
+                                }
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        if closed {
+                            self.mark_lost(&format!("monitor exec failed: {error}"));
+                            self.retry_at =
+                                Some(Instant::now() + self.policy.delay_for_attempt(1));
+                        }
+                    }
                 }
             }
         }
@@ -399,6 +547,7 @@ impl SessionActor {
             .clone()
             .ok_or_else(|| anyhow!("host config is not available"))?;
 
+        self.abort_background_tasks();
         self.handle = None;
         self.generation = self.generation.wrapping_add(1);
         let generation = self.generation;
@@ -421,38 +570,68 @@ impl SessionActor {
 
         self.fingerprint = Some(observed);
 
-        self.handle = Some(handle);
+        self.handle = Some(Arc::new(handle));
         Ok(())
     }
 
-    async fn exec_command(
+    fn spawn_exec(
         &mut self,
         command: String,
         timeout_secs: u64,
-    ) -> Result<CommandBlockResult> {
+        reply: oneshot::Sender<Result<CommandBlockResult>>,
+    ) {
         if !matches!(self.fsm.state(), ConnectionState::Connected) {
-            bail!("host is not connected");
+            let _ = reply.send(Err(anyhow!("host is not connected")));
+            return;
         }
-        let handle = self
-            .handle
-            .as_ref()
-            .ok_or_else(|| anyhow!("SSH handle is not available"))?;
+        let event_tx = self.event_tx.clone();
+        let generation = self.generation;
+        let semaphore = Arc::clone(&self.exec_semaphore);
+        #[cfg(test)]
+        if self.test_exec_pending {
+            let task = tokio::spawn(async move {
+                let Ok(_permit) = semaphore.acquire_owned().await else {
+                    let _ = reply.send(Err(anyhow!("command executor stopped")));
+                    return;
+                };
+                std::future::pending::<()>().await;
+                drop((reply, event_tx, generation));
+            });
+            self.exec_tasks.push(task);
+            return;
+        }
+        let Some(handle) = self.handle.clone() else {
+            let _ = reply.send(Err(anyhow!("SSH handle is not available")));
+            return;
+        };
         let timeout = Duration::from_secs(timeout_secs.clamp(1, 300));
-        let result = execute_command(handle, command, timeout).await;
-        let closed = handle.is_closed();
-
-        if closed {
-            self.mark_lost("exec channel lost");
-            self.retry_at = Some(Instant::now() + self.policy.delay_for_attempt(1));
-        }
-        result
+        let task = tokio::spawn(async move {
+            let Ok(_permit) = semaphore.acquire_owned().await else {
+                let _ = reply.send(Err(anyhow!("command executor stopped")));
+                return;
+            };
+            let result = execute_command(handle.as_ref(), command, timeout).await;
+            let closed = handle.is_closed();
+            if closed {
+                let _ = event_tx.send(BackendEvent::Disconnected {
+                    generation,
+                    reason: "exec channel lost".to_owned(),
+                });
+            }
+            let _ = reply.send(result);
+        });
+        self.exec_tasks.push(task);
     }
 
     fn subscribe_monitor(
         &mut self,
+        subscription_id: String,
         interval_ms: u64,
         sink: StreamSink<SystemMetrics>,
     ) -> Result<()> {
+        if subscription_id.trim().is_empty() {
+            bail!("monitor subscription id is empty");
+        }
         if !matches!(self.fsm.state(), ConnectionState::Connected) {
             bail!("host is not connected");
         }
@@ -461,14 +640,34 @@ impl SessionActor {
         if let Some(monitor) = self.monitor.as_mut() {
             monitor.interval = interval;
             monitor.next_tick = next_tick;
-            monitor.sinks.push(sink);
+            monitor.sinks.push(MonitorSink {
+                id: subscription_id,
+                sink,
+            });
         } else {
             self.monitor = Some(MonitorState {
                 interval,
                 next_tick,
                 calculator: MonitorCalculator::new(),
-                sinks: vec![sink],
+                sinks: vec![MonitorSink {
+                    id: subscription_id,
+                    sink,
+                }],
+                in_flight: false,
             });
+        }
+        Ok(())
+    }
+
+    fn unsubscribe_monitor(&mut self, subscription_id: &str) -> Result<()> {
+        if let Some(monitor) = self.monitor.as_mut() {
+            monitor.sinks.retain(|sink| sink.id != subscription_id);
+            if monitor.sinks.is_empty() {
+                self.monitor = None;
+                if let Some(task) = self.monitor_task.take() {
+                    task.abort();
+                }
+            }
         }
         Ok(())
     }
@@ -479,11 +678,15 @@ impl SessionActor {
 
     async fn attach_agent(
         &mut self,
+        attachment_id: String,
         session_name: String,
         cols: u16,
         rows: u16,
         event_sink: StreamSink<AgentUiEvent>,
     ) -> Result<()> {
+        if attachment_id.trim().is_empty() {
+            bail!("agent attachment id is empty");
+        }
         if !matches!(self.fsm.state(), ConnectionState::Connected) {
             bail!("host is not connected");
         }
@@ -524,12 +727,30 @@ impl SessionActor {
         if let Some(old) = self.agent.take() {
             let _ = old.control.try_send(AgentPtyCommand::Close);
         }
-        self.agent = Some(AgentAttachment { control });
+        self.agent = Some(AgentAttachment {
+            id: attachment_id,
+            control,
+        });
+        Ok(())
+    }
+
+    fn detach_agent(&mut self, attachment_id: &str) -> Result<()> {
+        if self
+            .agent
+            .as_ref()
+            .map(|agent| agent.id == attachment_id)
+            .unwrap_or(false)
+        {
+            if let Some(old) = self.agent.take() {
+                let _ = old.control.try_send(AgentPtyCommand::Close);
+            }
+        }
         Ok(())
     }
 
     async fn send_agent_input(
         &mut self,
+        attachment_id: &str,
         data: Vec<u8>,
         use_bracketed_paste: bool,
     ) -> Result<()> {
@@ -537,6 +758,9 @@ impl SessionActor {
             .agent
             .as_ref()
             .ok_or_else(|| anyhow!("agent PTY is not attached"))?;
+        if agent.id != attachment_id {
+            bail!("agent attachment is no longer current");
+        }
         agent
             .control
             .send(AgentPtyCommand::Input {
@@ -547,11 +771,19 @@ impl SessionActor {
             .map_err(|_| anyhow!("agent PTY task stopped"))
     }
 
-    async fn resize_agent(&mut self, cols: u16, rows: u16) -> Result<()> {
+    async fn resize_agent(
+        &mut self,
+        attachment_id: &str,
+        cols: u16,
+        rows: u16,
+    ) -> Result<()> {
         let agent = self
             .agent
             .as_ref()
             .ok_or_else(|| anyhow!("agent PTY is not attached"))?;
+        if agent.id != attachment_id {
+            bail!("agent attachment is no longer current");
+        }
         agent
             .control
             .send(AgentPtyCommand::Resize {
@@ -562,59 +794,57 @@ impl SessionActor {
             .map_err(|_| anyhow!("agent PTY task stopped"))
     }
 
-    async fn poll_monitor(&mut self) {
-        let Some(interval) = self.monitor.as_ref().map(|monitor| monitor.interval) else {
+    fn poll_monitor(&mut self) {
+        if self.monitor.is_none() {
             return;
-        };
-        let Some(handle) = self.handle.as_ref() else {
-            return;
-        };
-
-        let result = execute_command(
-            handle,
-            MONITOR_SAMPLE_SCRIPT.to_owned(),
-            MONITOR_EXEC_TIMEOUT,
-        )
-        .await;
-
-        if let Some(monitor) = self.monitor.as_mut() {
-            monitor.next_tick = Instant::now() + interval;
         }
+        if self
+            .monitor
+            .as_ref()
+            .map(|monitor| monitor.in_flight)
+            .unwrap_or(false)
+        {
+            return;
+        }
+        let Some(handle) = self.handle.clone() else {
+            return;
+        };
+        if let Some(monitor) = self.monitor.as_mut() {
+            monitor.in_flight = true;
+        }
+        let event_tx = self.event_tx.clone();
+        let generation = self.generation;
+        let semaphore = Arc::clone(&self.exec_semaphore);
+        let task = tokio::spawn(async move {
+            let result = match semaphore.acquire_owned().await {
+                Ok(_permit) => execute_command(
+                    handle.as_ref(),
+                    MONITOR_SAMPLE_SCRIPT.to_owned(),
+                    MONITOR_EXEC_TIMEOUT,
+                )
+                .await
+                .map_err(|error| format!("{error:#}")),
+                Err(_) => Err("monitor executor stopped".to_owned()),
+            };
+            let closed = handle.is_closed();
+            let _ = event_tx.send(BackendEvent::MonitorFinished {
+                generation,
+                result,
+                closed,
+            });
+        });
+        self.monitor_task = Some(task);
+    }
 
-        match result {
-            Ok(output) => {
-                if let Ok(sample) = parse_sample(&output.stdout) {
-                    let metrics = self
-                        .monitor
-                        .as_mut()
-                        .map(|monitor| monitor.calculator.ingest(now_ms(), &sample));
-                    if let (Some(metrics), Some(monitor)) = (metrics, self.monitor.as_mut()) {
-                        monitor
-                            .sinks
-                            .retain(|sink| sink.add(metrics.clone()).is_ok());
-                    }
-                    let empty = self
-                        .monitor
-                        .as_ref()
-                        .map(|monitor| monitor.sinks.is_empty())
-                        .unwrap_or(false);
-                    if empty {
-                        self.monitor = None;
-                    }
-                }
-            }
-            Err(error) => {
-                let closed = self
-                    .handle
-                    .as_ref()
-                    .map(Handle::is_closed)
-                    .unwrap_or(true);
-                if closed {
-                    self.mark_lost(&format!("monitor exec failed: {error:#}"));
-                    self.retry_at =
-                        Some(Instant::now() + self.policy.delay_for_attempt(1));
-                }
-            }
+    fn abort_background_tasks(&mut self) {
+        for task in self.exec_tasks.drain(..) {
+            task.abort();
+        }
+        if let Some(task) = self.monitor_task.take() {
+            task.abort();
+        }
+        if let Some(monitor) = self.monitor.as_mut() {
+            monitor.in_flight = false;
         }
     }
 
@@ -636,6 +866,7 @@ impl SessionActor {
             return;
         }
         let _ = reason;
+        self.abort_background_tasks();
         self.handle = None;
         self.agent = None;
         self.generation = self.generation.wrapping_add(1);
@@ -1026,12 +1257,14 @@ impl SessionHandle {
 
     pub async fn subscribe_monitor(
         &self,
+        subscription_id: String,
         interval_ms: u64,
         sink: StreamSink<SystemMetrics>,
     ) -> Result<()> {
         let (reply, response) = oneshot::channel();
         self.tx
             .send(SessionCommand::SubscribeMonitor {
+                subscription_id,
                 interval_ms,
                 sink,
                 reply,
@@ -1041,8 +1274,30 @@ impl SessionHandle {
         response.await.map_err(|_| anyhow!("session actor stopped"))?
     }
 
+    pub async fn unsubscribe_monitor(&self, subscription_id: String) -> Result<()> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::UnsubscribeMonitor {
+                subscription_id,
+                reply,
+            })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
+    pub async fn shutdown(&self) -> Result<()> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::Shutdown { reply })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
     pub async fn attach_agent(
         &self,
+        attachment_id: String,
         session_name: String,
         cols: u16,
         rows: u16,
@@ -1051,6 +1306,7 @@ impl SessionHandle {
         let (reply, response) = oneshot::channel();
         self.tx
             .send(SessionCommand::AttachAgent {
+                attachment_id,
                 session_name,
                 cols,
                 rows,
@@ -1062,14 +1318,28 @@ impl SessionHandle {
         response.await.map_err(|_| anyhow!("session actor stopped"))?
     }
 
+    pub async fn detach_agent(&self, attachment_id: String) -> Result<()> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::DetachAgent {
+                attachment_id,
+                reply,
+            })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
     pub async fn send_agent_input(
         &self,
+        attachment_id: String,
         data: Vec<u8>,
         use_bracketed_paste: bool,
     ) -> Result<()> {
         let (reply, response) = oneshot::channel();
         self.tx
             .send(SessionCommand::SendAgentInput {
+                attachment_id,
                 data,
                 use_bracketed_paste,
                 reply,
@@ -1079,10 +1349,20 @@ impl SessionHandle {
         response.await.map_err(|_| anyhow!("session actor stopped"))?
     }
 
-    pub async fn resize_agent(&self, cols: u16, rows: u16) -> Result<()> {
+    pub async fn resize_agent(
+        &self,
+        attachment_id: String,
+        cols: u16,
+        rows: u16,
+    ) -> Result<()> {
         let (reply, response) = oneshot::channel();
         self.tx
-            .send(SessionCommand::ResizeAgent { cols, rows, reply })
+            .send(SessionCommand::ResizeAgent {
+                attachment_id,
+                cols,
+                rows,
+                reply,
+            })
             .await
             .map_err(|_| anyhow!("session actor stopped"))?;
         response.await.map_err(|_| anyhow!("session actor stopped"))?
@@ -1196,6 +1476,69 @@ mod tests {
             keyboard_interactive_responses(&hidden_other, "ubuntu", "secret"),
             vec![""]
         );
+    }
+
+    #[tokio::test]
+    async fn actor_responsive_while_exec_pending_and_disconnect_aborts_it() {
+        let (tx, rx) = mpsc::channel(8);
+        let (event_tx, event_rx) = mpsc::unbounded_channel();
+        let mut actor = SessionActor::new(rx, event_tx, event_rx);
+        actor.fsm.on_connected();
+        actor.test_exec_pending = true;
+        let (agent_tx, mut agent_rx) = mpsc::channel(8);
+        actor.agent = Some(AgentAttachment {
+            id: "attach-1".to_owned(),
+            control: agent_tx,
+        });
+        let actor_task = tokio::spawn(actor.run());
+
+        let (exec_reply, mut exec_response) = oneshot::channel();
+        tx.send(SessionCommand::Exec {
+            command: "sleep 300".to_owned(),
+            timeout_secs: 300,
+            reply: exec_reply,
+        })
+        .await
+        .unwrap();
+
+        let (input_reply, input_response) = oneshot::channel();
+        tx.send(SessionCommand::SendAgentInput {
+            attachment_id: "attach-1".to_owned(),
+            data: b"hi".to_vec(),
+            use_bracketed_paste: false,
+            reply: input_reply,
+        })
+        .await
+        .unwrap();
+        let input_result = timeout(Duration::from_millis(500), input_response)
+            .await
+            .expect("actor blocked by pending exec")
+            .unwrap();
+        assert!(input_result.is_ok());
+        assert!(matches!(
+            agent_rx.recv().await,
+            Some(AgentPtyCommand::Input { data, .. }) if data == b"hi"
+        ));
+        assert!(exec_response.try_recv().is_err());
+
+        let (disconnect_reply, disconnect_response) = oneshot::channel();
+        tx.send(SessionCommand::Disconnect {
+            reply: disconnect_reply,
+        })
+        .await
+        .unwrap();
+        let disconnect_result = timeout(Duration::from_millis(500), disconnect_response)
+            .await
+            .expect("actor blocked by pending exec during disconnect")
+            .unwrap();
+        assert!(disconnect_result.is_ok());
+        let exec_closed = timeout(Duration::from_millis(500), &mut exec_response)
+            .await
+            .expect("pending exec task was not aborted");
+        assert!(exec_closed.is_err());
+
+        drop(tx);
+        actor_task.await.unwrap();
     }
 
     #[test]

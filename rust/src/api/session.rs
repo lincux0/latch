@@ -45,11 +45,13 @@ pub async fn probe_or_reconnect(host_id: String) -> anyhow::Result<ConnectionSta
 
 pub async fn start_monitor_stream(
     host_id: String,
+    subscription_id: String,
     interval_secs: u64,
     metrics_sink: StreamSink<SystemMetrics>,
 ) -> anyhow::Result<()> {
     start_monitor_stream_ms(
         host_id,
+        subscription_id,
         interval_secs.saturating_mul(1000),
         metrics_sink,
     )
@@ -58,13 +60,34 @@ pub async fn start_monitor_stream(
 
 pub async fn start_monitor_stream_ms(
     host_id: String,
+    subscription_id: String,
     interval_ms: u64,
     metrics_sink: StreamSink<SystemMetrics>,
 ) -> anyhow::Result<()> {
     let handle = crate::ssh::global_registry()
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
-    handle.subscribe_monitor(interval_ms, metrics_sink).await
+    handle
+        .subscribe_monitor(subscription_id, interval_ms, metrics_sink)
+        .await
+}
+
+pub async fn stop_monitor_stream(
+    host_id: String,
+    subscription_id: String,
+) -> anyhow::Result<()> {
+    let Some(handle) = crate::ssh::global_registry().get(&host_id) else {
+        return Ok(());
+    };
+    handle.unsubscribe_monitor(subscription_id).await
+}
+
+pub async fn remove_host_session(host_id: String) -> anyhow::Result<()> {
+    let Some(handle) = crate::ssh::global_registry().remove(&host_id) else {
+        return Ok(());
+    };
+    let _ = handle.shutdown().await;
+    Ok(())
 }
 
 #[frb(sync)]
@@ -203,6 +226,7 @@ pub async fn probe_agent_environment(host_id: String) -> anyhow::Result<AgentEnv
 
 pub async fn attach_agent_tmux(
     host_id: String,
+    attachment_id: String,
     session_name: String,
     cols: u16,
     rows: u16,
@@ -211,23 +235,43 @@ pub async fn attach_agent_tmux(
     let handle = crate::ssh::global_registry()
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
-    handle.attach_agent(session_name, cols, rows, event_sink).await
+    handle
+        .attach_agent(attachment_id, session_name, cols, rows, event_sink)
+        .await
+}
+
+pub async fn detach_agent_tmux(
+    host_id: String,
+    attachment_id: String,
+) -> anyhow::Result<()> {
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    handle.detach_agent(attachment_id).await
 }
 
 pub async fn send_agent_input(
     host_id: String,
+    attachment_id: String,
     data: Vec<u8>,
     use_bracketed_paste: bool,
 ) -> anyhow::Result<()> {
     let handle = crate::ssh::global_registry()
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
-    handle.send_agent_input(data, use_bracketed_paste).await
+    handle
+        .send_agent_input(attachment_id, data, use_bracketed_paste)
+        .await
 }
 
-pub async fn resize_agent_pty(host_id: String, cols: u16, rows: u16) -> anyhow::Result<()> {
+pub async fn resize_agent_pty(
+    host_id: String,
+    attachment_id: String,
+    cols: u16,
+    rows: u16,
+) -> anyhow::Result<()> {
     let handle = crate::ssh::global_registry()
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
-    handle.resize_agent(cols, rows).await
+    handle.resize_agent(attachment_id, cols, rows).await
 }

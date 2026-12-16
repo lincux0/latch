@@ -33,19 +33,34 @@ Future<ConnectionState> probeOrReconnect({required String hostId}) =>
 
 Stream<SystemMetrics> startMonitorStream({
   required String hostId,
+  required String subscriptionId,
   required BigInt intervalSecs,
 }) => RustLib.instance.api.crateApiSessionStartMonitorStream(
   hostId: hostId,
+  subscriptionId: subscriptionId,
   intervalSecs: intervalSecs,
 );
 
 Stream<SystemMetrics> startMonitorStreamMs({
   required String hostId,
+  required String subscriptionId,
   required BigInt intervalMs,
 }) => RustLib.instance.api.crateApiSessionStartMonitorStreamMs(
   hostId: hostId,
+  subscriptionId: subscriptionId,
   intervalMs: intervalMs,
 );
+
+Future<void> stopMonitorStream({
+  required String hostId,
+  required String subscriptionId,
+}) => RustLib.instance.api.crateApiSessionStopMonitorStream(
+  hostId: hostId,
+  subscriptionId: subscriptionId,
+);
+
+Future<void> removeHostSession({required String hostId}) =>
+    RustLib.instance.api.crateApiSessionRemoveHostSession(hostId: hostId);
 
 RiskCheckResult evaluateCommandRisk({required String command}) =>
     RustLib.instance.api.crateApiSessionEvaluateCommandRisk(command: command);
@@ -120,32 +135,46 @@ Future<AgentEnvironment> probeAgentEnvironment({required String hostId}) =>
 
 Stream<AgentUiEvent> attachAgentTmux({
   required String hostId,
+  required String attachmentId,
   required String sessionName,
   required int cols,
   required int rows,
 }) => RustLib.instance.api.crateApiSessionAttachAgentTmux(
   hostId: hostId,
+  attachmentId: attachmentId,
   sessionName: sessionName,
   cols: cols,
   rows: rows,
 );
 
+Future<void> detachAgentTmux({
+  required String hostId,
+  required String attachmentId,
+}) => RustLib.instance.api.crateApiSessionDetachAgentTmux(
+  hostId: hostId,
+  attachmentId: attachmentId,
+);
+
 Future<void> sendAgentInput({
   required String hostId,
+  required String attachmentId,
   required List<int> data,
   required bool useBracketedPaste,
 }) => RustLib.instance.api.crateApiSessionSendAgentInput(
   hostId: hostId,
+  attachmentId: attachmentId,
   data: data,
   useBracketedPaste: useBracketedPaste,
 );
 
 Future<void> resizeAgentPty({
   required String hostId,
+  required String attachmentId,
   required int cols,
   required int rows,
 }) => RustLib.instance.api.crateApiSessionResizeAgentPty(
   hostId: hostId,
+  attachmentId: attachmentId,
   cols: cols,
   rows: rows,
 );

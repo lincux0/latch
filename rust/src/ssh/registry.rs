@@ -37,6 +37,8 @@ impl SessionRegistry {
             .map(|existing| existing.value().clone())
     }
 
+    /// Removes the exact handle currently registered for `host_id`; a session
+    /// created concurrently after this returns is left untouched.
     pub fn remove(&self, host_id: &str) -> Option<SessionHandle> {
         self.sessions.remove(host_id).map(|(_, handle)| handle)
     }
@@ -86,5 +88,16 @@ mod tests {
         let first = registry.get_or_create("host-1", SessionHandle::dummy);
         let second = registry.get_or_create("host-2", SessionHandle::dummy);
         assert_ne!(first.id(), second.id());
+    }
+
+    #[test]
+    fn remove_drops_only_the_registered_handle() {
+        let registry = SessionRegistry::default();
+        let old = registry.get_or_create("host-1", SessionHandle::dummy);
+        let removed = registry.remove("host-1").expect("registered handle");
+        assert_eq!(removed.id(), old.id());
+        let replacement = registry.get_or_create("host-1", SessionHandle::dummy);
+        assert_ne!(replacement.id(), old.id());
+        assert!(registry.remove("missing").is_none());
     }
 }

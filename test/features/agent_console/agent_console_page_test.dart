@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,11 +10,33 @@ import 'package:latch/core/security/security_providers.dart';
 import 'package:latch/core/theme/app_theme.dart';
 import 'package:latch/features/agent_console/models/agent_cli.dart';
 import 'package:latch/features/agent_console/presentation/agent_console_page.dart';
+import 'package:latch/features/hosts/models/host_connection.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
+import 'package:latch/features/hosts/state/host_controllers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:xterm/xterm.dart';
 
 import '../../support/console_fakes.dart';
+
+class _TestHostConnectionController extends HostConnectionController {
+  void setPhase(String hostId, HostConnectionPhase phase) {
+    final status = switch (phase) {
+      HostConnectionPhase.disconnected =>
+        const HostConnectionStatus.disconnected(),
+      HostConnectionPhase.connecting => const HostConnectionStatus.connecting(),
+      HostConnectionPhase.connected => const HostConnectionStatus.connected(),
+      HostConnectionPhase.reconnecting =>
+        const HostConnectionStatus.reconnecting(),
+      HostConnectionPhase.failed => const HostConnectionStatus.failed(
+        reason: 'failed',
+      ),
+    };
+    state = <String, HostRuntime>{
+      ...state,
+      hostId: HostRuntime(status: status),
+    };
+  }
+}
 
 void main() {
   late FakeHostConsoleGateway gateway;
@@ -89,6 +112,9 @@ void main() {
           hostConsoleGatewayProvider.overrideWithValue(gateway),
           secureKeyValueStoreProvider.overrideWithValue(
             InMemorySecureKeyValueStore(storedValues),
+          ),
+          hostConnectionProvider.overrideWith(
+            _TestHostConnectionController.new,
           ),
         ],
         child: MaterialApp(
@@ -831,4 +857,244 @@ void main() {
     expect(field.controller!.text, contains('请排查以下命令的失败原因'));
     expect(find.byType(TerminalView), findsNothing);
   });
+
+  testWidgets(
+    'attachment confirmation gates input and switching detaches old attachment',
+    (tester) async {
+      gateway.agentSessions = const <AgentSessionView>[
+        opencodeSession,
+        claudeSession,
+      ];
+      gateway.autoEmitAttached = false;
+      await pumpAgent(tester);
+      await pumpUntil(tester, () => gateway.attachedAttachmentIds.isNotEmpty);
+      final firstAttachment = gateway.attachedAttachmentIds.single;
+
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey<String>('agent-input-field')),
+            )
+            .enabled,
+        isFalse,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey<String>('agent-send-button')),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('agent-tab-terminal')),
+      );
+      await tester.pump();
+      expect(find.byType(TerminalView), findsOneWidget);
+      expect(
+        tester.widget<TerminalView>(find.byType(TerminalView)).readOnly,
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<TextButton>(
+              find.byKey(const ValueKey<String>('shortcut-esc')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('agent-tab-assist')));
+      await tester.pump();
+
+      gateway.emitAgentAttached(firstAttachment);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey<String>('agent-input-field')),
+            )
+            .enabled,
+        isTrue,
+      );
+
+      gateway.autoEmitAttached = true;
+      final listGate = Completer<void>();
+      gateway.agentListGate = listGate;
+      await tester.tap(find.byKey(const ValueKey<String>('agent-selector')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('agent-option-claude')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(gateway.detachedAttachments, <String>[firstAttachment]);
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey<String>('agent-input-field')),
+            )
+            .enabled,
+        isFalse,
+      );
+      gateway.emitAgentEventFor(
+        firstAttachment,
+        const AgentEventView(
+          kind: AgentEventKind.promptDetected,
+          promptType: 'confirm',
+          summary: 'stale prompt',
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('agent-approval-bar')),
+        findsNothing,
+      );
+
+      gateway.agentListGate = null;
+      listGate.complete();
+      await pumpUntil(tester, () => gateway.attachedAttachmentIds.length == 2);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(gateway.attachedAttachmentIds.last, isNot(firstAttachment));
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey<String>('agent-input-field')),
+            )
+            .enabled,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'stream loss waits for reconnect, reattaches once, and refresh retries',
+    (tester) async {
+      gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+      await pumpAgent(tester);
+      await pumpUntil(tester, () => gateway.attachedAttachmentIds.isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 100));
+      final firstAttachment = gateway.attachedAttachmentIds.single;
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AgentConsolePage)),
+      );
+      final connection = container.read(
+        hostConnectionProvider.notifier,
+      ) as _TestHostConnectionController;
+
+      gateway.completeAgentAttachment(firstAttachment);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.textContaining('等待恢复后重新附着'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey<String>('agent-input-field')),
+            )
+            .enabled,
+        isFalse,
+      );
+      expect(gateway.attachedAttachmentIds, hasLength(1));
+
+      connection.setPhase(host.id, HostConnectionPhase.connecting);
+      await tester.pump();
+      connection.setPhase(host.id, HostConnectionPhase.connected);
+      await tester.pump();
+      await pumpUntil(tester, () => gateway.attachedAttachmentIds.length == 2);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(gateway.attachedAttachmentIds, hasLength(2));
+      expect(find.textContaining('等待恢复后重新附着'), findsNothing);
+
+      connection.setPhase(host.id, HostConnectionPhase.connected);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(gateway.attachedAttachmentIds, hasLength(2));
+
+      connection.setPhase(host.id, HostConnectionPhase.reconnecting);
+      await tester.pump();
+      gateway.completeAgentAttachment(gateway.attachedAttachmentIds.last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      gateway.attachError = StateError('attach failed');
+      connection.setPhase(host.id, HostConnectionPhase.connected);
+      await tester.pump();
+      await pumpUntil(
+        tester,
+        () => find.textContaining('Agent 附着失败').evaluate().isNotEmpty,
+      );
+      expect(gateway.attachedAttachmentIds, hasLength(2));
+
+      gateway.attachError = null;
+      await tester.tap(
+        find.byKey(const ValueKey<String>('agent-refresh-sessions')),
+      );
+      await tester.pump();
+      await pumpUntil(tester, () => gateway.attachedAttachmentIds.length == 3);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(gateway.attachedAttachmentIds, hasLength(3));
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey<String>('agent-input-field')),
+            )
+            .enabled,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'send failure preserves draft and input typed during send is kept',
+    (tester) async {
+      gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+      await pumpAgent(tester);
+      await pumpUntil(tester, () => gateway.attachedAttachmentIds.isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 100));
+      final attachmentId = gateway.attachedAttachmentIds.single;
+      final inputFinder = find.byKey(
+        const ValueKey<String>('agent-input-field'),
+      );
+
+      final failedGate = Completer<void>();
+      gateway.sendGate = failedGate;
+      gateway.sendError = StateError('network down');
+      await tester.enterText(inputFinder, 'hello');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey<String>('agent-send-button')));
+      await tester.pump();
+      await tester.enterText(inputFinder, 'hello world');
+      await tester.pump();
+      failedGate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(
+        tester.widget<TextField>(inputFinder).controller!.text,
+        'hello world',
+      );
+      expect(gateway.sentInputs, hasLength(1));
+      expect(gateway.sentAttachmentIds.single, attachmentId);
+
+      final successGate = Completer<void>();
+      gateway.sendGate = successGate;
+      gateway.sendError = null;
+      await tester.tap(find.byKey(const ValueKey<String>('agent-send-button')));
+      await tester.pump();
+      await tester.enterText(inputFinder, 'hello world plus');
+      await tester.pump();
+      successGate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(tester.widget<TextField>(inputFinder).controller!.text, ' plus');
+      expect(gateway.sentInputs, hasLength(2));
+      expect(gateway.sentAttachmentIds.last, attachmentId);
+    },
+  );
 }

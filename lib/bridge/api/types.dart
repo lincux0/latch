@@ -137,6 +137,7 @@ class AgentToolCall {
 sealed class AgentUiEvent with _$AgentUiEvent {
   const AgentUiEvent._();
 
+  const factory AgentUiEvent.attached() = AgentUiEvent_Attached;
   const factory AgentUiEvent.rawPtyChunk(Uint8List field0) =
       AgentUiEvent_RawPtyChunk;
   const factory AgentUiEvent.promptDetected({

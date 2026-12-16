@@ -56,10 +56,11 @@ extension AgentUiEventPatterns on AgentUiEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AgentUiEvent_RawPtyChunk value)?  rawPtyChunk,TResult Function( AgentUiEvent_PromptDetected value)?  promptDetected,TResult Function( AgentUiEvent_PromptCleared value)?  promptCleared,TResult Function( AgentUiEvent_OutputSummary value)?  outputSummary,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AgentUiEvent_Attached value)?  attached,TResult Function( AgentUiEvent_RawPtyChunk value)?  rawPtyChunk,TResult Function( AgentUiEvent_PromptDetected value)?  promptDetected,TResult Function( AgentUiEvent_PromptCleared value)?  promptCleared,TResult Function( AgentUiEvent_OutputSummary value)?  outputSummary,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
-case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
+case AgentUiEvent_Attached() when attached != null:
+return attached(_that);case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
 return rawPtyChunk(_that);case AgentUiEvent_PromptDetected() when promptDetected != null:
 return promptDetected(_that);case AgentUiEvent_PromptCleared() when promptCleared != null:
 return promptCleared(_that);case AgentUiEvent_OutputSummary() when outputSummary != null:
@@ -81,10 +82,11 @@ return outputSummary(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AgentUiEvent_RawPtyChunk value)  rawPtyChunk,required TResult Function( AgentUiEvent_PromptDetected value)  promptDetected,required TResult Function( AgentUiEvent_PromptCleared value)  promptCleared,required TResult Function( AgentUiEvent_OutputSummary value)  outputSummary,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AgentUiEvent_Attached value)  attached,required TResult Function( AgentUiEvent_RawPtyChunk value)  rawPtyChunk,required TResult Function( AgentUiEvent_PromptDetected value)  promptDetected,required TResult Function( AgentUiEvent_PromptCleared value)  promptCleared,required TResult Function( AgentUiEvent_OutputSummary value)  outputSummary,}){
 final _that = this;
 switch (_that) {
-case AgentUiEvent_RawPtyChunk():
+case AgentUiEvent_Attached():
+return attached(_that);case AgentUiEvent_RawPtyChunk():
 return rawPtyChunk(_that);case AgentUiEvent_PromptDetected():
 return promptDetected(_that);case AgentUiEvent_PromptCleared():
 return promptCleared(_that);case AgentUiEvent_OutputSummary():
@@ -102,10 +104,11 @@ return outputSummary(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AgentUiEvent_RawPtyChunk value)?  rawPtyChunk,TResult? Function( AgentUiEvent_PromptDetected value)?  promptDetected,TResult? Function( AgentUiEvent_PromptCleared value)?  promptCleared,TResult? Function( AgentUiEvent_OutputSummary value)?  outputSummary,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AgentUiEvent_Attached value)?  attached,TResult? Function( AgentUiEvent_RawPtyChunk value)?  rawPtyChunk,TResult? Function( AgentUiEvent_PromptDetected value)?  promptDetected,TResult? Function( AgentUiEvent_PromptCleared value)?  promptCleared,TResult? Function( AgentUiEvent_OutputSummary value)?  outputSummary,}){
 final _that = this;
 switch (_that) {
-case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
+case AgentUiEvent_Attached() when attached != null:
+return attached(_that);case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
 return rawPtyChunk(_that);case AgentUiEvent_PromptDetected() when promptDetected != null:
 return promptDetected(_that);case AgentUiEvent_PromptCleared() when promptCleared != null:
 return promptCleared(_that);case AgentUiEvent_OutputSummary() when outputSummary != null:
@@ -126,9 +129,10 @@ return outputSummary(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( Uint8List field0)?  rawPtyChunk,TResult Function( String promptType,  String summary)?  promptDetected,TResult Function()?  promptCleared,TResult Function( String summary,  String diff)?  outputSummary,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  attached,TResult Function( Uint8List field0)?  rawPtyChunk,TResult Function( String promptType,  String summary)?  promptDetected,TResult Function()?  promptCleared,TResult Function( String summary,  String diff)?  outputSummary,required TResult orElse(),}) {final _that = this;
 switch (_that) {
-case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
+case AgentUiEvent_Attached() when attached != null:
+return attached();case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
 return rawPtyChunk(_that.field0);case AgentUiEvent_PromptDetected() when promptDetected != null:
 return promptDetected(_that.promptType,_that.summary);case AgentUiEvent_PromptCleared() when promptCleared != null:
 return promptCleared();case AgentUiEvent_OutputSummary() when outputSummary != null:
@@ -150,9 +154,10 @@ return outputSummary(_that.summary,_that.diff);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( Uint8List field0)  rawPtyChunk,required TResult Function( String promptType,  String summary)  promptDetected,required TResult Function()  promptCleared,required TResult Function( String summary,  String diff)  outputSummary,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  attached,required TResult Function( Uint8List field0)  rawPtyChunk,required TResult Function( String promptType,  String summary)  promptDetected,required TResult Function()  promptCleared,required TResult Function( String summary,  String diff)  outputSummary,}) {final _that = this;
 switch (_that) {
-case AgentUiEvent_RawPtyChunk():
+case AgentUiEvent_Attached():
+return attached();case AgentUiEvent_RawPtyChunk():
 return rawPtyChunk(_that.field0);case AgentUiEvent_PromptDetected():
 return promptDetected(_that.promptType,_that.summary);case AgentUiEvent_PromptCleared():
 return promptCleared();case AgentUiEvent_OutputSummary():
@@ -170,9 +175,10 @@ return outputSummary(_that.summary,_that.diff);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( Uint8List field0)?  rawPtyChunk,TResult? Function( String promptType,  String summary)?  promptDetected,TResult? Function()?  promptCleared,TResult? Function( String summary,  String diff)?  outputSummary,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  attached,TResult? Function( Uint8List field0)?  rawPtyChunk,TResult? Function( String promptType,  String summary)?  promptDetected,TResult? Function()?  promptCleared,TResult? Function( String summary,  String diff)?  outputSummary,}) {final _that = this;
 switch (_that) {
-case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
+case AgentUiEvent_Attached() when attached != null:
+return attached();case AgentUiEvent_RawPtyChunk() when rawPtyChunk != null:
 return rawPtyChunk(_that.field0);case AgentUiEvent_PromptDetected() when promptDetected != null:
 return promptDetected(_that.promptType,_that.summary);case AgentUiEvent_PromptCleared() when promptCleared != null:
 return promptCleared();case AgentUiEvent_OutputSummary() when outputSummary != null:
@@ -183,6 +189,38 @@ return outputSummary(_that.summary,_that.diff);case _:
 }
 
 }
+
+/// @nodoc
+
+
+class AgentUiEvent_Attached extends AgentUiEvent {
+  const AgentUiEvent_Attached(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is AgentUiEvent_Attached);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'AgentUiEvent.attached()';
+}
+
+
+}
+
+
+
 
 /// @nodoc
 

@@ -5,8 +5,15 @@ import 'package:latch/core/gateway/host_console_gateway.dart';
 class FakeHostConsoleGateway implements HostConsoleGateway {
   final StreamController<SystemMetricsView> metricsController =
       StreamController<SystemMetricsView>.broadcast();
-  final StreamController<AgentEventView> agentController =
-      StreamController<AgentEventView>.broadcast();
+  final Map<String, StreamController<AgentEventView>> _agentControllers =
+      <String, StreamController<AgentEventView>>{};
+  StreamController<AgentEventView>? _latestAgentController;
+  bool autoEmitAttached = true;
+  Object? attachError;
+  Object? ensureAgentSessionError;
+  Object? sendError;
+  Completer<void>? sendGate;
+  Completer<void>? agentListGate;
 
   bool get metricsHasListener => metricsController.hasListener;
   int? lastMetricsIntervalMs;
@@ -52,6 +59,9 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
   final List<({String hostId, List<int> data, bool bracketed})> sentInputs =
       <({String hostId, List<int> data, bool bracketed})>[];
   final List<String> attachedSessions = <String>[];
+  final List<String> attachedAttachmentIds = <String>[];
+  final List<String> detachedAttachments = <String>[];
+  final List<String> sentAttachmentIds = <String>[];
   final List<({String hostId, int cols, int rows})> resizes =
       <({String hostId, int cols, int rows})>[];
   List<TmuxSessionView> sessions = const <TmuxSessionView>[
@@ -75,12 +85,42 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
   }
 
   void emitAgentEvent(AgentEventView event) {
-    agentController.add(event);
+    final controller = _latestAgentController;
+    if (controller != null && !controller.isClosed) {
+      controller.add(event);
+    }
+  }
+
+  void emitAgentEventFor(String attachmentId, AgentEventView event) {
+    final controller = _agentControllers[attachmentId];
+    if (controller != null && !controller.isClosed) {
+      controller.add(event);
+    }
+  }
+
+  void emitAgentAttached(String attachmentId) {
+    emitAgentEventFor(
+      attachmentId,
+      const AgentEventView(kind: AgentEventKind.attached),
+    );
+  }
+
+  void completeAgentAttachment(String attachmentId) {
+    final controller = _agentControllers[attachmentId];
+    if (controller != null && !controller.isClosed) {
+      unawaited(controller.close());
+    }
   }
 
   void dispose() {
     metricsController.close();
-    agentController.close();
+    for (final controller in _agentControllers.values) {
+      if (!controller.isClosed) {
+        unawaited(controller.close());
+      }
+    }
+    _agentControllers.clear();
+    _latestAgentController = null;
   }
 
   @override
@@ -177,6 +217,10 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
     int limit = 200,
   }) async {
     agentSessionRequests.add((hostId: hostId, source: source));
+    final gate = agentListGate;
+    if (gate != null) {
+      await gate.future;
+    }
     return agentSessions
         .where((session) => session.source == source)
         .toList(growable: false);
@@ -204,6 +248,10 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
     String sessionId, {
     String directory = '',
   }) async {
+    final error = ensureAgentSessionError;
+    if (error != null) {
+      throw error;
+    }
     ensuredAgentSessions.add(sessionId);
     ensuredAgentDirectories.add(directory);
     ensuredAgentSources.add(source);
@@ -222,29 +270,65 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
   @override
   Stream<AgentEventView> attachAgentTmux(
     String hostId,
+    String attachmentId,
     String sessionName, {
     int cols = 90,
     int rows = 24,
   }) {
+    final error = attachError;
+    if (error != null) {
+      return Stream<AgentEventView>.error(error);
+    }
     attachedSessions.add(sessionName);
-    return agentController.stream;
+    attachedAttachmentIds.add(attachmentId);
+    final controller = StreamController<AgentEventView>.broadcast();
+    _agentControllers[attachmentId] = controller;
+    _latestAgentController = controller;
+    if (autoEmitAttached) {
+      scheduleMicrotask(() {
+        if (!controller.isClosed) {
+          controller.add(const AgentEventView(kind: AgentEventKind.attached));
+        }
+      });
+    }
+    return controller.stream;
+  }
+
+  @override
+  Future<void> detachAgentTmux(String hostId, String attachmentId) async {
+    detachedAttachments.add(attachmentId);
   }
 
   @override
   Future<void> sendAgentInput(
     String hostId,
+    String attachmentId,
     List<int> data, {
     required bool useBracketedPaste,
   }) async {
+    sentAttachmentIds.add(attachmentId);
     sentInputs.add((
       hostId: hostId,
       data: List<int>.unmodifiable(data),
       bracketed: useBracketedPaste,
     ));
+    final gate = sendGate;
+    if (gate != null) {
+      await gate.future;
+    }
+    final error = sendError;
+    if (error != null) {
+      throw error;
+    }
   }
 
   @override
-  Future<void> resizeAgentPty(String hostId, int cols, int rows) async {
+  Future<void> resizeAgentPty(
+    String hostId,
+    String attachmentId,
+    int cols,
+    int rows,
+  ) async {
     resizes.add((hostId: hostId, cols: cols, rows: rows));
   }
 }

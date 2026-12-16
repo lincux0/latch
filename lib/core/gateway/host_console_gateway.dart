@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../bridge/api/session.dart' as frb_session;
 import '../../../bridge/api/types.dart' as frb_types;
 
@@ -271,6 +273,7 @@ class AgentSessionView {
 }
 
 enum AgentEventKind {
+  attached,
   rawPtyChunk,
   promptDetected,
   promptCleared,
@@ -288,6 +291,9 @@ class AgentEventView {
 
   factory AgentEventView.fromBridge(frb_types.AgentUiEvent event) {
     return switch (event) {
+      frb_types.AgentUiEvent_Attached() => const AgentEventView(
+        kind: AgentEventKind.attached,
+      ),
       frb_types.AgentUiEvent_RawPtyChunk(:final field0) => AgentEventView(
         kind: AgentEventKind.rawPtyChunk,
         rawBytes: field0,
@@ -380,18 +386,27 @@ abstract interface class HostConsoleGateway {
 
   Stream<AgentEventView> attachAgentTmux(
     String hostId,
+    String attachmentId,
     String sessionName, {
     int cols = 90,
     int rows = 24,
   });
 
+  Future<void> detachAgentTmux(String hostId, String attachmentId);
+
   Future<void> sendAgentInput(
     String hostId,
+    String attachmentId,
     List<int> data, {
     required bool useBracketedPaste,
   });
 
-  Future<void> resizeAgentPty(String hostId, int cols, int rows);
+  Future<void> resizeAgentPty(
+    String hostId,
+    String attachmentId,
+    int cols,
+    int rows,
+  );
 }
 
 const String serviceProbeCommand = r'''
@@ -444,17 +459,56 @@ probe_singbox
 ''';
 
 class RustHostConsoleGateway implements HostConsoleGateway {
+  int _monitorSequence = 0;
+
   @override
   Stream<SystemMetricsView> watchMetrics(
     String hostId, {
     int intervalMs = 3000,
   }) {
-    return frb_session
-        .startMonitorStreamMs(
-          hostId: hostId,
-          intervalMs: BigInt.from(intervalMs),
-        )
-        .map(SystemMetricsView.fromBridge);
+    final subscriptionId =
+        'monitor-${++_monitorSequence}-${DateTime.now().microsecondsSinceEpoch}';
+    late final StreamController<SystemMetricsView> controller;
+    StreamSubscription<frb_types.SystemMetrics>? upstream;
+    controller = StreamController<SystemMetricsView>(
+      onListen: () {
+        upstream = frb_session
+            .startMonitorStreamMs(
+              hostId: hostId,
+              subscriptionId: subscriptionId,
+              intervalMs: BigInt.from(intervalMs),
+            )
+            .listen(
+              (metrics) {
+                if (!controller.isClosed) {
+                  controller.add(SystemMetricsView.fromBridge(metrics));
+                }
+              },
+              onError: (Object error, StackTrace stackTrace) {
+                if (!controller.isClosed) {
+                  controller.addError(error, stackTrace);
+                }
+              },
+              onDone: () {
+                if (!controller.isClosed) {
+                  unawaited(controller.close());
+                }
+              },
+            );
+      },
+      onCancel: () async {
+        final current = upstream;
+        upstream = null;
+        await current?.cancel();
+        try {
+          await frb_session.stopMonitorStream(
+            hostId: hostId,
+            subscriptionId: subscriptionId,
+          );
+        } catch (_) {}
+      },
+    );
+    return controller.stream;
   }
 
   @override
@@ -604,6 +658,7 @@ class RustHostConsoleGateway implements HostConsoleGateway {
   @override
   Stream<AgentEventView> attachAgentTmux(
     String hostId,
+    String attachmentId,
     String sessionName, {
     int cols = 90,
     int rows = 24,
@@ -611,6 +666,7 @@ class RustHostConsoleGateway implements HostConsoleGateway {
     return frb_session
         .attachAgentTmux(
           hostId: hostId,
+          attachmentId: attachmentId,
           sessionName: sessionName,
           cols: cols,
           rows: rows,
@@ -619,21 +675,41 @@ class RustHostConsoleGateway implements HostConsoleGateway {
   }
 
   @override
+  Future<void> detachAgentTmux(String hostId, String attachmentId) {
+    return frb_session.detachAgentTmux(
+      hostId: hostId,
+      attachmentId: attachmentId,
+    );
+  }
+
+  @override
   Future<void> sendAgentInput(
     String hostId,
+    String attachmentId,
     List<int> data, {
     required bool useBracketedPaste,
   }) {
     return frb_session.sendAgentInput(
       hostId: hostId,
+      attachmentId: attachmentId,
       data: data,
       useBracketedPaste: useBracketedPaste,
     );
   }
 
   @override
-  Future<void> resizeAgentPty(String hostId, int cols, int rows) {
-    return frb_session.resizeAgentPty(hostId: hostId, cols: cols, rows: rows);
+  Future<void> resizeAgentPty(
+    String hostId,
+    String attachmentId,
+    int cols,
+    int rows,
+  ) {
+    return frb_session.resizeAgentPty(
+      hostId: hostId,
+      attachmentId: attachmentId,
+      cols: cols,
+      rows: rows,
+    );
   }
 }
 

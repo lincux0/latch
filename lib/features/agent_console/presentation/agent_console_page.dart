@@ -13,8 +13,11 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/empty_state.dart';
 import '../../../widgets/surface_card.dart';
+import '../../hosts/models/host_connection.dart';
 import '../../hosts/models/host_profile.dart';
+import '../../hosts/state/host_controllers.dart';
 import '../data/agent_last_viewed_store.dart';
+import '../data/pty_utf8_decoder.dart';
 import '../models/agent_cli.dart';
 
 const TerminalTheme _latchTerminalTheme = TerminalTheme(
@@ -63,10 +66,18 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
 
   late final Terminal _terminal;
   late final TerminalController _terminalController;
+  late final HostConsoleGateway _gateway;
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _conversationScrollController = ScrollController();
 
   StreamSubscription<AgentEventView>? _agentSubscription;
+  int _selectionGeneration = 0;
+  String? _attachmentId;
+  int _attachmentSequence = 0;
+  bool _attached = false;
+  bool _waitingForReattach = false;
+  bool _autoReattachAvailable = true;
+  PtyUtf8Decoder? _ptyDecoder;
   AgentCli _selectedAgent = AgentCli.opencode;
   List<AgentSessionView> _agentSessions = const <AgentSessionView>[];
   List<AgentConversationMessageView> _conversation =
@@ -87,7 +98,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     super.initState();
     _terminal = Terminal(maxLines: 2000, onOutput: _onTerminalOutput);
     _terminal.resize(_virtualCols, _virtualRows);
+    _ptyDecoder = PtyUtf8Decoder(_terminal.write);
     _terminalController = TerminalController();
+    _gateway = ref.read(hostConsoleGatewayProvider);
     _inputController.addListener(_onInputChanged);
     widget.draftNotifier.addListener(_applyDraft);
     unawaited(_bootstrap());
@@ -107,14 +120,42 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
 
   @override
   void dispose() {
+    _selectionGeneration++;
     widget.draftNotifier.removeListener(_applyDraft);
     _inputController.removeListener(_onInputChanged);
     _inputController.dispose();
     _conversationRefreshTimer?.cancel();
     _conversationScrollController.dispose();
-    _terminalController.dispose();
+    final attachmentId = _attachmentId;
+    _attachmentId = null;
+    _attached = false;
+    _waitingForReattach = false;
+    if (attachmentId != null) {
+      unawaited(
+        _gateway
+            .detachAgentTmux(widget.host.id, attachmentId)
+            .catchError((Object _) {}),
+      );
+    }
     _cancelAgentSubscription();
+    _ptyDecoder = null;
+    _terminalController.dispose();
     super.dispose();
+  }
+
+  bool get _canSendInput =>
+      mounted &&
+      _attached &&
+      _attachmentId != null &&
+      _activeAgentSession != null &&
+      !_attaching &&
+      !_waitingForReattach;
+
+  bool _isCurrent(int generation) =>
+      mounted && generation == _selectionGeneration;
+
+  void _resetPtyDecoder() {
+    _ptyDecoder = PtyUtf8Decoder(_terminal.write);
   }
 
   void _cancelAgentSubscription() {
@@ -122,6 +163,22 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     _agentSubscription = null;
     if (subscription != null) {
       unawaited(subscription.cancel());
+    }
+  }
+
+  Future<void> _invalidateAttachment() async {
+    final attachmentId = _attachmentId;
+    _attachmentId = null;
+    _attached = false;
+    _waitingForReattach = false;
+    _cancelAgentSubscription();
+    _resetPtyDecoder();
+    if (attachmentId != null) {
+      try {
+        await ref
+            .read(hostConsoleGatewayProvider)
+            .detachAgentTmux(widget.host.id, attachmentId);
+      } catch (_) {}
     }
   }
 
@@ -145,26 +202,43 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   }
 
   void _onTerminalOutput(String data) {
+    if (!_canSendInput) {
+      return;
+    }
     unawaited(_sendRaw(utf8.encode(data)));
   }
 
   Future<void> _sendRaw(List<int> bytes) async {
+    final attachmentId = _attachmentId;
+    if (!_canSendInput || attachmentId == null) {
+      return;
+    }
     try {
       await ref
           .read(hostConsoleGatewayProvider)
-          .sendAgentInput(widget.host.id, bytes, useBracketedPaste: false);
+          .sendAgentInput(
+            widget.host.id,
+            attachmentId,
+            bytes,
+            useBracketedPaste: false,
+          );
     } catch (error) {
-      _showError('发送失败：$error');
+      if (mounted && _attachmentId == attachmentId) {
+        _showError('发送失败：$error');
+      }
     }
   }
 
   Future<void> _bootstrap() async {
+    final generation = ++_selectionGeneration;
     _cancelAgentSubscription();
     _conversationRefreshTimer?.cancel();
     if (mounted) {
       setState(() {
         _loadingSessions = true;
         _attaching = false;
+        _attached = false;
+        _waitingForReattach = false;
         _error = null;
         _agentSessionsError = null;
         _agentSessions = const <AgentSessionView>[];
@@ -175,6 +249,10 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         _prompt = null;
       });
     }
+    await _invalidateAttachment();
+    if (!_isCurrent(generation)) {
+      return;
+    }
     AgentLastViewed? lastViewed;
     try {
       lastViewed = await ref
@@ -183,18 +261,19 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     } catch (_) {
       // Fall back to the default agent when preferences are unavailable.
     }
-    if (!mounted) {
+    if (!_isCurrent(generation)) {
       return;
     }
     final agent = AgentCli.fromId(lastViewed?.source);
-    await _loadAgent(agent, preferredSessionId: lastViewed?.sessionId);
+    await _loadAgentInternal(
+      agent,
+      preferredSessionId: lastViewed?.sessionId,
+      generation: generation,
+    );
   }
 
-  Future<void> _selectAgent(AgentCli agent) {
-    return _loadAgent(agent);
-  }
-
-  Future<void> _loadAgent(AgentCli agent, {String? preferredSessionId}) async {
+  Future<void> _selectAgent(AgentCli agent) async {
+    final generation = ++_selectionGeneration;
     _cancelAgentSubscription();
     _conversationRefreshTimer?.cancel();
     if (mounted) {
@@ -202,11 +281,45 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         _selectedAgent = agent;
         _loadingSessions = true;
         _attaching = false;
+        _attached = false;
+        _waitingForReattach = false;
         _error = null;
         _agentSessionsError = null;
         _agentSessions = const <AgentSessionView>[];
         _activeAgentSession = null;
         _conversation = const <AgentConversationMessageView>[];
+        _loadingConversation = false;
+        _conversationError = null;
+        _prompt = null;
+      });
+    }
+    await _invalidateAttachment();
+    if (!_isCurrent(generation)) {
+      return;
+    }
+    await _loadAgentInternal(agent, generation: generation);
+  }
+
+  Future<void> _loadAgentInternal(
+    AgentCli agent, {
+    String? preferredSessionId,
+    required int generation,
+  }) async {
+    if (!_isCurrent(generation)) {
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _selectedAgent = agent;
+        _loadingSessions = true;
+        _error = null;
+        _agentSessionsError = null;
+        _agentSessions = const <AgentSessionView>[];
+        _activeAgentSession = null;
+        _attaching = false;
+        _attached = false;
+        _waitingForReattach = false;
+        _autoReattachAvailable = true;
         _loadingConversation = false;
         _conversationError = null;
         _prompt = null;
@@ -223,7 +336,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     } catch (error) {
       loadError = error;
     }
-    if (!mounted) {
+    if (!_isCurrent(generation)) {
       return;
     }
     AgentSessionView? selected;
@@ -247,6 +360,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             .read(agentLastViewedStoreProvider)
             .save(widget.host.id, AgentLastViewed(source: agent.id));
       } catch (_) {}
+      return;
+    }
+    if (!_isCurrent(generation)) {
       return;
     }
     await _openAgentSession(selected);
@@ -277,12 +393,16 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   }
 
   Future<void> _openAgentSession(AgentSessionView session) async {
+    final generation = ++_selectionGeneration;
     _cancelAgentSubscription();
     _conversationRefreshTimer?.cancel();
     if (mounted) {
       setState(() {
         _activeAgentSession = session;
         _attaching = true;
+        _attached = false;
+        _waitingForReattach = false;
+        _autoReattachAvailable = true;
         _error = null;
         _prompt = null;
         _conversation = const <AgentConversationMessageView>[];
@@ -290,7 +410,22 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         _loadingConversation = true;
       });
     }
-    _terminal.write('\x1b[2J\x1b[H');
+    await _invalidateAttachment();
+    if (!_isCurrent(generation)) {
+      return;
+    }
+    await _attachSession(
+      session,
+      generation: generation,
+      resetConversation: true,
+    );
+  }
+
+  Future<void> _attachSession(
+    AgentSessionView session, {
+    required int generation,
+    required bool resetConversation,
+  }) async {
     final gateway = ref.read(hostConsoleGatewayProvider);
     try {
       final tmux = await gateway.ensureAgentTmuxSession(
@@ -299,63 +434,150 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         session.id,
         directory: session.directory,
       );
-      if (!mounted) {
+      if (!_isCurrent(generation)) {
         return;
       }
-      try {
-        await ref
-            .read(agentLastViewedStoreProvider)
-            .save(
-              widget.host.id,
-              AgentLastViewed(source: session.source, sessionId: session.id),
-            );
-      } catch (_) {}
-      _terminal.write('\x1b[2J\x1b[H');
+      if (resetConversation) {
+        try {
+          await ref
+              .read(agentLastViewedStoreProvider)
+              .save(
+                widget.host.id,
+                AgentLastViewed(source: session.source, sessionId: session.id),
+              );
+        } catch (_) {}
+        if (!_isCurrent(generation)) {
+          return;
+        }
+        _terminal.write('\x1b[2J\x1b[H');
+        _resetPtyDecoder();
+      }
+      final attachmentId =
+          'agent-${DateTime.now().microsecondsSinceEpoch}-${++_attachmentSequence}';
+      if (mounted) {
+        setState(() {
+          _attachmentId = attachmentId;
+          _attaching = true;
+          _attached = false;
+          _waitingForReattach = false;
+          _prompt = null;
+          _error = null;
+        });
+      }
       final subscription = gateway
           .attachAgentTmux(
             widget.host.id,
+            attachmentId,
             tmux.name,
             cols: _virtualCols,
             rows: _virtualRows,
           )
           .listen(
-            _onAgentEvent,
-            onError: (Object error) {
-              if (mounted) {
-                setState(() {
-                  _error = error.toString();
-                  _attaching = false;
-                });
-              }
-            },
+            (event) => _onAgentEvent(event, generation, attachmentId),
+            onError: (Object error) =>
+                _onAttachmentError(error, generation, attachmentId),
+            onDone: () => _onAttachmentDone(generation, attachmentId),
+            cancelOnError: true,
           );
-      if (!mounted) {
-        await subscription.cancel();
+      if (!_isCurrent(generation) || _attachmentId != attachmentId) {
+        unawaited(subscription.cancel());
         return;
       }
       _agentSubscription = subscription;
-      setState(() => _attaching = false);
-      unawaited(
-        gateway
-            .resizeAgentPty(widget.host.id, _virtualCols, _virtualRows)
-            .catchError((Object _) {}),
-      );
-      unawaited(_loadConversation(session));
     } catch (error) {
-      if (!mounted) {
+      if (!_isCurrent(generation)) {
         return;
       }
+      if (mounted) {
+        setState(() {
+          _attaching = false;
+          _attached = false;
+          _waitingForReattach = false;
+          _loadingConversation = false;
+          _error = resetConversation
+              ? '打开 ${_selectedAgent.label} 会话失败：$error'
+              : '重新附着会话失败：$error';
+        });
+      }
+    }
+  }
+
+  void _onAttachmentError(Object error, int generation, String attachmentId) {
+    if (!_isCurrent(generation) || _attachmentId != attachmentId) {
+      return;
+    }
+    final subscription = _agentSubscription;
+    _agentSubscription = null;
+    if (subscription != null) {
+      unawaited(subscription.cancel());
+    }
+    _attachmentId = null;
+    _attached = false;
+    _attaching = false;
+    _waitingForReattach = false;
+    if (mounted) {
       setState(() {
-        _attaching = false;
-        _loadingConversation = false;
-        _error = '打开 ${_selectedAgent.label} 会话失败：$error';
+        _prompt = null;
+        _error = 'Agent 附着失败：$error';
       });
     }
+  }
+
+  void _onAttachmentDone(int generation, String attachmentId) {
+    if (!_isCurrent(generation) || _attachmentId != attachmentId) {
+      return;
+    }
+    _agentSubscription = null;
+    _attachmentId = null;
+    if (mounted) {
+      setState(() {
+        _attached = false;
+        _attaching = false;
+        _prompt = null;
+        _waitingForReattach = _activeAgentSession != null;
+        _error = _waitingForReattach ? '连接已中断，等待恢复后重新附着当前会话' : null;
+      });
+    }
+    if (_waitingForReattach &&
+        _autoReattachAvailable &&
+        ref.read(hostConnectionProvider)[widget.host.id]?.status.phase ==
+            HostConnectionPhase.connected) {
+      unawaited(_reattachWaitingSession());
+    }
+  }
+
+  Future<void> _reattachWaitingSession() async {
+    if (!mounted ||
+        !_waitingForReattach ||
+        !_autoReattachAvailable ||
+        _attaching ||
+        _attached) {
+      return;
+    }
+    final session = _activeAgentSession;
+    if (session == null) {
+      return;
+    }
+    final generation = _selectionGeneration;
+    setState(() {
+      _waitingForReattach = false;
+      _autoReattachAvailable = false;
+      _attaching = true;
+      _error = null;
+      _prompt = null;
+    });
+    _cancelAgentSubscription();
+    await _attachSession(
+      session,
+      generation: generation,
+      resetConversation: false,
+    );
   }
 
   Future<void> _loadConversation(
     AgentSessionView session, {
     bool silent = false,
+    int? generation,
   }) async {
     final gateway = ref.read(hostConsoleGatewayProvider);
     if (!silent && mounted) {
@@ -370,7 +592,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         session.id,
         source: session.source,
       );
-      if (!mounted || _activeAgentSession?.id != session.id) {
+      if (!mounted ||
+          _activeAgentSession?.id != session.id ||
+          (generation != null && !_isCurrent(generation))) {
         return;
       }
       setState(() {
@@ -380,7 +604,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       });
       _scrollConversationToBottom();
     } catch (error) {
-      if (!mounted || _activeAgentSession?.id != session.id) {
+      if (!mounted ||
+          _activeAgentSession?.id != session.id ||
+          (generation != null && !_isCurrent(generation))) {
         return;
       }
       setState(() {
@@ -397,16 +623,19 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     if (session == null) {
       return;
     }
+    final generation = _selectionGeneration;
     _conversationRefreshTimer?.cancel();
     _conversationRefreshTimer = Timer(delay, () {
-      if (!mounted) {
+      if (!_isCurrent(generation)) {
         return;
       }
       final current = _activeAgentSession;
       if (current == null || current.id != session.id) {
         return;
       }
-      unawaited(_loadConversation(current, silent: true));
+      unawaited(
+        _loadConversation(current, silent: true, generation: generation),
+      );
     });
   }
 
@@ -421,13 +650,49 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     });
   }
 
-  void _onAgentEvent(AgentEventView event) {
-    if (!mounted) {
+  void _onAgentEvent(
+    AgentEventView event,
+    int generation,
+    String attachmentId,
+  ) {
+    if (!_isCurrent(generation) || _attachmentId != attachmentId) {
       return;
     }
     switch (event.kind) {
+      case AgentEventKind.attached:
+        if (_attached) {
+          return;
+        }
+        setState(() {
+          _attached = true;
+          _attaching = false;
+          _waitingForReattach = false;
+          _error = null;
+        });
+        unawaited(
+          ref
+              .read(hostConsoleGatewayProvider)
+              .resizeAgentPty(
+                widget.host.id,
+                attachmentId,
+                _virtualCols,
+                _virtualRows,
+              )
+              .catchError((Object _) {}),
+        );
+        final session = _activeAgentSession;
+        if (session != null) {
+          unawaited(
+            _loadConversation(
+              session,
+              silent: _conversation.isNotEmpty,
+              generation: generation,
+            ),
+          );
+        }
+        break;
       case AgentEventKind.rawPtyChunk:
-        _terminal.write(utf8.decode(event.rawBytes, allowMalformed: true));
+        _ptyDecoder?.add(event.rawBytes);
         break;
       case AgentEventKind.promptDetected:
         setState(() {
@@ -451,6 +716,18 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   @override
   Widget build(BuildContext context) {
     final colors = context.latchColors;
+    ref.listen<HostRuntime?>(
+      hostConnectionProvider.select((runtimes) => runtimes[widget.host.id]),
+      (previous, next) {
+        if (next?.status.phase == HostConnectionPhase.connected &&
+            previous?.status.phase != HostConnectionPhase.connected) {
+          _autoReattachAvailable = true;
+          if (_waitingForReattach && !_attaching) {
+            unawaited(_reattachWaitingSession());
+          }
+        }
+      },
+    );
     final showWorkProcess = ref.watch(
       appSettingsProvider.select((settings) => settings.showAgentWorkProcess),
     );
@@ -886,7 +1163,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                 autoResize: false,
                 backgroundOpacity: 0,
                 padding: EdgeInsets.zero,
-                readOnly: false,
+                readOnly: !_canSendInput,
                 keyboardAppearance: Theme.of(context).brightness,
               ),
             ),
@@ -955,7 +1232,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               Expanded(
                 child: FilledButton(
                   key: const ValueKey<String>('agent-approve-button'),
-                  onPressed: () => _respondPrompt('approve'),
+                  onPressed: _canSendInput
+                      ? () => _respondPrompt('approve')
+                      : null,
                   style: FilledButton.styleFrom(
                     backgroundColor: colors.success,
                     foregroundColor: colors.background,
@@ -969,7 +1248,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               Expanded(
                 child: OutlinedButton(
                   key: const ValueKey<String>('agent-reject-button'),
-                  onPressed: () => _respondPrompt('reject'),
+                  onPressed: _canSendInput
+                      ? () => _respondPrompt('reject')
+                      : null,
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 42),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -981,7 +1262,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               Expanded(
                 child: OutlinedButton(
                   key: const ValueKey<String>('agent-terminate-button'),
-                  onPressed: () => _respondPrompt('terminate'),
+                  onPressed: _canSendInput
+                      ? () => _respondPrompt('terminate')
+                      : null,
                   style: OutlinedButton.styleFrom(
                     backgroundColor: colors.danger.withValues(alpha: 0.10),
                     foregroundColor: colors.danger,
@@ -1038,7 +1321,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                       padding: const EdgeInsets.symmetric(horizontal: 2),
                       child: TextButton(
                         key: ValueKey<String>('shortcut-${entry.$1}'),
-                        onPressed: () => _sendRaw(entry.$3),
+                        onPressed: _canSendInput
+                            ? () => _sendRaw(entry.$3)
+                            : null,
                         style: TextButton.styleFrom(
                           backgroundColor: colors.surfaceRaised.withValues(
                             alpha: 0.9,
@@ -1098,6 +1383,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                 child: TextField(
                   key: const ValueKey<String>('agent-input-field'),
                   controller: _inputController,
+                  enabled: _canSendInput,
                   minLines: 1,
                   maxLines: 5,
                   keyboardType: TextInputType.multiline,
@@ -1129,7 +1415,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                 height: 44,
                 child: FilledButton(
                   key: const ValueKey<String>('agent-send-button'),
-                  onPressed: hasText ? _sendUserInput : null,
+                  onPressed: hasText && _canSendInput ? _sendUserInput : null,
                   style: FilledButton.styleFrom(
                     padding: EdgeInsets.zero,
                     shape: RoundedRectangleBorder(
@@ -1147,27 +1433,47 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   }
 
   Future<void> _sendUserInput() async {
+    final attachmentId = _attachmentId;
     final text = _inputController.text;
-    if (text.trim().isEmpty) {
+    if (!_canSendInput || attachmentId == null || text.trim().isEmpty) {
       return;
     }
     final gateway = ref.read(hostConsoleGatewayProvider);
-    setState(() => _inputController.clear());
     try {
       await gateway.sendAgentInput(
         widget.host.id,
+        attachmentId,
         utf8.encode(text),
         useBracketedPaste: true,
       );
+      if (!mounted || _attachmentId != attachmentId) {
+        return;
+      }
+      final current = _inputController.text;
+      if (current == text) {
+        _inputController.clear();
+      } else if (current.startsWith(text)) {
+        final remaining = current.substring(text.length);
+        _inputController.value = TextEditingValue(
+          text: remaining,
+          selection: TextSelection.collapsed(offset: remaining.length),
+        );
+      }
       if (_activeAgentSession != null) {
         _scheduleConversationRefresh(delay: const Duration(milliseconds: 600));
       }
     } catch (error) {
-      _showError('发送失败：$error');
+      if (mounted) {
+        _showError('发送失败：$error');
+      }
     }
   }
 
   Future<void> _respondPrompt(String action) async {
+    final attachmentId = _attachmentId;
+    if (!_canSendInput || attachmentId == null) {
+      return;
+    }
     final gateway = ref.read(hostConsoleGatewayProvider);
     final bytes = switch (action) {
       'approve' => utf8.encode('y\r'),
@@ -1177,14 +1483,17 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     try {
       await gateway.sendAgentInput(
         widget.host.id,
+        attachmentId,
         bytes,
         useBracketedPaste: false,
       );
-      if (mounted) {
+      if (mounted && _attachmentId == attachmentId) {
         setState(() => _prompt = null);
       }
     } catch (error) {
-      _showError('审批发送失败：$error');
+      if (mounted && _attachmentId == attachmentId) {
+        _showError('审批发送失败：$error');
+      }
     }
   }
 

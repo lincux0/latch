@@ -10,6 +10,7 @@ pub const MIN_FLUSH_INTERVAL: Duration = Duration::from_millis(16);
 pub const MAX_FLUSH_INTERVAL: Duration = Duration::from_millis(33);
 pub const DEFAULT_FLUSH_INTERVAL: Duration = Duration::from_millis(24);
 pub const DEFAULT_MAX_BATCH_BYTES: usize = 32 * 1024;
+pub const DEFAULT_MAX_PENDING_BYTES: usize = 128 * 1024;
 
 /// Synchronous byte coalescer used by the PTY raw track.
 #[derive(Debug)]
@@ -32,6 +33,10 @@ impl ByteBatchBuffer {
 
     pub fn is_empty(&self) -> bool {
         self.buffer.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.buffer.len()
     }
 
     pub fn take_batch(&mut self) -> Option<Vec<u8>> {
@@ -253,7 +258,9 @@ mod tests {
     fn byte_batch_buffer_caps_each_batch() {
         let mut buffer = ByteBatchBuffer::new(4);
         buffer.push(b"abcdefghij");
+        assert_eq!(buffer.len(), 10);
         assert_eq!(buffer.take_batch().unwrap(), b"abcd");
+        assert_eq!(buffer.len(), 6);
         assert_eq!(buffer.take_batch().unwrap(), b"efgh");
         assert_eq!(buffer.take_batch().unwrap(), b"ij");
         assert!(buffer.take_batch().is_none());

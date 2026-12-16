@@ -1,8 +1,9 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{anyhow, bail};
 use russh::client::{Handle, Handler};
 use russh::ChannelMsg;
+use tokio::time::{timeout_at, Instant};
 
 use crate::api::types::CommandBlockResult;
 
@@ -14,56 +15,66 @@ pub async fn execute_command<H: Handler>(
     timeout: Duration,
 ) -> anyhow::Result<CommandBlockResult> {
     let started = Instant::now();
-    let mut channel = handle
-        .channel_open_session()
-        .await
-        .map_err(|error| anyhow!("failed to open exec channel: {error:?}"))?;
+    let deadline = started + timeout;
 
-    if let Err(error) = channel.exec(true, command.as_bytes().to_vec()).await {
-        let _ = tokio::time::timeout(Duration::from_millis(500), channel.close()).await;
-        return Err(anyhow!("failed to start remote command: {error:?}"));
-    }
-
-    let mut collector = OutputCollector::new(MAX_COMMAND_OUTPUT_BYTES);
-    let mut exit_code = None;
-    let read = async {
-        loop {
-            match channel.wait().await {
-                Some(ChannelMsg::Data { data }) => collector.push_stdout(&data),
-                Some(ChannelMsg::ExtendedData { data, ext }) if ext == 1 => {
-                    collector.push_stderr(&data)
-                }
-                Some(ChannelMsg::ExitStatus { exit_status }) => {
-                    exit_code = Some(i32::try_from(exit_status).unwrap_or(255));
-                }
-                Some(ChannelMsg::ExitSignal { .. }) => {
-                    exit_code.get_or_insert(255);
-                }
-                Some(ChannelMsg::Failure) => {
-                    return Err(anyhow!("remote rejected the exec request"));
-                }
-                Some(ChannelMsg::Close) | None => break,
-                _ => {}
-            }
-        }
-        Ok(())
-    };
-
-    let read_result = tokio::time::timeout(timeout, read).await;
-    let _ = tokio::time::timeout(Duration::from_millis(500), channel.close()).await;
-
-    match read_result {
+    let mut channel = match timeout_at(deadline, handle.channel_open_session()).await {
         Err(_) => bail!(
             "command timed out after {} ms",
             started.elapsed().as_millis()
         ),
-        Ok(Err(error)) => Err(error),
-        Ok(Ok(())) => Ok(collector.finish(
-            command,
-            exit_code.unwrap_or(255),
-            started.elapsed().as_millis() as u64,
-        )),
+        Ok(Err(error)) => bail!("failed to open exec channel: {error:?}"),
+        Ok(Ok(channel)) => channel,
+    };
+
+    match timeout_at(deadline, channel.exec(true, command.as_bytes().to_vec())).await {
+        Err(_) => {
+            let _ = tokio::time::timeout(Duration::from_millis(500), channel.close()).await;
+            bail!(
+                "command timed out after {} ms",
+                started.elapsed().as_millis()
+            );
+        }
+        Ok(Err(error)) => {
+            let _ = tokio::time::timeout(Duration::from_millis(500), channel.close()).await;
+            bail!("failed to start remote command: {error:?}");
+        }
+        Ok(Ok(())) => {}
     }
+
+    let mut collector = OutputCollector::new(MAX_COMMAND_OUTPUT_BYTES);
+    let mut exit_code = None;
+    let read_result: anyhow::Result<()> = loop {
+        match timeout_at(deadline, channel.wait()).await {
+            Err(_) => {
+                break Err(anyhow!(
+                    "command timed out after {} ms",
+                    started.elapsed().as_millis()
+                ));
+            }
+            Ok(Some(ChannelMsg::Data { data })) => collector.push_stdout(&data),
+            Ok(Some(ChannelMsg::ExtendedData { data, ext })) if ext == 1 => {
+                collector.push_stderr(&data)
+            }
+            Ok(Some(ChannelMsg::ExitStatus { exit_status })) => {
+                exit_code = Some(i32::try_from(exit_status).unwrap_or(255));
+            }
+            Ok(Some(ChannelMsg::ExitSignal { .. })) => {
+                exit_code.get_or_insert(255);
+            }
+            Ok(Some(ChannelMsg::Failure)) => {
+                break Err(anyhow!("remote rejected the exec request"));
+            }
+            Ok(Some(ChannelMsg::Close)) | Ok(None) => break Ok(()),
+            Ok(Some(_)) => {}
+        }
+    };
+    let _ = tokio::time::timeout(Duration::from_millis(500), channel.close()).await;
+    read_result?;
+    Ok(collector.finish(
+        command,
+        exit_code.unwrap_or(255),
+        started.elapsed().as_millis() as u64,
+    ))
 }
 
 struct OutputCollector {

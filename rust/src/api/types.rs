@@ -48,6 +48,7 @@ pub struct CommandBlockResult {
 
 #[derive(Debug, Clone)]
 pub enum AgentUiEvent {
+    Attached,
     RawPtyChunk(Vec<u8>),
     PromptDetected { prompt_type: String, summary: String },
     PromptCleared,
