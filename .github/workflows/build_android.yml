@@ -246,17 +246,28 @@ jobs:
             echo "aapt not found under $ANDROID_HOME/build-tools" >&2
             exit 1
           fi
-          BADGING=$("$AAPT" dump badging "$APK" | head -n 1)
-          echo "$BADGING"
+          FULL_BADGING=$("$AAPT" dump badging "$APK")
+          PACKAGE_LINE=$(printf '%s\n' "$FULL_BADGING" | head -n 1)
+          echo "$PACKAGE_LINE"
           if [ "${{ steps.signing.outputs.channel }}" = "internal" ]; then
             EXPECTED_PACKAGE="com.latch.latch.internal"
+            EXPECTED_CERT_SHA256="5b115999cf248363bd24f370fafd9921eea49186abae110dd5fff8dbd85d7b33"
           else
             EXPECTED_PACKAGE="com.latch.latch"
+            EXPECTED_CERT_SHA256="3471c226841e610c986d2d7d1c6df82c0cf7c4249aab7ce0b649fcbd605e001c"
           fi
-          echo "$BADGING" | grep -q "name='${EXPECTED_PACKAGE}'"
-          echo "$BADGING" | grep -q "versionCode='${VERSION_CODE}'"
-          echo "$BADGING" | grep -q "versionName='${VERSION_NAME}'"
-          echo "$BADGING" | grep -q "native-code: 'arm64-v8a'"
+          printf '%s\n' "$PACKAGE_LINE" | grep -q "name='${EXPECTED_PACKAGE}'"
+          printf '%s\n' "$PACKAGE_LINE" | grep -q "versionCode='${VERSION_CODE}'"
+          printf '%s\n' "$PACKAGE_LINE" | grep -q "versionName='${VERSION_NAME}'"
+          printf '%s\n' "$FULL_BADGING" | grep -q "native-code: 'arm64-v8a'"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner not found under $ANDROID_HOME/build-tools" >&2
+            exit 1
+          fi
+          SIGNING_CERTS=$("$APKSIGNER" verify --print-certs "$APK")
+          printf '%s\n' "$SIGNING_CERTS"
+          printf '%s\n' "$SIGNING_CERTS" | grep -qi "${EXPECTED_CERT_SHA256}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
