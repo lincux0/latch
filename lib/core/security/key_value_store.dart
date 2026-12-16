@@ -1,6 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 abstract interface class SecureKeyValueStore {
+  Future<bool> containsKey(String key);
   Future<String?> read(String key);
   Future<void> write(String key, String value);
   Future<void> delete(String key);
@@ -8,9 +9,12 @@ abstract interface class SecureKeyValueStore {
 
 class FlutterSecureKeyValueStore implements SecureKeyValueStore {
   FlutterSecureKeyValueStore([FlutterSecureStorage? storage])
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   final FlutterSecureStorage _storage;
+
+  @override
+  Future<bool> containsKey(String key) => _storage.containsKey(key: key);
 
   @override
   Future<String?> read(String key) => _storage.read(key: key);
@@ -25,9 +29,12 @@ class FlutterSecureKeyValueStore implements SecureKeyValueStore {
 
 class InMemorySecureKeyValueStore implements SecureKeyValueStore {
   InMemorySecureKeyValueStore([Map<String, String>? initial])
-      : _values = <String, String>{...?initial};
+    : _values = <String, String>{...?initial};
 
   final Map<String, String> _values;
+
+  @override
+  Future<bool> containsKey(String key) async => _values.containsKey(key);
 
   @override
   Future<String?> read(String key) async => _values[key];

@@ -247,6 +247,7 @@ impl SessionActor {
                     }
                     Err(error) => {
                         self.fsm.fail_initial(format!("{error:#}"));
+                        self.auth = None;
                         self.publish_state();
                         let _ = reply.send(Err(error));
                     }
@@ -660,6 +661,7 @@ impl SessionActor {
         } else {
             self.retry_at = None;
             self.gate.finish();
+            self.auth = None;
         }
         self.publish_state();
     }
@@ -849,15 +851,17 @@ fn keyboard_interactive_responses(
     prompts
         .iter()
         .map(|prompt| {
+            let lower = prompt.prompt.to_ascii_lowercase();
             if prompt.echo {
-                let lower = prompt.prompt.to_ascii_lowercase();
                 if lower.contains("user") || lower.contains("login") {
                     username.to_owned()
                 } else {
                     String::new()
                 }
-            } else {
+            } else if lower.contains("password") || lower.contains("passcode") {
                 password.to_owned()
+            } else {
+                String::new()
             }
         })
         .collect()
@@ -1138,6 +1142,29 @@ mod tests {
         assert!(probe_host_key("127.0.0.1", 0).await.is_err());
     }
 
+    #[tokio::test]
+    async fn retry_exhaustion_clears_secret_auth() {
+        use crate::api::types::AuthPayload;
+        let (tx, rx) = mpsc::channel(1);
+        let (event_tx, event_rx) = mpsc::unbounded_channel();
+        let mut actor = SessionActor::new(rx, event_tx, event_rx);
+        drop(tx);
+        actor.auth = Some(
+            AuthPayload {
+                password: Some("secret".to_owned()),
+                private_key_pem: None,
+                passphrase: None,
+            }
+            .into(),
+        );
+        actor.fsm.on_connected();
+        actor.fsm.begin_reconnect();
+        for _ in 0..actor.policy.max_attempts {
+            actor.record_retry_failure(anyhow!("attempt failed"));
+        }
+        assert!(actor.auth.is_none());
+    }
+
     #[test]
     fn keyboard_interactive_answers_password_and_login_prompts() {
         let prompts = <[russh::client::Prompt; 3]>::from([
@@ -1157,6 +1184,14 @@ mod tests {
         assert_eq!(
             keyboard_interactive_responses(&prompts, "ubuntu", "secret"),
             vec!["secret", "ubuntu", ""]
+        );
+        let hidden_other = <[russh::client::Prompt; 1]>::from([russh::client::Prompt {
+            prompt: "Verification code: ".to_owned(),
+            echo: false,
+        }]);
+        assert_eq!(
+            keyboard_interactive_responses(&hidden_other, "ubuntu", "secret"),
+            vec![""]
         );
     }
 

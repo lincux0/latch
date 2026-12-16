@@ -67,12 +67,16 @@ class CredentialVault {
     String hostId, {
     String reason = '验证身份以读取主机凭证',
   }) async {
-    final raw = await _storage.read(_key(hostId));
-    if (raw == null) {
+    final key = _key(hostId);
+    if (!await _storage.containsKey(key)) {
       return null;
     }
     if (requireBiometric && !await _biometrics.authenticate(reason)) {
       throw const CredentialAccessDeniedException('生物识别或锁屏密码验证未通过，已拒绝读取凭证');
+    }
+    final raw = await _storage.read(key);
+    if (raw == null) {
+      return null;
     }
     final decoded = jsonDecode(raw);
     if (decoded is! Map<String, dynamic>) {
@@ -85,23 +89,27 @@ class CredentialVault {
     Iterable<String> hostIds, {
     String reason = '验证身份以读取主机凭证',
   }) async {
-    final rawByHost = <String, String>{};
+    final existingKeys = <String, String>{};
     for (final hostId in hostIds) {
-      final raw = await _storage.read(_key(hostId));
-      if (raw != null) {
-        rawByHost[hostId] = raw;
+      final key = _key(hostId);
+      if (await _storage.containsKey(key)) {
+        existingKeys[hostId] = key;
       }
     }
-    if (rawByHost.isEmpty) {
+    if (existingKeys.isEmpty) {
       return const <String, HostCredential>{};
     }
     if (requireBiometric && !await _biometrics.authenticate(reason)) {
       throw const CredentialAccessDeniedException('生物识别或锁屏密码验证未通过，已拒绝读取凭证');
     }
     final credentials = <String, HostCredential>{};
-    for (final entry in rawByHost.entries) {
+    for (final entry in existingKeys.entries) {
       try {
-        final decoded = jsonDecode(entry.value);
+        final raw = await _storage.read(entry.value);
+        if (raw == null) {
+          continue;
+        }
+        final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
           credentials[entry.key] = HostCredential.fromJson(decoded);
         }
