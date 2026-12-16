@@ -1095,6 +1095,13 @@ fn strip_xargs_options(args: &[String]) -> &[String] {
     &args[i..]
 }
 
+fn is_info_only(args: &[String]) -> bool {
+    !args.is_empty()
+        && args
+            .iter()
+            .all(|arg| matches!(arg.as_str(), "--version" | "-V" | "-v" | "-h" | "--help"))
+}
+
 fn first_non_flag(args: &[String]) -> Option<&str> {
     args.iter()
         .find(|arg| !arg.starts_with('-'))
@@ -1480,9 +1487,7 @@ fn classify_basic(cmd: &str, args: &[String]) -> Option<CommandVerdict> {
                     | Some("query")
                     | Some("depends")
                     | Some("rdepends")
-            ) || args
-                .iter()
-                .any(|arg| matches!(arg.as_str(), "--version" | "-v" | "-h" | "--help"))
+            ) || is_info_only(args)
                 || (cmd == "pacman"
                     && args.iter().any(|arg| {
                         arg.starts_with("-Q") || arg.starts_with("-Ss") || arg.starts_with("-Si")
@@ -1504,9 +1509,7 @@ fn classify_basic(cmd: &str, args: &[String]) -> Option<CommandVerdict> {
                     | Some("outdated")
                     | Some("version")
                     | Some("help")
-            ) || args
-                .iter()
-                .any(|arg| matches!(arg.as_str(), "--version" | "-v" | "-h" | "--help"));
+            ) || is_info_only(args);
             if read_only {
                 Some(CommandVerdict::Safe)
             } else {
@@ -1514,13 +1517,15 @@ fn classify_basic(cmd: &str, args: &[String]) -> Option<CommandVerdict> {
             }
         }
         "docker" => {
-            if args
-                .iter()
-                .any(|arg| matches!(arg.as_str(), "--version" | "-v" | "--help"))
-            {
+            let first_positional_arg = first_positional(args);
+            let has_global_info_flag = args.iter().enumerate().any(|(index, arg)| {
+                matches!(arg.as_str(), "--version" | "-v" | "--help")
+                    && first_positional_arg.map_or(true, |(position, _)| index < position)
+            });
+            if has_global_info_flag {
                 return Some(CommandVerdict::Safe);
             }
-            match first_positional(args) {
+            match first_positional_arg {
                 Some((idx, sub)) => {
                     let rest = &args[idx + 1..];
                     match sub {
@@ -1640,6 +1645,33 @@ fn classify_basic(cmd: &str, args: &[String]) -> Option<CommandVerdict> {
                 verdict_risk(Severity::Mutating, "mutating.network", "修改网络配置")
             }
         }
+        "sort" => {
+            let writes_output = args.iter().any(|arg| {
+                arg == "-o"
+                    || arg.starts_with("--output")
+                    || (arg.starts_with('-')
+                        && !arg.starts_with("--")
+                        && arg[1..].chars().any(|character| character == 'o'))
+            });
+            let runs_program = args.iter().any(|arg| {
+                arg == "--compress-program" || arg.starts_with("--compress-program=")
+            });
+            if runs_program {
+                verdict_risk(
+                    Severity::Mutating,
+                    "mutating.sort_program",
+                    "sort 使用外部压缩程序",
+                )
+            } else if writes_output {
+                verdict_risk(
+                    Severity::Mutating,
+                    "mutating.sort_output",
+                    "sort 写入输出文件",
+                )
+            } else {
+                Some(CommandVerdict::Safe)
+            }
+        }
         "journalctl" => {
             if args
                 .iter()
@@ -1696,7 +1728,6 @@ fn is_safe_command(cmd: &str) -> bool {
             | "type"
             | "printenv"
             | "wc"
-            | "sort"
             | "uniq"
             | "cut"
             | "tr"
@@ -1978,6 +2009,44 @@ mod tests {
 
         let safe = ensure_execution_allowed("df -P", false).expect("safe command should pass");
         assert!(matches!(safe.level, RiskLevel::SafeReadOnly));
+    }
+
+    #[test]
+    fn docker_and_package_flags_do_not_bypass_mutation_confirmation() {
+        for command in [
+            "docker run -v /etc:/host alpine true",
+            "docker run --rm -v /root:/host alpine true",
+            "docker compose up -v",
+            "apt-get install -v nginx",
+            "pip install -v requests",
+            "pip3 install -v --upgrade requests",
+            "npm install -v lodash",
+        ] {
+            assert_level(command, "mutating");
+        }
+        assert_level("docker --version", "safe");
+        assert_level("docker -v", "safe");
+        assert_level("docker ps -v", "safe");
+        assert_level("pip --version", "safe");
+        assert_level("pip list -v", "safe");
+        assert_level("apt-get --version", "safe");
+        assert_level("apt-get install nginx", "mutating");
+    }
+
+    #[test]
+    fn sort_write_and_program_options_require_confirmation() {
+        for command in [
+            "sort -o /tmp/out /etc/hosts",
+            "sort -o/tmp/out /etc/hosts",
+            "sort -uo /tmp/out /etc/hosts",
+            "sort --output /tmp/out /etc/hosts",
+            "sort --output=/tmp/out /etc/hosts",
+            "sort --compress-program=sh /tmp/input",
+        ] {
+            assert_level(command, "mutating");
+        }
+        assert_level("sort -n /etc/hosts", "safe");
+        assert_level("sort -k2,2 -r /tmp/input", "safe");
     }
 
     #[test]
