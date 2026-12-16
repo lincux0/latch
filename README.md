@@ -124,8 +124,14 @@ flutter_rust_bridge_codegen generate
 ```bash
 # 需要本机已配置 Android SDK、NDK 28.2.13676358、JDK 17
 flutter run
-# 内测渠道（独立包名 com.latch.latch.internal + 仓库固定内测签名）
-LATCH_INTERNAL_BUILD=true flutter build apk --release --target-platform android-arm64
+# 内测渠道（独立包名 com.latch.latch.internal，签名密钥从受保护环境注入）
+LATCH_INTERNAL_BUILD=true \
+LATCH_INTERNAL_KEYSTORE=/secure/latch-internal.p12 \
+LATCH_INTERNAL_STORE_PASSWORD=... \
+LATCH_INTERNAL_KEY_ALIAS=... \
+LATCH_INTERNAL_KEY_PASSWORD=... \
+[LATCH_INTERNAL_STORE_TYPE=PKCS12] \
+flutter build apk --release --target-platform android-arm64
 
 # 正式渠道（必须注入受保护的生产签名环境，缺失会直接失败）
 LATCH_RELEASE_KEYSTORE=/secure/latch-release.jks \
@@ -144,8 +150,8 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
-| Rust `cargo test` | 79 | monitor `/proc` 解析与差值/回绕/Swap=0、采样错误透传；security 多行命令/参数识别/复合绕过/高危规则/确认门禁；凭证与失败清理；host key TOFU 探测与端点校验；host repository 损坏隔离；throttle/PTY 管线批处理、背压与关闭 flush；ssh FSM/退避/去重/指纹/超时与 Actor 非阻塞断开；registry 移除身份与监控退订；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入与稳定 SHA-256 会话名/元数据冲突拒绝/四类 Agent 探测与对话解析错误/截断标记/工作时间顺序保留/分钟级监控间隔 |
-| Flutter `flutter test` | 119 | 设计 Token/主题跟随系统与设置页切换；凭证访问与生物识别（仅存在性检查/失败清理）；主机 CRUD/损坏存储拒绝覆盖/删除主机回收原生会话；真实握手延迟；连接代次取消/TOFU 确认/解析失败与端点校验/批量单次生物识别连接全部主机与拒绝；生命周期恢复不覆盖手动断开且健康连接探测期间保持在线；Android 后台保活前台服务随活跃连接启停与 Manifest 声明；设置持久化与设置页（回车发送与变更免确认同卡分组、工作过程分组、外观子页/5 种配色/深浅调节与持久化、主题切换、液态玻璃开关与关于页/版本号与 pubspec 一致）；首页透明图标与尺寸/液态玻璃 VPS 卡片与开关/对称卡片边距/空列表仅保留最终添加入口/恢复横幅不遮挡首卡/启动自动连接；监控运行时间与最后采样同一行同字体且动态宽度/旧样本保留并显示最后采样/采样错误显示/时间轴按真实时间戳自适应分段且隐藏坐标文字/卡片高度 144 与关键服务紧凑间距；命令块悬浮于滚动列表之上只展开最新结果、搜索默认隐藏并可右上角展开、限高滚动/空输出隐藏/普通键盘/回车发送/快捷动作无图标且开关可用/输入条液态玻璃与圆形发送按钮/执行中修改草稿保留/历史条数与 2MB 预算淘汰提示；Agent 已移除原始终端与快捷键栏/附着确认/切换显式解除/断线恢复/发送失败保留草稿/跨批 UTF-8/探测与对话刷新失败保留内容/紧凑键盘审批可点/键盘展开保持输入区排版与玻璃占比/输入条悬浮于对话之上/工作过程按思考与工具真实先后顺序展示/输入条液态玻璃与圆形发送按钮；设置页自动连接与液态玻璃开关持久化；底部导航 72 高、悬浮覆盖内容与液态玻璃开关；表单修正后错误即时清除/横屏键盘抽屉聚焦字段可见；跨模块转交闭环 |
+| Rust `cargo test` | 81 | monitor `/proc` 解析与差值/回绕/Swap=0、采样错误透传；security 多行命令/参数识别/复合绕过/高危规则/确认门禁；凭证与失败清理；host key TOFU 探测与端点校验；host repository 损坏隔离；throttle/PTY 管线批处理、背压与关闭 flush；ssh FSM/退避/去重/指纹/超时与 Actor 非阻塞断开；registry 移除身份与监控退订；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入与稳定 SHA-256 会话名/元数据冲突拒绝/四类 Agent 探测与对话解析错误/截断标记/工作时间顺序保留/分钟级监控间隔 |
+| Flutter `flutter test` | 128 | 设计 Token/主题跟随系统与设置页切换；凭证访问与生物识别（仅存在性检查/失败清理）；主机 CRUD/损坏存储拒绝覆盖/删除主机回收原生会话；真实握手延迟；连接代次取消/TOFU 确认/解析失败与端点校验/批量单次生物识别连接全部主机与拒绝；生命周期恢复不覆盖手动断开且健康连接探测期间保持在线；Android 后台保活前台服务随活跃连接启停、超时优雅停止/回前台重启/失败重试与 Manifest 声明；设置持久化与设置页（含后台保持连接开关）（回车发送与变更免确认同卡分组、工作过程分组、外观子页/5 种配色/深浅调节与持久化、主题切换、液态玻璃开关与关于页/版本号与 pubspec 一致）；首页透明图标与尺寸/液态玻璃 VPS 卡片与开关/对称卡片边距/空列表仅保留最终添加入口/恢复横幅不遮挡首卡/启动自动连接；监控运行时间与最后采样同一行同字体且动态宽度/旧样本保留并显示最后采样/采样错误显示/时间轴按真实时间戳自适应分段且隐藏坐标文字/卡片高度 144 与关键服务紧凑间距；命令块悬浮于滚动列表之上只展开最新结果、搜索默认隐藏并可右上角展开、限高滚动/空输出隐藏/普通键盘/回车发送/快捷动作无图标且开关可用/输入条液态玻璃与圆形发送按钮/执行中修改草稿保留/历史条数与 2MB 预算淘汰提示；Agent 已移除原始终端与快捷键栏/附着确认/切换显式解除/断线恢复/发送失败与审批失败保留状态/发送与审批防重复提交/旧会话回执隔离/附着失败重试入口/跨批 UTF-8/探测与对话刷新失败保留内容/紧凑键盘审批可点/键盘展开保持输入区排版与玻璃占比/输入条悬浮于对话之上/工作过程按思考与工具真实先后顺序展示/输入条液态玻璃与圆形发送按钮；主机配置/凭证并发串行、列表写失败回滚、删除凭证失败清理重试与旧凭证自动迁移；设置页自动连接与液态玻璃开关持久化；底部导航 72 高、悬浮覆盖内容与液态玻璃开关；表单修正后错误即时清除/横屏键盘抽屉聚焦字段可见；跨模块转交闭环 |
 
 ## GitHub Actions 云端打包
 
@@ -167,8 +173,9 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
    - 安装 Rust `aarch64-linux-android` target 与 `cargo-ndk`
    - 从 `pubspec.yaml` 解析 `versionName`；`flutter build apk` 仅通过 `--build-number` 覆盖构建号，并注入同源 `APP_VERSION` 给关于页
    - `cargo ndk --target arm64-v8a --platform 24 build --release --locked` 交叉编译 Rust 核心
-   - 根据受保护签名配置选择渠道：配置了生产签名 secrets 且非 PR 的 `master`/`main` 构建正式包（`com.latch.latch`）；其余构建显式设置 `LATCH_INTERNAL_BUILD=true` 生成内测包（`com.latch.latch.internal` + 固定内测签名）
-   - 解包校验 APK 中 `liblatch_core.so` 仅位于预期 `lib/arm64-v8a/`，且 `liblatch_core.so`、`libflutter.so`、`libapp.so` 非空；再用 `aapt dump badging` 校验包名、versionName 与 versionCode
+   - 根据受保护签名配置选择渠道：非 PR 的 `master`/`main` 必须配置生产签名 Secrets 才能构建正式包（`com.latch.latch`），缺失直接失败；PR 与内测构建使用受保护的内测签名 Secrets（PR 无 Secrets 时使用临时一次性签名），均不会发布正式资产
+   - 打包阶段限定/过滤为 `arm64-v8a`；运行 `tool/verify_apk_native_libs.sh` 枚举并校验 APK 中只存在 `lib/arm64-v8a/`，且 `libflutter.so`、`libapp.so`、`liblatch_core.so`、`libdartjni.so` 均存在且非空；再用 `aapt dump badging` 校验包名、versionName、versionCode 与 `native-code: 'arm64-v8a'`
+   - `test` job 会先用完整 ABI、混合残缺 ABI、缺失库三个合成样本验证 ABI 门禁脚本会正确放行/拒绝
    - 上传 Artifact：`latch-android-arm64-release`（`build/app/outputs/flutter-apk/app-release.apk`，保留 14 天）
    - 生成 `app-release.apk.sha256`；只有生产签名渠道构建成功后才自动发布 GitHub Release，未配置生产密钥时跳过发布并给出警告；发布前若同标签已指向不同提交则拒绝覆盖
 
@@ -181,7 +188,7 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 - Release 标题：`Latch Android arm64 · v${VERSION_NAME}`
 - 资产：`app-release.apk`、`app-release.apk.sha256`
 - 说明：包含触发 commit SHA、版本号、versionCode 与对应 Actions Run 链接
-- 签名：内测渠道固定使用 `android/app/ci-debug.p12` 与独立包名 `com.latch.latch.internal`；正式渠道要求通过 GitHub Actions Secrets 注入 `LATCH_RELEASE_KEYSTORE_BASE64`、`LATCH_RELEASE_STORE_PASSWORD`、`LATCH_RELEASE_KEY_ALIAS`、`LATCH_RELEASE_KEY_PASSWORD`（可选 `LATCH_RELEASE_STORE_TYPE`），使用正式包名 `com.latch.latch`。缺少正式签名材料时拒绝发布，不再回退 debug 签名
+- 签名：仓库不保存任何签名密钥。正式渠道要求通过 GitHub Actions Secrets 注入 `LATCH_RELEASE_KEYSTORE_BASE64`、`LATCH_RELEASE_STORE_PASSWORD`、`LATCH_RELEASE_KEY_ALIAS`、`LATCH_RELEASE_KEY_PASSWORD`（可选 `LATCH_RELEASE_STORE_TYPE`），使用正式包名 `com.latch.latch`；内测渠道使用独立密钥 Secrets `LATCH_INTERNAL_KEYSTORE_BASE64`、`LATCH_INTERNAL_STORE_PASSWORD`、`LATCH_INTERNAL_KEY_ALIAS`、`LATCH_INTERNAL_KEY_PASSWORD`（可选 `LATCH_INTERNAL_STORE_TYPE`）与包名 `com.latch.latch.internal`。缺少正式签名材料时正式发布构建直接失败，不再回退共享/调试签名。旧版签名迁移见 [`docs/SIGNING_MIGRATION.md`](docs/SIGNING_MIGRATION.md)
 
 Pull Request 构建只运行测试与打包，不发布 Release。
 
@@ -189,8 +196,8 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 
 1. **GitHub Releases**：打开 <https://github.com/lincux0/latch/releases>，选择最新版本（`v1.0.8` 起）下载 `app-release.apk` 与校验文件。
 2. **Actions Artifacts**：在 `Android ARM64 CI` → `build-android` Job → Artifacts 下载 `latch-android-arm64-release`。
-3. 当前仓库已配置生产签名 Secrets，正式包使用生产证书（SHA-256 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C`）与包名 `com.latch.latch`；若在未配置 Secrets 的环境中构建，则只产内测包（`com.latch.latch.internal` + 固定内测签名）并跳过 GitHub Release。
-4. **迁移说明**：`v1.1.5` 及更早版本使用旧的 `com.latch.latch` + 固定调试签名，无法直接覆盖升级到新的内测包（包名不同）或正式包（签名不同），需先卸载旧版再安装；卸载会清除应用私有数据（主机配置、固定指纹与凭证），请先自行记录并重新添加。历史版本 `v1.0.0-build.4` ~ `v1.0.0-build.7` 为随机 debug 签名，同样需卸载一次后安装新渠道包。
+3. 当前仓库已配置生产签名 Secrets，正式包使用生产证书（SHA-256 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C`）与包名 `com.latch.latch`；内测渠道使用独立内测签名 Secrets 与包名 `com.latch.latch.internal`，不发布 GitHub Release。
+4. **迁移说明**：`v1.1.5` 及更早版本使用旧共享签名（证书 SHA-256 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F`，已退役），无法直接覆盖升级到新签名正式包或内测包，需先卸载旧版再安装；卸载会清除应用私有数据（主机配置、固定指纹与凭证），请先自行记录并重新添加。旧签名风险、历史 Release 资产撤下与新内测签名指纹见 [`docs/SIGNING_MIGRATION.md`](docs/SIGNING_MIGRATION.md)。历史版本 `v1.0.0-build.4` ~ `v1.0.0-build.7` 为随机 debug 签名，同样需卸载一次后安装新渠道包。
 5. 云端构建已实测通过（Run `49506825127`），产物包含 `arm64-v8a` 的 `liblatch_core.so` / `libapp.so` / `libflutter.so`。
 6. 最新正式发布 `v1.1.11`（Run `49783354392`，run #23，versionCode 1023，commit `7ccda9a`）APK SHA-256 `eea140259b8ffe2d4a7857130069408ffa1ec161ffb8a89492968a081ca68630`；manifest 为 versionName `1.1.11` / versionCode `1023` / 包名 `com.latch.latch`；APK v2 签名证书 SHA-256 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C` 与生产 keystore 一致；包含 5 套配色/深浅调节/独立外观页、更通透液态玻璃、144 高监控卡片与紧凑关键服务间距、透明应用内图标 `assets/flutter_assets/assets/branding/app_icon.png`（SHA-256 `942ffefb501c535f6bd4d4828421ae6e12ec9b1ca3dc53202b957e0468075cd6`）、`ConnectionKeepAliveService` 与 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`。`v1.1.6` 及之后正式包签名一致，可相互覆盖安装（旧 `v1.1.5` 仍需按迁移说明卸载重装）。
 7. 历史 `v1.1.10`（Run `49775809409`，run #22，versionCode 1022，commit `8090321`）APK SHA-256 `f61770363996ff6b370c3c34c1729a6d50b8496ea0ca8297287a5c1beb036103`；包含悬浮控件、去原始终端、Android 后台保活与缩小启动器图形；生产签名证书与 `v1.1.11` 一致。
@@ -222,6 +229,8 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 - 每台主机的 Agent tmux 会话名使用来源与完整会话 ID 的稳定 SHA-256 摘要，并在 tmux 会话元数据中保存源与完整会话 ID；复用前若元数据不匹配则拒绝附着。
 - 监控采样间隔可设为 0.5–3.0 秒，较短的间隔会增加 SSH `exec` 频率与设备耗电。
 - 设置项与主机配置保存在系统安全存储（`latch.settings.v1`）；“回车键发送命令”“快捷动作”“液态玻璃效果”默认开启，“变更命令无需确认”“开启应用自动连接”默认关闭；配色默认“青黛”、深浅默认 50%，可选 5 种配色并实时重算强调色与按钮前景对比度；开启变更免确认后仅跳过变更类命令的轻确认，高危命令仍拦截并要求滑动或生物识别放行；开启应用自动连接后在主机列表页首次加载完成时自动验证并并发连接全部未连接主机，首次连接仍需逐个确认 TOFU 指纹，指纹拒绝或生物识别失败会终止并提示。
-- `android/app/ci-debug.p12` 仅为固定内测签名密钥（密码 `android`），只用于 `com.latch.latch.internal` 内测渠道，不用于正式发布；正式 release 必须通过受保护环境变量注入私有 keystore，缺失时构建失败。
-- 后台保活仅适用于 Android：存在连接中/已连接/恢复中主机时通过 `ConnectionKeepAliveService`（`dataSync` 前台服务 + 低优先级常驻通知 + `PARTIAL_WAKE_LOCK`）保持进程存活与网络/定时器运行，全部断开或划掉任务后停止；Android 13+ 已声明 `POST_NOTIFICATIONS` 但未主动弹窗申请，未授权时服务仍运行但通知可能仅在系统任务管理器中可见；iOS 未实现无限后台网络保活，系统仍可能挂起后台连接。
-- Android CI 仅构建 arm64 APK；iOS 构建尚未纳入自动化。正式 Release 发布依赖生产签名 secrets 已配置；Android/iOS 启动器与启动画面使用 `assets/branding/app_icon.svg` / `app_icon_foreground.svg` 生成的 72% 缩放产品图标（核心图形 36.5% 画布宽度）；应用内图标使用去除背景并加大边距的 `assets/branding/app_icon_mark.svg` 生成的透明 PNG（`assets/branding/app_icon.png`），不再使用 Flutter 默认标志。
+- 仓库不再包含任何 keystore/签名口令：`android/app/ci-debug.p12` 已从历史中清除，旧共享签名已退役（见 [`docs/SIGNING_MIGRATION.md`](docs/SIGNING_MIGRATION.md)）。正式与内测签名均通过受保护的 GitHub Actions Secrets 注入；历史 GitHub Release 的旧 APK/校验资产已撤下。
+- 后台保活仅适用于 Android：存在连接中/已连接/恢复中主机且设置页“后台保持连接”开启时，通过 `ConnectionKeepAliveService`（`dataSync` 前台服务 + 低优先级常驻通知 + `PARTIAL_WAKE_LOCK`）保持进程存活与网络/定时器运行，全部断开、关闭设置或划掉任务后停止；Android 13+ 启动保活时会请求通知权限（拒绝后服务仍运行但通知可能仅在任务管理器可见）；Android 15+ 对 `dataSync` 前台服务有 6 小时/24 小时累计限制，服务已实现 `onTimeout(int, int)` 及时停止并释放唤醒锁，回前台时查询并提示超时状态、在仍有活跃连接时重新启动保活；iOS 未实现无限后台网络保活，系统仍可能挂起后台连接。
+- Android CI 仅构建 `arm64-v8a` APK，并在打包阶段排除/校验非 arm64 ABI 残缺库（见 `tool/verify_apk_native_libs.sh` 与 `.github/workflows/build_android.yml` 负样本门禁）；iOS 构建尚未纳入自动化。正式 Release 发布依赖生产签名 secrets 已配置；Android/iOS 启动器与启动画面使用 `assets/branding/app_icon.svg` / `app_icon_foreground.svg` 生成的 72% 缩放产品图标（核心图形 36.5% 画布宽度）；应用内图标使用去除背景并加大边距的 `assets/branding/app_icon_mark.svg` 生成的透明 PNG（`assets/branding/app_icon.png`），不再使用 Flutter 默认标志。
+- 主机配置保存/指纹更新/删除通过串行队列执行；凭证使用 `latch.credential.v2.<hostId>.<ref>` 版本化引用，主机列表保存失败会清理新凭证并保持旧状态，删除凭证失败进入待清理队列在下次加载重试；旧 `latch.credential.v1.<hostId>` 数据首次加载时自动复制迁移到版本化引用并保留迁移前主机列表备份，迁移失败时继续使用旧凭证。
+- Agent PTY 输入/尺寸写入带回执与 15 秒超时，写入失败会保留草稿/审批状态并向 UI 报错；附着与输入在后台任务中执行，断线/切换会话会取消挂起任务并忽略旧代次/旧附着回执；Agent 页提供“重试附着”入口；成功回执表示已写入 PTY 通道，不代表远端命令执行结束。
