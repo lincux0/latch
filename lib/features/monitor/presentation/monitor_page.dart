@@ -172,7 +172,10 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
       children: <Widget>[
         SurfaceCard(
           key: const ValueKey<String>('monitor-host-summary'),
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: 14,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
@@ -192,7 +195,9 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                       widget.host.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: text.titleMedium,
+                      style: text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Row(
@@ -306,17 +311,29 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
         const SizedBox(height: AppSpacing.md),
         Row(
           children: <Widget>[
-            Text('关键服务', style: text.titleMedium),
+            Text(
+              '关键服务',
+              style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
             const Spacer(),
             IconButton(
               key: const ValueKey<String>('monitor-refresh-services'),
               tooltip: '刷新服务状态',
               onPressed: _loadAuxiliary,
-              icon: const Icon(Icons.refresh_rounded, size: 20),
+              style: IconButton.styleFrom(
+                backgroundColor: colors.surfaceRaised,
+                foregroundColor: colors.textSecondary,
+                minimumSize: const Size(34, 34),
+                padding: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.xxs),
+        const SizedBox(height: AppSpacing.xs),
         _ServicePills(services: _services),
       ],
     );
@@ -390,7 +407,7 @@ class _MetricCard extends StatelessWidget {
     final colors = context.latchColors;
     final text = context.latchText;
     return SurfaceCard(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       onTap: onTap,
       semanticLabel: '$title $value，点击查看详情',
       child: Column(
@@ -398,7 +415,7 @@ class _MetricCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(icon, size: 16, color: color),
+              Icon(icon, size: 17, color: colors.textSecondary),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -413,7 +430,7 @@ class _MetricCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.xxs),
+          const SizedBox(height: 6),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -433,14 +450,18 @@ class _MetricCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(
             subtitle,
             maxLines: subtitleMaxLines,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.mono(size: 10.5, color: colors.textMuted),
+            style: AppTextStyles.mono(
+              size: 10.5,
+              color: colors.textMuted,
+              height: 1.35,
+            ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Expanded(
             child: MetricSparkline(values: values, color: color, maxY: maxY),
           ),
@@ -572,24 +593,49 @@ class _MonitorDetailsSheetState extends State<_MonitorDetailsSheet> {
           );
         }
         final details = snapshot.data!;
+        final sectionTitleStyle = text.bodySmall?.copyWith(
+          color: colors.textSecondary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text('Top 进程', style: text.titleMedium),
+            Text('Top 进程', style: sectionTitleStyle),
             const SizedBox(height: AppSpacing.xs),
             if (details.processes.isEmpty)
               Text('暂无进程数据', style: text.bodySmall)
             else
-              ...details.processes.map(
-                (process) => _DetailRow(
-                  leading: 'PID ${process.pid}',
-                  title: process.command,
-                  trailing:
-                      '${process.cpuPercent.toStringAsFixed(1)}% CPU · ${process.memPercent.toStringAsFixed(1)}% MEM',
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xxs,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.surfaceRaised,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  children: <Widget>[
+                    for (
+                      var index = 0;
+                      index < details.processes.length;
+                      index++
+                    ) ...<Widget>[
+                      if (index > 0) Divider(height: 1, color: colors.hairline),
+                      _DetailRow(
+                        leading: 'PID ${details.processes[index].pid}',
+                        title: details.processes[index].command,
+                        trailing:
+                            '${details.processes[index].cpuPercent.toStringAsFixed(1)}% CPU · ${details.processes[index].memPercent.toStringAsFixed(1)}% MEM',
+                      ),
+                    ],
+                  ],
                 ),
               ),
             const SizedBox(height: AppSpacing.md),
-            Text('监听端口', style: text.titleMedium),
+            Text('监听端口', style: sectionTitleStyle),
             const SizedBox(height: AppSpacing.xs),
             if (details.ports.isEmpty)
               Text('暂无监听端口数据', style: text.bodySmall)
@@ -598,11 +644,13 @@ class _MonitorDetailsSheetState extends State<_MonitorDetailsSheet> {
                 (port) => Container(
                   width: double.infinity,
                   margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
-                    color: colors.codeBackground,
-                    borderRadius: BorderRadius.circular(AppRadii.control),
-                    border: Border.all(color: colors.border),
+                    color: colors.surfaceRaised,
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     port.label,
@@ -637,7 +685,7 @@ class _DetailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.latchColors;
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
         children: <Widget>[
           SizedBox(
@@ -652,7 +700,11 @@ class _DetailRow extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.mono(size: 12.5, color: colors.textPrimary),
+              style: AppTextStyles.mono(
+                size: 12.5,
+                weight: FontWeight.w600,
+                color: colors.textPrimary,
+              ),
             ),
           ),
           const SizedBox(width: AppSpacing.xs),
