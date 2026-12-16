@@ -359,6 +359,28 @@ void main() {
     expect(find.text('Ubuntu 24.04'), findsOneWidget);
     expect(find.text('指纹已固定'), findsNothing);
     expect(find.text('deploy@203.0.113.10:22'), findsNothing);
+    final card = find.byKey(const ValueKey<String>('host-card-h1'));
+    expect(
+      find.descendant(of: card, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('liquid glass setting disables host card blur', (tester) async {
+    await store.write(
+      'latch.settings.v1',
+      jsonEncode(<String, Object>{'liquidGlass': false}),
+    );
+    await seedHost(knownFingerprint: 'SHA256:known');
+    await pumpLatchApp(tester);
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const ValueKey<String>('host-card-h1'));
+    expect(card, findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.byType(BackdropFilter)),
+      findsNothing,
+    );
   });
 
   testWidgets(
@@ -505,7 +527,17 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
+      expect(gateway.reconnectCalls, ['h1']);
+      expect(find.text('在线'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('reconnect-banner')),
+        findsNothing,
+      );
+
+      gateway.emit('h1', const HostConnectionStatus.reconnecting(attempt: 1));
+      await tester.pump();
       await pumpUntilFound(
         tester,
         find.byKey(const ValueKey<String>('reconnect-banner')),
@@ -517,7 +549,6 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(gateway.reconnectCalls, ['h1']);
       final bannerRect = tester.getRect(
         find.byKey(const ValueKey<String>('reconnect-banner')),
       );

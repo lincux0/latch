@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/lifecycle/app_lifecycle_reconnect_scope.dart';
+import 'core/lifecycle/connection_keep_alive_scope.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'features/hosts/presentation/hosts_page.dart';
@@ -18,7 +19,9 @@ class LatchApp extends ConsumerWidget {
       theme: LatchTheme.light(),
       darkTheme: LatchTheme.dark(),
       themeMode: themeMode,
-      home: const AppLifecycleReconnectScope(child: HostsPage()),
+      home: const ConnectionKeepAliveScope(
+        child: AppLifecycleReconnectScope(child: HostsPage()),
+      ),
     );
   }
 }

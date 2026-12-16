@@ -683,19 +683,23 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
 
   Future<void> _reconnectActiveHosts() async {
     final gateway = ref.read(hostSessionGatewayProvider);
-    final active = <String, int>{};
+    final active = <String, ({int generation, HostConnectionPhase phase})>{};
     for (final entry in state.entries) {
       final phase = entry.value.status.phase;
       if (phase == HostConnectionPhase.connected ||
           phase == HostConnectionPhase.connecting ||
           phase == HostConnectionPhase.reconnecting) {
-        active[entry.key] = _generationOf(entry.key);
+        active[entry.key] = (
+          generation: _generationOf(entry.key),
+          phase: phase,
+        );
       }
     }
 
     for (final entry in active.entries) {
       final hostId = entry.key;
-      final generation = entry.value;
+      final generation = entry.value.generation;
+      final startingPhase = entry.value.phase;
       if (!_isCurrent(hostId, generation)) {
         continue;
       }
@@ -707,23 +711,23 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
         continue;
       }
       final attempt = current.status.attempt > 0 ? current.status.attempt : 1;
-      _setRuntime(
-        hostId,
-        current.copyWith(
-          status: HostConnectionStatus.reconnecting(attempt: attempt),
-        ),
-      );
+      if (startingPhase != HostConnectionPhase.connected &&
+          phase != HostConnectionPhase.reconnecting) {
+        _setRuntime(
+          hostId,
+          current.copyWith(
+            status: HostConnectionStatus.reconnecting(attempt: attempt),
+          ),
+        );
+      }
       try {
         final status = await gateway.reconnect(hostId);
         if (!_isCurrent(hostId, generation)) {
           continue;
         }
         final latest = runtimeFor(hostId);
-        if (latest.status.phase != HostConnectionPhase.reconnecting) {
-          continue;
-        }
-        var latency = latest.latencyMs;
         if (status.phase == HostConnectionPhase.connected) {
+          var latency = latest.latencyMs;
           try {
             final value = await gateway.handshakeLatency(hostId);
             if (value != null) {
@@ -733,25 +737,32 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
           if (!_isCurrent(hostId, generation)) {
             continue;
           }
+          _setRuntime(
+            hostId,
+            runtimeFor(hostId).copyWith(status: status, latencyMs: latency),
+          );
+        } else {
+          final latestPhase = latest.status.phase;
+          if (latestPhase == startingPhase ||
+              latestPhase == HostConnectionPhase.reconnecting) {
+            _setRuntime(hostId, latest.copyWith(status: status));
+          }
         }
-        _setRuntime(
-          hostId,
-          runtimeFor(hostId).copyWith(status: status, latencyMs: latency),
-        );
       } catch (error) {
         if (!_isCurrent(hostId, generation)) {
           continue;
         }
         final latest = runtimeFor(hostId);
-        if (latest.status.phase != HostConnectionPhase.reconnecting) {
-          continue;
+        if (latest.status.phase == HostConnectionPhase.connected ||
+            latest.status.phase == HostConnectionPhase.connecting ||
+            latest.status.phase == HostConnectionPhase.reconnecting) {
+          _setRuntime(
+            hostId,
+            latest.copyWith(
+              status: HostConnectionStatus.failed(reason: error.toString()),
+            ),
+          );
         }
-        _setRuntime(
-          hostId,
-          latest.copyWith(
-            status: HostConnectionStatus.failed(reason: error.toString()),
-          ),
-        );
       }
     }
   }

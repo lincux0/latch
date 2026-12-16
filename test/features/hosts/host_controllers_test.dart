@@ -666,7 +666,7 @@ void main() {
 
       expect(
         container.read(hostConnectionProvider)['host-1']!.status.phase,
-        HostConnectionPhase.reconnecting,
+        HostConnectionPhase.connected,
       );
       expect(gateway.reconnectCalls, ['host-1']);
 
@@ -678,6 +678,25 @@ void main() {
         container.read(hostConnectionProvider)['host-1']!.status.phase,
         HostConnectionPhase.connected,
       );
+    },
+  );
+
+  test(
+    'foreground resume applies unhealthy reconnect status from gateway',
+    () async {
+      await seedHost();
+      final connection = container.read(hostConnectionProvider.notifier);
+      await connection.connect(host, confirmHostKey: acceptHostKey);
+      gateway.reconnectCompleter = Completer<HostConnectionStatus>();
+
+      final resume = connection.reconnectActiveHosts();
+      gateway.reconnectCompleter!.complete(
+        const HostConnectionStatus.reconnecting(attempt: 2),
+      );
+      await resume;
+      final runtime = container.read(hostConnectionProvider)['host-1']!;
+      expect(runtime.status.phase, HostConnectionPhase.reconnecting);
+      expect(runtime.status.attempt, 2);
     },
   );
 }
