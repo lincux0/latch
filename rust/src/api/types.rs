@@ -55,6 +55,13 @@ pub enum AgentUiEvent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostKeyProbe {
+    pub host: String,
+    pub port: u16,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TmuxSessionInfo {
     pub name: String,
     pub attached: bool,

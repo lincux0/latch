@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -231428579;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2128328032;
 
 // Section: executor
 
@@ -580,6 +580,44 @@ fn wire__crate__api__session__probe_agent_environment_impl(
         },
     )
 }
+fn wire__crate__api__session__probe_host_key_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "probe_host_key",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_host = <String>::sse_decode(&mut deserializer);
+            let api_port = <u16>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::session::probe_host_key(api_host, api_port).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__session__probe_or_reconnect_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1073,6 +1111,20 @@ impl SseDecode for crate::api::types::HostConfig {
     }
 }
 
+impl SseDecode for crate::api::types::HostKeyProbe {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_host = <String>::sse_decode(deserializer);
+        let mut var_port = <u16>::sse_decode(deserializer);
+        let mut var_fingerprint = <String>::sse_decode(deserializer);
+        return crate::api::types::HostKeyProbe {
+            host: var_host,
+            port: var_port,
+            fingerprint: var_fingerprint,
+        };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1320,14 +1372,15 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        14 => wire__crate__api__session__probe_or_reconnect_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__session__reconnect_host_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__session__resize_agent_pty_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__session__send_agent_input_impl(port, ptr, rust_vec_len, data_len),
-        18 => {
+        14 => wire__crate__api__session__probe_host_key_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__session__probe_or_reconnect_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__session__reconnect_host_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__session__resize_agent_pty_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__session__send_agent_input_impl(port, ptr, rust_vec_len, data_len),
+        19 => {
             wire__crate__api__session__start_monitor_stream_impl(port, ptr, rust_vec_len, data_len)
         }
-        19 => wire__crate__api__session__start_monitor_stream_ms_impl(
+        20 => wire__crate__api__session__start_monitor_stream_ms_impl(
             port,
             ptr,
             rust_vec_len,
@@ -1579,6 +1632,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::HostConfig>
     for crate::api::types::HostConfig
 {
     fn into_into_dart(self) -> crate::api::types::HostConfig {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::HostKeyProbe {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.host.into_into_dart().into_dart(),
+            self.port.into_into_dart().into_dart(),
+            self.fingerprint.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::HostKeyProbe
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::HostKeyProbe>
+    for crate::api::types::HostKeyProbe
+{
+    fn into_into_dart(self) -> crate::api::types::HostKeyProbe {
         self
     }
 }
@@ -1857,6 +1932,15 @@ impl SseEncode for crate::api::types::HostConfig {
         <u16>::sse_encode(self.port, serializer);
         <String>::sse_encode(self.username, serializer);
         <Option<String>>::sse_encode(self.known_host_fingerprint, serializer);
+    }
+}
+
+impl SseEncode for crate::api::types::HostKeyProbe {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.host, serializer);
+        <u16>::sse_encode(self.port, serializer);
+        <String>::sse_encode(self.fingerprint, serializer);
     }
 }
 

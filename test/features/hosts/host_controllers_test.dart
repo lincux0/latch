@@ -47,6 +47,10 @@ void main() {
     container.dispose();
   });
 
+  Future<bool> acceptHostKey(HostProfile candidate, String fingerprint) async {
+    return true;
+  }
+
   Future<void> seedHost() async {
     await container.read(hostListProvider.future);
     await container
@@ -95,11 +99,16 @@ void main() {
     () async {
       await seedHost();
       final connection = container.read(hostConnectionProvider.notifier);
-      final result = await connection.connect(host);
+      final result = await connection.connect(
+        host,
+        confirmHostKey: acceptHostKey,
+      );
 
       expect(result.isConnected, isTrue);
       expect(result.fingerprint, 'SHA256:test-fingerprint');
       expect(gateway.connectCalls, ['host-1']);
+      expect(gateway.probeCalls.single.hostId, 'host-1');
+      expect(gateway.connectFingerprints.single, 'SHA256:test-fingerprint');
 
       final runtime = container.read(hostConnectionProvider)['host-1']!;
       expect(runtime.status.phase, HostConnectionPhase.connected);
@@ -119,7 +128,7 @@ void main() {
   test('reconnect updates latency from latest SSH handshake', () async {
     await seedHost();
     final connection = container.read(hostConnectionProvider.notifier);
-    await connection.connect(host);
+    await connection.connect(host, confirmHostKey: acceptHostKey);
     expect(container.read(hostConnectionProvider)['host-1']!.latencyMs, 42);
 
     gateway.handshakeLatencyValue = 23;
@@ -138,7 +147,7 @@ void main() {
     await seedHost();
     final result = await container
         .read(hostConnectionProvider.notifier)
-        .connect(host);
+        .connect(host, confirmHostKey: acceptHostKey);
 
     expect(result.isConnected, isFalse);
     expect(result.error, 'SSH authentication rejected');
@@ -155,7 +164,7 @@ void main() {
 
       final result = await container
           .read(hostConnectionProvider.notifier)
-          .connect(host);
+          .connect(host, confirmHostKey: acceptHostKey);
 
       expect(result.isConnected, isFalse);
       expect(result.error, contains('生物识别'));
@@ -189,13 +198,23 @@ void main() {
 
       final result = await container
           .read(hostConnectionProvider.notifier)
-          .connectAll(<HostProfile>[host, secondHost]);
+          .connectAll(<HostProfile>[
+            host,
+            secondHost,
+          ], confirmHostKey: acceptHostKey);
 
       expect(result.error, isNull);
       expect(result.connectedCount, 2);
       expect(result.failedCount, 0);
       expect(biometrics.authenticateCalls, 1);
       expect(gateway.connectCalls.toSet(), <String>{'host-1', 'host-2'});
+      expect(gateway.probeCalls.map((entry) => entry.hostId).toSet(), <String>{
+        'host-1',
+        'host-2',
+      });
+      expect(gateway.connectFingerprints.toSet(), <String?>{
+        'SHA256:test-fingerprint',
+      });
       final runtimes = container.read(hostConnectionProvider);
       expect(runtimes['host-1']!.status.phase, HostConnectionPhase.connected);
       expect(runtimes['host-2']!.status.phase, HostConnectionPhase.connected);
@@ -213,7 +232,7 @@ void main() {
 
       final result = await container
           .read(hostConnectionProvider.notifier)
-          .connectAll(<HostProfile>[host]);
+          .connectAll(<HostProfile>[host], confirmHostKey: acceptHostKey);
 
       expect(result.error, contains('生物识别'));
       expect(result.attempts, isEmpty);
@@ -226,11 +245,176 @@ void main() {
   );
 
   test(
+    'rejecting an untrusted host key skips credentials and gateway auth',
+    () async {
+      await seedHost();
+      biometrics.authenticateCalls = 0;
+      String? promptedFingerprint;
+
+      final result = await container
+          .read(hostConnectionProvider.notifier)
+          .connect(
+            host,
+            confirmHostKey: (candidate, fingerprint) async {
+              expect(candidate.id, host.id);
+              promptedFingerprint = fingerprint;
+              return false;
+            },
+          );
+
+      expect(promptedFingerprint, 'SHA256:test-fingerprint');
+      expect(gateway.probeCalls.map((entry) => entry.hostId), ['host-1']);
+      expect(gateway.connectCalls, isEmpty);
+      expect(gateway.connectFingerprints, isEmpty);
+      expect(biometrics.authenticateCalls, 0);
+      expect(result.isConnected, isFalse);
+      expect(result.error, contains('取消'));
+      expect(
+        container.read(hostConnectionProvider)['host-1']!.status.phase,
+        HostConnectionPhase.failed,
+      );
+    },
+  );
+
+  test(
+    'probe failure terminates before credential access or gateway auth',
+    () async {
+      await seedHost();
+      biometrics.authenticateCalls = 0;
+      gateway.probeError = StateError('handshake failed');
+
+      final result = await container
+          .read(hostConnectionProvider.notifier)
+          .connect(host, confirmHostKey: acceptHostKey);
+
+      expect(result.isConnected, isFalse);
+      expect(result.error, contains('探测失败'));
+      expect(gateway.probeCalls.single.hostId, 'host-1');
+      expect(gateway.connectCalls, isEmpty);
+      expect(biometrics.authenticateCalls, 0);
+    },
+  );
+
+  test(
+    'probe endpoint or fingerprint mismatch fails closed before confirmation',
+    () async {
+      await seedHost();
+      biometrics.authenticateCalls = 0;
+      gateway.probeHostValue = '203.0.113.99';
+      var prompted = false;
+
+      final mismatch = await container
+          .read(hostConnectionProvider.notifier)
+          .connect(
+            host,
+            confirmHostKey: (candidate, fingerprint) async {
+              prompted = true;
+              return true;
+            },
+          );
+
+      expect(prompted, isFalse);
+      expect(mismatch.isConnected, isFalse);
+      expect(mismatch.error, contains('不匹配'));
+      expect(gateway.connectCalls, isEmpty);
+      expect(biometrics.authenticateCalls, 0);
+
+      gateway.probeHostValue = null;
+      gateway.probePortValue = null;
+      gateway.probeFingerprintValue = '';
+      final missing = await container
+          .read(hostConnectionProvider.notifier)
+          .connect(host, confirmHostKey: acceptHostKey);
+
+      expect(missing.isConnected, isFalse);
+      expect(missing.error, contains('不完整'));
+      expect(gateway.connectCalls, isEmpty);
+      expect(biometrics.authenticateCalls, 0);
+    },
+  );
+
+  test(
+    'connectAll confirms each untrusted host before one biometric auth',
+    () async {
+      const secondHost = HostProfile(
+        id: 'host-2',
+        name: '欧洲节点',
+        host: '203.0.113.20',
+        port: 22,
+        username: 'deploy',
+        osTag: 'Debian 12',
+      );
+      await container.read(hostListProvider.future);
+      final hostsController = container.read(hostListProvider.notifier);
+      await hostsController.saveHost(profile: host, credential: credential);
+      await hostsController.saveHost(
+        profile: secondHost,
+        credential: credential,
+      );
+      biometrics.authenticateCalls = 0;
+      final confirmed = <String>[];
+
+      final result = await container
+          .read(hostConnectionProvider.notifier)
+          .connectAll(
+            <HostProfile>[host, secondHost],
+            confirmHostKey: (candidate, fingerprint) async {
+              expect(gateway.connectCalls, isEmpty);
+              expect(biometrics.authenticateCalls, 0);
+              confirmed.add('${candidate.id}:$fingerprint');
+              return true;
+            },
+          );
+
+      expect(confirmed, <String>[
+        'host-1:SHA256:test-fingerprint',
+        'host-2:SHA256:test-fingerprint',
+      ]);
+      expect(gateway.probeCalls.length, 2);
+      expect(biometrics.authenticateCalls, 1);
+      expect(gateway.connectCalls.toSet(), <String>{'host-1', 'host-2'});
+      expect(gateway.connectFingerprints.toSet(), <String?>{
+        'SHA256:test-fingerprint',
+      });
+      expect(result.connectedCount, 2);
+      expect(result.failedCount, 0);
+    },
+  );
+
+  test(
+    'connectAll rejection terminates without gateway auth or credentials',
+    () async {
+      await container.read(hostListProvider.future);
+      await container
+          .read(hostListProvider.notifier)
+          .saveHost(profile: host, credential: credential);
+      biometrics.authenticateCalls = 0;
+
+      final result = await container
+          .read(hostConnectionProvider.notifier)
+          .connectAll(<HostProfile>[
+            host,
+          ], confirmHostKey: (candidate, fingerprint) async => false);
+
+      expect(gateway.probeCalls.map((entry) => entry.hostId), ['host-1']);
+      expect(gateway.connectCalls, isEmpty);
+      expect(biometrics.authenticateCalls, 0);
+      expect(result.connectedCount, 0);
+      expect(result.failedCount, 1);
+      expect(result.error, isNull);
+      expect(
+        container.read(hostConnectionProvider)['host-1']!.status.phase,
+        HostConnectionPhase.failed,
+      );
+    },
+  );
+
+  test(
     'foreground resume reconnects active hosts and coalesces concurrent calls',
     () async {
       await seedHost();
       final connection = container.read(hostConnectionProvider.notifier);
-      await connection.connect(host);
+      await connection.connect(host, confirmHostKey: acceptHostKey);
       gateway.reconnectCompleter = Completer<HostConnectionStatus>();
 
       final first = connection.reconnectActiveHosts();

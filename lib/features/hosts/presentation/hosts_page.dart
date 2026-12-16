@@ -203,44 +203,12 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     try {
       final result = await ref
           .read(hostConnectionProvider.notifier)
-          .connectAll(hosts);
+          .connectAll(hosts, confirmHostKey: _confirmHostKey);
       if (!mounted) {
         return;
       }
       if (result.error != null) {
         _showError(result.error!);
-        return;
-      }
-      for (final attempt in result.attempts) {
-        if (!mounted) {
-          return;
-        }
-        final fingerprint = attempt.result.fingerprint;
-        if (!attempt.result.isConnected ||
-            attempt.host.knownFingerprint != null ||
-            fingerprint == null ||
-            fingerprint.isEmpty) {
-          continue;
-        }
-        final trusted = await showTofuTrustSheet(
-          context,
-          host: attempt.host,
-          fingerprint: fingerprint,
-        );
-        if (!mounted) {
-          return;
-        }
-        if (trusted == true) {
-          await ref
-              .read(hostListProvider.notifier)
-              .trustFingerprint(attempt.host.id, fingerprint);
-        } else {
-          await ref
-              .read(hostConnectionProvider.notifier)
-              .disconnect(attempt.host.id);
-        }
-      }
-      if (!mounted) {
         return;
       }
       if (result.attempts.isEmpty) {
@@ -327,34 +295,41 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     if (runtime.status.isBusy) {
       return;
     }
-    final result = await controller.connect(host);
+    final result = await controller.connect(
+      host,
+      confirmHostKey: _confirmHostKey,
+    );
     if (!mounted) {
       return;
     }
-    if (result.isConnected) {
-      final fingerprint = result.fingerprint;
-      if (host.knownFingerprint == null &&
-          fingerprint != null &&
-          fingerprint.isNotEmpty) {
-        final trusted = await showTofuTrustSheet(
-          context,
-          host: host,
-          fingerprint: fingerprint,
-        );
-        if (!mounted) {
-          return;
-        }
-        if (trusted == true) {
-          await ref
-              .read(hostListProvider.notifier)
-              .trustFingerprint(host.id, fingerprint);
-        } else {
-          await ref.read(hostConnectionProvider.notifier).disconnect(host.id);
-        }
-      }
-    } else {
+    if (!result.isConnected) {
       _showError(result.error ?? result.status.reason ?? '连接失败');
     }
+  }
+
+  Future<bool> _confirmHostKey(HostProfile host, String fingerprint) async {
+    if (!mounted) {
+      return false;
+    }
+    final trusted = await showTofuTrustSheet(
+      context,
+      host: host,
+      fingerprint: fingerprint,
+    );
+    if (!mounted || trusted != true) {
+      return false;
+    }
+    try {
+      await ref
+          .read(hostListProvider.notifier)
+          .trustFingerprint(host.id, fingerprint);
+    } catch (error) {
+      if (mounted) {
+        _showError('保存主机指纹失败：$error');
+      }
+      return false;
+    }
+    return mounted;
   }
 
   void _showError(String message) {
@@ -363,7 +338,6 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 }
-
 
 class _AppBarAction extends StatelessWidget {
   const _AppBarAction({

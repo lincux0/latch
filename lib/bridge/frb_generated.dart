@@ -68,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -231428579;
+  int get rustContentHash => -2128328032;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -142,6 +142,11 @@ abstract class RustLibApi extends BaseApi {
 
   Future<AgentEnvironment> crateApiSessionProbeAgentEnvironment({
     required String hostId,
+  });
+
+  Future<HostKeyProbe> crateApiSessionProbeHostKey({
+    required String host,
+    required int port,
   });
 
   Future<ConnectionState> crateApiSessionProbeOrReconnect({
@@ -643,6 +648,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<HostKeyProbe> crateApiSessionProbeHostKey({
+    required String host,
+    required int port,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(host, serializer);
+          sse_encode_u_16(port, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_host_key_probe,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSessionProbeHostKeyConstMeta,
+        argValues: [host, port],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionProbeHostKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "probe_host_key",
+        argNames: ["host", "port"],
+      );
+
+  @override
   Future<ConnectionState> crateApiSessionProbeOrReconnect({
     required String hostId,
   }) {
@@ -654,7 +694,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 15,
             port: port_,
           );
         },
@@ -687,7 +727,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 16,
             port: port_,
           );
         },
@@ -721,7 +761,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 17,
             port: port_,
           );
         },
@@ -758,7 +798,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 18,
             port: port_,
           );
         },
@@ -796,7 +836,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 18,
+              funcId: 19,
               port: port_,
             );
           },
@@ -836,7 +876,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 19,
+              funcId: 20,
               port: port_,
             );
           },
@@ -1066,6 +1106,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       port: dco_decode_u_16(arr[1]),
       username: dco_decode_String(arr[2]),
       knownHostFingerprint: dco_decode_opt_String(arr[3]),
+    );
+  }
+
+  @protected
+  HostKeyProbe dco_decode_host_key_probe(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return HostKeyProbe(
+      host: dco_decode_String(arr[0]),
+      port: dco_decode_u_16(arr[1]),
+      fingerprint: dco_decode_String(arr[2]),
     );
   }
 
@@ -1444,6 +1497,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       port: var_port,
       username: var_username,
       knownHostFingerprint: var_knownHostFingerprint,
+    );
+  }
+
+  @protected
+  HostKeyProbe sse_decode_host_key_probe(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_host = sse_decode_String(deserializer);
+    var var_port = sse_decode_u_16(deserializer);
+    var var_fingerprint = sse_decode_String(deserializer);
+    return HostKeyProbe(
+      host: var_host,
+      port: var_port,
+      fingerprint: var_fingerprint,
     );
   }
 
@@ -1863,6 +1929,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_16(self.port, serializer);
     sse_encode_String(self.username, serializer);
     sse_encode_opt_String(self.knownHostFingerprint, serializer);
+  }
+
+  @protected
+  void sse_encode_host_key_probe(HostKeyProbe self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.host, serializer);
+    sse_encode_u_16(self.port, serializer);
+    sse_encode_String(self.fingerprint, serializer);
   }
 
   @protected

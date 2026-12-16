@@ -5,6 +5,8 @@ import '../models/host_connection.dart';
 import '../models/host_profile.dart';
 
 abstract interface class HostSessionGateway {
+  Future<HostKeyProbe> probeHostKey(HostProfile host);
+
   Stream<HostConnectionStatus> connect({
     required HostProfile host,
     required HostCredential credential,
@@ -20,6 +22,19 @@ abstract interface class HostSessionGateway {
 }
 
 class RustHostSessionGateway implements HostSessionGateway {
+  @override
+  Future<HostKeyProbe> probeHostKey(HostProfile host) async {
+    final probe = await frb_session.probeHostKey(
+      host: host.host,
+      port: host.port,
+    );
+    return HostKeyProbe(
+      host: probe.host,
+      port: probe.port,
+      fingerprint: probe.fingerprint,
+    );
+  }
+
   @override
   Stream<HostConnectionStatus> connect({
     required HostProfile host,

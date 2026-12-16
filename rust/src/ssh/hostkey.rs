@@ -24,6 +24,10 @@ pub fn verify_host_key(expected: Option<&str>, observed: &str) -> HostKeyVerdict
     }
 }
 
+pub fn host_key_allows_authentication(expected: Option<&str>, observed: &str) -> bool {
+    matches!(verify_host_key(expected, observed), HostKeyVerdict::Trusted)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -43,6 +47,14 @@ mod tests {
             verify_host_key(Some(" SHA256:abc "), "SHA256:abc"),
             HostKeyVerdict::Trusted
         );
+    }
+
+    #[test]
+    fn only_trusted_host_keys_allow_authentication() {
+        assert!(!host_key_allows_authentication(None, "SHA256:abc"));
+        assert!(!host_key_allows_authentication(Some(""), "SHA256:abc"));
+        assert!(!host_key_allows_authentication(Some("SHA256:old"), "SHA256:abc"));
+        assert!(host_key_allows_authentication(Some("SHA256:abc"), "SHA256:abc"));
     }
 
     #[test]

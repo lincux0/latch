@@ -107,6 +107,11 @@ final hostConnectionProvider =
       HostConnectionController.new,
     );
 
+typedef HostKeyConfirmation = Future<bool> Function(
+  HostProfile host,
+  String fingerprint,
+);
+
 class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
   final Map<String, StreamSubscription<HostConnectionStatus>> _subscriptions =
       <String, StreamSubscription<HostConnectionStatus>>{};
@@ -134,7 +139,86 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
     state = <String, HostRuntime>{...state, hostId: runtime};
   }
 
-  Future<HostConnectionResult> connect(HostProfile host) async {
+  static String? _normalizedFingerprint(String? value) {
+    final trimmed = value?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  Future<(HostProfile?, HostConnectionResult?)> _ensureTrustedHost(
+    HostProfile host,
+    HostKeyConfirmation? confirmHostKey,
+  ) async {
+    final known = _normalizedFingerprint(host.knownFingerprint);
+    if (known != null) {
+      return (host.copyWith(knownFingerprint: known), null);
+    }
+
+    final HostKeyProbe probe;
+    try {
+      probe = await ref.read(hostSessionGatewayProvider).probeHostKey(host);
+    } catch (error) {
+      final reason = '主机指纹探测失败：$error';
+      return (
+        null,
+        HostConnectionResult(
+          status: HostConnectionStatus.failed(reason: reason),
+          error: reason,
+        ),
+      );
+    }
+    if (!ref.mounted) {
+      const reason = '连接已取消';
+      return (
+        null,
+        const HostConnectionResult(
+          status: HostConnectionStatus.failed(reason: reason),
+          error: reason,
+        ),
+      );
+    }
+
+    final fingerprint = probe.fingerprint.trim();
+    if (probe.host.trim() != host.host.trim() ||
+        probe.port != host.port ||
+        fingerprint.isEmpty) {
+      const reason = '主机指纹信息不完整或与目标端点不匹配';
+      return (
+        null,
+        const HostConnectionResult(
+          status: HostConnectionStatus.failed(reason: reason),
+          error: reason,
+        ),
+      );
+    }
+
+    var trusted = false;
+    if (confirmHostKey != null) {
+      try {
+        trusted = await confirmHostKey(host, fingerprint);
+      } catch (_) {
+        trusted = false;
+      }
+    }
+    if (!trusted || !ref.mounted) {
+      const reason = '已取消主机指纹确认';
+      return (
+        null,
+        const HostConnectionResult(
+          status: HostConnectionStatus.failed(reason: reason),
+          error: reason,
+        ),
+      );
+    }
+    return (host.copyWith(knownFingerprint: fingerprint), null);
+  }
+
+  Future<HostConnectionResult> connect(
+    HostProfile host, {
+    HostKeyConfirmation? confirmHostKey,
+  }) async {
     final existing = runtimeFor(host.id);
     if (existing.status.phase == HostConnectionPhase.connecting ||
         existing.status.phase == HostConnectionPhase.reconnecting) {
@@ -154,6 +238,22 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
       host.id,
       existing.copyWith(status: const HostConnectionStatus.connecting()),
     );
+
+    final (trustedHost, trustFailure) = await _ensureTrustedHost(
+      host,
+      confirmHostKey,
+    );
+    if (trustedHost == null) {
+      final result = trustFailure!;
+      if (ref.mounted) {
+        _setRuntime(host.id, existing.copyWith(status: result.status));
+      }
+      return result;
+    }
+    if (!ref.mounted) {
+      const status = HostConnectionStatus.failed(reason: '连接已取消');
+      return const HostConnectionResult(status: status, error: '连接已取消');
+    }
 
     final HostCredential? credential;
     try {
@@ -179,10 +279,13 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
       _setRuntime(host.id, existing.copyWith(status: status));
       return const HostConnectionResult(status: status, error: message);
     }
-    return _connectWithCredential(host, credential);
+    return _connectWithCredential(trustedHost, credential);
   }
 
-  Future<HostBulkConnectResult> connectAll(List<HostProfile> hosts) async {
+  Future<HostBulkConnectResult> connectAll(
+    List<HostProfile> hosts, {
+    HostKeyConfirmation? confirmHostKey,
+  }) async {
     final pending = <HostProfile>[];
     var alreadyConnected = 0;
     for (final host in hosts) {
@@ -203,30 +306,78 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
       );
     }
 
+    final rejectedAttempts = <HostConnectAttempt>[];
+    final prepared = <HostProfile>[];
+    for (final host in pending) {
+      if (!ref.mounted) {
+        return HostBulkConnectResult(
+          attempts: rejectedAttempts,
+          alreadyConnected: alreadyConnected,
+          error: '连接已取消',
+        );
+      }
+      final current = runtimeFor(host.id);
+      _setRuntime(
+        host.id,
+        current.copyWith(status: const HostConnectionStatus.connecting()),
+      );
+      final (trustedHost, trustFailure) = await _ensureTrustedHost(
+        host,
+        confirmHostKey,
+      );
+      if (trustedHost == null) {
+        final result = trustFailure!;
+        if (ref.mounted) {
+          _setRuntime(
+            host.id,
+            runtimeFor(host.id).copyWith(status: result.status),
+          );
+        }
+        rejectedAttempts.add(HostConnectAttempt(host: host, result: result));
+        continue;
+      }
+      prepared.add(trustedHost);
+    }
+    if (prepared.isEmpty) {
+      return HostBulkConnectResult(
+        attempts: rejectedAttempts,
+        alreadyConnected: alreadyConnected,
+      );
+    }
+
     final Map<String, HostCredential> credentials;
     try {
       credentials = await ref
           .read(credentialVaultProvider)
           .readCredentials(
-            pending.map((host) => host.id),
+            prepared.map((host) => host.id),
             reason: '验证身份以连接全部 VPS',
           );
     } catch (error) {
+      for (final host in prepared) {
+        final latest = runtimeFor(host.id);
+        _setRuntime(
+          host.id,
+          latest.copyWith(
+            status: HostConnectionStatus.failed(reason: error.toString()),
+          ),
+        );
+      }
       return HostBulkConnectResult(
-        attempts: const <HostConnectAttempt>[],
+        attempts: rejectedAttempts,
         alreadyConnected: alreadyConnected,
         error: error.toString(),
       );
     }
     if (!ref.mounted) {
       return HostBulkConnectResult(
-        attempts: const <HostConnectAttempt>[],
+        attempts: rejectedAttempts,
         alreadyConnected: alreadyConnected,
       );
     }
 
     final futures = <Future<HostConnectAttempt>>[];
-    for (final host in pending) {
+    for (final host in prepared) {
       final credential = credentials[host.id];
       if (credential == null) {
         const message = '未找到该主机的凭证，请重新编辑主机并保存凭证';
@@ -246,11 +397,6 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
         );
         continue;
       }
-      final current = runtimeFor(host.id);
-      _setRuntime(
-        host.id,
-        current.copyWith(status: const HostConnectionStatus.connecting()),
-      );
       futures.add(
         _connectWithCredential(
           host,
@@ -258,9 +404,9 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
         ).then((result) => HostConnectAttempt(host: host, result: result)),
       );
     }
-    final attempts = await Future.wait(futures);
+    final connectedAttempts = await Future.wait(futures);
     return HostBulkConnectResult(
-      attempts: attempts,
+      attempts: <HostConnectAttempt>[...rejectedAttempts, ...connectedAttempts],
       alreadyConnected: alreadyConnected,
     );
   }
@@ -285,7 +431,14 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
             _setRuntime(host.id, current.copyWith(status: status));
             if (status.phase == HostConnectionPhase.connected) {
               connectedSeen = true;
-              unawaited(_resolveConnectedMetadata(host.id, current, completer));
+              unawaited(
+                _resolveConnectedMetadata(
+                  host.id,
+                  host.knownFingerprint,
+                  current,
+                  completer,
+                ),
+              );
             } else if (status.phase == HostConnectionPhase.failed &&
                 !completer.isCompleted) {
               completer.complete(
@@ -328,16 +481,21 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
 
   Future<void> _resolveConnectedMetadata(
     String hostId,
+    String? trustedFingerprint,
     HostRuntime fallback,
     Completer<HostConnectionResult> completer,
   ) async {
     final gateway = ref.read(hostSessionGatewayProvider);
-    var fingerprint = fallback.fingerprint;
+    var fingerprint =
+        _normalizedFingerprint(trustedFingerprint) ??
+        _normalizedFingerprint(fallback.fingerprint);
     var latency = fallback.latencyMs;
     try {
-      final value = await gateway.hostFingerprint(hostId);
-      if (value != null) {
-        fingerprint = value;
+      final observed = _normalizedFingerprint(
+        await gateway.hostFingerprint(hostId),
+      );
+      if (fingerprint == null || observed == fingerprint) {
+        fingerprint = observed;
       }
     } catch (_) {}
     try {

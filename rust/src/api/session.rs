@@ -3,9 +3,13 @@ use flutter_rust_bridge::frb;
 
 use super::types::{
     AgentConversationMessage, AgentEnvironment, AgentSessionInfo, AgentUiEvent, AuthPayload,
-    CommandBlockResult, ConnectionState, HostConfig, RiskCheckResult, SystemMetrics,
+    CommandBlockResult, ConnectionState, HostConfig, HostKeyProbe, RiskCheckResult, SystemMetrics,
     TmuxSessionInfo,
 };
+
+pub async fn probe_host_key(host: String, port: u16) -> anyhow::Result<HostKeyProbe> {
+    crate::ssh::probe_host_key(&host, port).await
+}
 
 pub async fn connect_host(
     host_id: String,

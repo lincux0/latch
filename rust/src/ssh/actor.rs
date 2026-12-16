@@ -18,14 +18,16 @@ use crate::agent::{
     build_attach_command, clamp_rows, clamp_virtual_width, spawn_agent_pty, AgentPtyCommand,
 };
 use crate::api::types::{
-    AgentUiEvent, CommandBlockResult, ConnectionState, HostConfig, SystemMetrics,
+    AgentUiEvent, CommandBlockResult, ConnectionState, HostConfig, HostKeyProbe, SystemMetrics,
 };
 use crate::frb_generated::StreamSink;
 use crate::monitor::{parse_sample, MonitorCalculator, MONITOR_SAMPLE_SCRIPT};
 use crate::security::SecretAuth;
 
 use super::exec::execute_command;
-use super::hostkey::{fingerprint_of, verify_host_key, HostKeyVerdict};
+use super::hostkey::{
+    fingerprint_of, host_key_allows_authentication, verify_host_key, HostKeyVerdict,
+};
 use super::state::{ConnectionFsm, ReconnectGate, ReconnectPolicy};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -55,9 +57,9 @@ impl Handler for ClientHandler {
     ) -> Result<bool, Self::Error> {
         let observed = fingerprint_of(&server_public_key.public_key());
         let _ = self.observed_tx.send(Some(observed.clone()));
-        Ok(matches!(
-            verify_host_key(self.expected_fingerprint.as_deref(), &observed),
-            HostKeyVerdict::Trusted | HostKeyVerdict::FirstUse
+        Ok(host_key_allows_authentication(
+            self.expected_fingerprint.as_deref(),
+            &observed,
         ))
     }
 
@@ -413,19 +415,7 @@ impl SessionActor {
         };
         self.last_handshake_ms = Some(handshake_started.elapsed().as_millis() as u64);
 
-        if let Some(observed) = observed.as_ref() {
-            if let Some(stored_config) = self.config.as_mut() {
-                let known = stored_config
-                    .known_host_fingerprint
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty());
-                if known.is_none() {
-                    stored_config.known_host_fingerprint = Some(observed.clone());
-                }
-            }
-            self.fingerprint = Some(observed.clone());
-        }
+        self.fingerprint = Some(observed);
 
         self.handle = Some(handle);
         Ok(())
@@ -686,7 +676,7 @@ async fn establish_connection(
     auth: &SecretAuth,
     event_tx: mpsc::UnboundedSender<BackendEvent>,
     generation: u64,
-) -> Result<(Handle<ClientHandler>, Option<String>)> {
+) -> Result<(Handle<ClientHandler>, String)> {
     let (observed_tx, observed_rx) = watch::channel(None);
     let handler = ClientHandler {
         expected_fingerprint: config.known_host_fingerprint.clone(),
@@ -715,39 +705,40 @@ async fn establish_connection(
     let mut handle = match connect_result {
         Ok(handle) => handle,
         Err(error) => {
-            let observed = observed_rx.borrow().clone();
-            if let (Some(expected), Some(observed)) = (
-                config
-                    .known_host_fingerprint
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty()),
-                observed.as_deref(),
-            ) {
-                if let HostKeyVerdict::Changed { .. } = verify_host_key(Some(expected), observed) {
-                    bail!(
+            let observed = observed_rx
+                .borrow()
+                .clone()
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty());
+            if let Some(observed) = observed.as_deref() {
+                match verify_host_key(config.known_host_fingerprint.as_deref(), observed) {
+                    HostKeyVerdict::Trusted => {}
+                    HostKeyVerdict::FirstUse => bail!(
+                        "host key is not trusted: {observed}; confirm fingerprint before connecting"
+                    ),
+                    HostKeyVerdict::Changed { expected, .. } => bail!(
                         "host key changed: expected {expected}, observed {observed}; connection blocked"
-                    );
+                    ),
                 }
             }
             bail!("SSH connect failed: {error:?}");
         }
     };
 
-    let observed = observed_rx.borrow().clone();
-    if let (Some(expected), Some(observed)) = (
-        config
-            .known_host_fingerprint
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty()),
-        observed.as_deref(),
-    ) {
-        if let HostKeyVerdict::Changed { .. } = verify_host_key(Some(expected), observed) {
-            bail!(
-                "host key changed: expected {expected}, observed {observed}; connection blocked"
-            );
-        }
+    let observed = observed_rx
+        .borrow()
+        .clone()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| anyhow!("server host key fingerprint is unavailable"))?;
+    match verify_host_key(config.known_host_fingerprint.as_deref(), &observed) {
+        HostKeyVerdict::Trusted => {}
+        HostKeyVerdict::FirstUse => bail!(
+            "host key is not trusted: {observed}; confirm fingerprint before connecting"
+        ),
+        HostKeyVerdict::Changed { expected, .. } => bail!(
+            "host key changed: expected {expected}, observed {observed}; connection blocked"
+        ),
     }
 
     let authenticated = timeout(
@@ -881,6 +872,73 @@ fn now_ms() -> i64 {
 
 fn far_future() -> Instant {
     Instant::now() + Duration::from_secs(86_400)
+}
+
+struct HostKeyProbeHandler {
+    observed_tx: watch::Sender<Option<String>>,
+}
+
+impl Handler for HostKeyProbeHandler {
+    type Error = russh::Error;
+
+    async fn check_server_key(
+        &mut self,
+        server_public_key: &PublicKeyOrCertificate,
+    ) -> Result<bool, Self::Error> {
+        let observed = fingerprint_of(&server_public_key.public_key());
+        let _ = self.observed_tx.send(Some(observed));
+        Ok(true)
+    }
+
+    async fn disconnected(
+        &mut self,
+        _reason: DisconnectReason<Self::Error>,
+    ) -> Result<(), Self::Error> {
+        Ok(())
+    }
+}
+
+/// Performs an SSH key exchange without authentication to obtain the server host key.
+pub async fn probe_host_key(host: &str, port: u16) -> Result<HostKeyProbe> {
+    let host = host.trim();
+    if host.is_empty() {
+        bail!("host is empty");
+    }
+    if port == 0 {
+        bail!("invalid SSH port");
+    }
+    let (observed_tx, observed_rx) = watch::channel(None);
+    let ssh_config = Arc::new(RusshConfig {
+        keepalive_interval: Some(KEEPALIVE_INTERVAL),
+        keepalive_max: 3,
+        nodelay: true,
+        ..Default::default()
+    });
+    let connect_result = timeout(
+        CONNECT_TIMEOUT,
+        client::connect(
+            ssh_config,
+            (host, port),
+            HostKeyProbeHandler { observed_tx },
+        ),
+    )
+    .await
+    .map_err(|_| anyhow!("SSH connect timed out after {}s", CONNECT_TIMEOUT.as_secs()))?;
+    let handle = connect_result.map_err(|error| anyhow!("SSH handshake failed: {error:?}"))?;
+    let fingerprint = observed_rx
+        .borrow()
+        .clone()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| anyhow!("server did not present a host key"))?;
+    let _ = handle
+        .disconnect(Disconnect::ByApplication, "host key probe complete", "en")
+        .await;
+    Ok(HostKeyProbe {
+        host: host.to_owned(),
+        port,
+        fingerprint,
+    })
 }
 
 static NEXT_HANDLE_ID: AtomicU64 = AtomicU64::new(1);
@@ -1072,6 +1130,12 @@ mod tests {
         let (first, _, _, _) = handle_with_events();
         let (second, _, _, _) = handle_with_events();
         assert_ne!(first.id(), second.id());
+    }
+
+    #[tokio::test]
+    async fn host_key_probe_rejects_invalid_endpoint() {
+        assert!(probe_host_key("  ", 22).await.is_err());
+        assert!(probe_host_key("127.0.0.1", 0).await.is_err());
     }
 
     #[test]

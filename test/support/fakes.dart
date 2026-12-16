@@ -28,11 +28,18 @@ class FakeHostSessionGateway implements HostSessionGateway {
     const HostConnectionStatus.connected(),
   ];
   String? fingerprintValue = 'SHA256:test-fingerprint';
+  String? probeFingerprintValue;
+  String? probeHostValue;
+  int? probePortValue;
+  Object? probeError;
   int? handshakeLatencyValue = 42;
   HostConnectionStatus reconnectStatus = const HostConnectionStatus.connected();
   Completer<HostConnectionStatus>? reconnectCompleter;
 
   final List<String> connectCalls = <String>[];
+  final List<String?> connectFingerprints = <String?>[];
+  final List<({String hostId, String host, int port})> probeCalls =
+      <({String hostId, String host, int port})>[];
   final List<String> disconnectCalls = <String>[];
   final List<String> reconnectCalls = <String>[];
   final List<String> fingerprintCalls = <String>[];
@@ -41,11 +48,26 @@ class FakeHostSessionGateway implements HostSessionGateway {
       <String, StreamController<HostConnectionStatus>>{};
 
   @override
+  Future<HostKeyProbe> probeHostKey(HostProfile host) async {
+    probeCalls.add((hostId: host.id, host: host.host, port: host.port));
+    final error = probeError;
+    if (error != null) {
+      throw error;
+    }
+    return HostKeyProbe(
+      host: probeHostValue ?? host.host,
+      port: probePortValue ?? host.port,
+      fingerprint: probeFingerprintValue ?? fingerprintValue ?? '',
+    );
+  }
+
+  @override
   Stream<HostConnectionStatus> connect({
     required HostProfile host,
     required HostCredential credential,
   }) {
     connectCalls.add(host.id);
+    connectFingerprints.add(host.knownFingerprint);
     final controller = StreamController<HostConnectionStatus>.broadcast();
     _controllers[host.id] = controller;
     scheduleMicrotask(() {

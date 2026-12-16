@@ -86,6 +86,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HostConfig dco_decode_host_config(dynamic raw);
 
   @protected
+  HostKeyProbe dco_decode_host_key_probe(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -210,6 +213,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HostConfig sse_decode_host_config(SseDeserializer deserializer);
+
+  @protected
+  HostKeyProbe sse_decode_host_key_probe(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -365,6 +371,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_host_config(HostConfig self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_host_key_probe(HostKeyProbe self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);

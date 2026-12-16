@@ -9,6 +9,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'types.dart';
 
+Future<HostKeyProbe> probeHostKey({required String host, required int port}) =>
+    RustLib.instance.api.crateApiSessionProbeHostKey(host: host, port: port);
+
 Stream<ConnectionState> connectHost({
   required String hostId,
   required HostConfig config,

@@ -14,19 +14,19 @@ class HostConnectionStatus {
   });
 
   const HostConnectionStatus.disconnected()
-      : this(phase: HostConnectionPhase.disconnected);
+    : this(phase: HostConnectionPhase.disconnected);
 
   const HostConnectionStatus.connecting()
-      : this(phase: HostConnectionPhase.connecting);
+    : this(phase: HostConnectionPhase.connecting);
 
   const HostConnectionStatus.connected()
-      : this(phase: HostConnectionPhase.connected);
+    : this(phase: HostConnectionPhase.connected);
 
   const HostConnectionStatus.reconnecting({int attempt = 1})
-      : this(phase: HostConnectionPhase.reconnecting, attempt: attempt);
+    : this(phase: HostConnectionPhase.reconnecting, attempt: attempt);
 
   const HostConnectionStatus.failed({required String reason})
-      : this(phase: HostConnectionPhase.failed, reason: reason);
+    : this(phase: HostConnectionPhase.failed, reason: reason);
 
   final HostConnectionPhase phase;
   final int attempt;
@@ -48,7 +48,8 @@ class HostConnectionStatus {
   int get hashCode => Object.hash(phase, attempt, reason);
 
   @override
-  String toString() => 'HostConnectionStatus($phase, attempt: $attempt, reason: $reason)';
+  String toString() =>
+      'HostConnectionStatus($phase, attempt: $attempt, reason: $reason)';
 }
 
 const Object _unsetRuntime = Object();
@@ -79,6 +80,18 @@ class HostRuntime {
           : fingerprint as String?,
     );
   }
+}
+
+class HostKeyProbe {
+  const HostKeyProbe({
+    required this.host,
+    required this.port,
+    required this.fingerprint,
+  });
+
+  final String host;
+  final int port;
+  final String fingerprint;
 }
 
 class HostConnectionResult {

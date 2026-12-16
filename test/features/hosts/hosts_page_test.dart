@@ -237,6 +237,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('SHA256:tofu-demo'), findsOneWidget);
+      expect(gateway.connectCalls, isEmpty);
+      expect(biometrics.authenticateCalls, 0);
 
       await tester.tap(find.byKey(const ValueKey<String>('tofu-trust-button')));
       for (var i = 0; i < 20; i++) {
@@ -309,27 +311,67 @@ void main() {
     },
   );
 
-  testWidgets('rejecting TOFU disconnects and does not persist fingerprint', (
-    tester,
-  ) async {
-    await seedHost();
-    gateway.fingerprintValue = 'SHA256:untrusted';
-    await pumpLatchApp(tester);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'rejecting TOFU terminates without auth and does not persist fingerprint',
+    (tester) async {
+      await seedHost();
+      gateway.fingerprintValue = 'SHA256:untrusted';
+      await pumpLatchApp(tester);
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
-    await pumpUntilFound(tester, find.text('首次连接信任确认'));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byKey(const ValueKey<String>('tofu-reject-button')));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump();
+      await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
+      await pumpUntilFound(tester, find.text('首次连接信任确认'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(gateway.connectCalls, isEmpty);
+      expect(biometrics.authenticateCalls, 0);
 
-    expect(gateway.disconnectCalls, contains('h1'));
-    final hosts = await HostRepository(store).loadHosts();
-    expect(hosts.single.knownFingerprint, isNull);
-    expect(find.text('指纹已固定'), findsNothing);
-  });
+      await tester.tap(
+        find.byKey(const ValueKey<String>('tofu-reject-button')),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+
+      expect(gateway.probeCalls.map((entry) => entry.hostId), contains('h1'));
+      expect(gateway.connectCalls, isEmpty);
+      expect(biometrics.authenticateCalls, 0);
+      final hosts = await HostRepository(store).loadHosts();
+      expect(hosts.single.knownFingerprint, isNull);
+      expect(find.text('指纹已固定'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'connect all gates untrusted host behind TOFU before authentication',
+    (tester) async {
+      await seedHost();
+      await pumpLatchApp(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('connect-all-hosts-button')),
+      );
+      await pumpUntilFound(tester, find.text('首次连接信任确认'));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(gateway.connectCalls, isEmpty);
+      expect(biometrics.authenticateCalls, 0);
+      expect(find.text('SHA256:test-fingerprint'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey<String>('tofu-trust-button')));
+      await pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey<String>('host-disconnect-h1')),
+      );
+      await pumpUntilFound(tester, find.text('已连接 1 台'));
+
+      expect(gateway.probeCalls.map((entry) => entry.hostId), ['h1']);
+      expect(gateway.connectCalls, ['h1']);
+      expect(biometrics.authenticateCalls, 1);
+      final hosts = await HostRepository(store).loadHosts();
+      expect(hosts.single.knownFingerprint, 'SHA256:test-fingerprint');
+    },
+  );
 
   testWidgets(
     'resume lifecycle probes active hosts and shows non-blocking banner',
