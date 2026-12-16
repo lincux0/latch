@@ -23,8 +23,8 @@ class AboutPage extends StatelessWidget {
                 Image.asset(
                   AppInfo.iconAsset,
                   key: const ValueKey<String>('about-app-icon'),
-                  width: 88,
-                  height: 88,
+                  width: 76,
+                  height: 76,
                   filterQuality: FilterQuality.high,
                   semanticLabel: AppInfo.name,
                 ),

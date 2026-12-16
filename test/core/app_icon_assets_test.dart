@@ -5,7 +5,22 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('brand icon is propagated to Flutter, Android and iOS assets', () {
     expect(File('assets/branding/app_icon.svg').existsSync(), isTrue);
-    expect(File('assets/branding/app_icon.png').lengthSync(), greaterThan(0));
+    expect(File('assets/branding/app_icon_mark.svg').existsSync(), isTrue);
+    final icon = File('assets/branding/app_icon.png');
+    expect(icon.lengthSync(), greaterThan(0));
+    final bytes = icon.readAsBytesSync();
+    expect(
+      bytes[25],
+      6,
+      reason: 'in-app icon must keep a transparent RGBA canvas',
+    );
+    int uint32At(int offset) =>
+        bytes[offset] << 24 |
+        bytes[offset + 1] << 16 |
+        bytes[offset + 2] << 8 |
+        bytes[offset + 3];
+    expect(uint32At(16), 512);
+    expect(uint32At(20), 512);
     for (final density in const <String>[
       'mdpi',
       'hdpi',
