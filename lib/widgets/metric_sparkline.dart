@@ -34,6 +34,23 @@ class MetricSparkline extends StatelessWidget {
     ];
   }
 
+  double _gapThresholdSeconds(List<double> xValues) {
+    final baseline = math.max(sampleIntervalSeconds * 4.0, 3.0);
+    final gaps = <double>[];
+    for (var index = 1; index < xValues.length; index++) {
+      final gap = xValues[index] - xValues[index - 1];
+      if (gap > 0 && gap <= baseline) {
+        gaps.add(gap);
+      }
+    }
+    if (gaps.isEmpty) {
+      return baseline;
+    }
+    gaps.sort();
+    final median = gaps[(gaps.length - 1) ~/ 2];
+    return math.max(baseline, median * 3.0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.latchColors;
@@ -78,7 +95,7 @@ class MetricSparkline extends StatelessWidget {
     final highest = yValues.reduce(math.max);
     final top = maxY ?? math.max(1.0, highest * 1.2);
     final lastX = xValues.last;
-    final maxGapSeconds = math.max(sampleIntervalSeconds * 2.5, 1.0);
+    final maxGapSeconds = _gapThresholdSeconds(xValues);
     final segments = <List<FlSpot>>[];
     var current = <FlSpot>[];
     for (var index = 0; index < values.length; index++) {

@@ -212,7 +212,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                           color: colors.textMuted,
                         ),
                         const SizedBox(width: 4),
-                        Expanded(
+                        Flexible(
                           child: Text(
                             _formatUptime(_uptimeSeconds),
                             maxLines: 1,
@@ -226,7 +226,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                         ),
                         if (latest != null) ...<Widget>[
                           const SizedBox(width: AppSpacing.xs),
-                          Expanded(
+                          Flexible(
                             child: Text(
                               '最后采样 ${_formatClock(latest.timestamp)}',
                               key: const ValueKey<String>(
@@ -234,7 +234,6 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                               ),
                               maxLines: 1,
                               softWrap: false,
-                              textAlign: TextAlign.end,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.mono(
                                 size: 11.5,
@@ -266,13 +265,15 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
           ),
         ],
         const SizedBox(height: AppSpacing.sm),
-        GridView.count(
-          crossAxisCount: 2,
+        GridView(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: AppSpacing.sm,
-          crossAxisSpacing: AppSpacing.sm,
-          childAspectRatio: 0.95,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: AppSpacing.sm,
+            crossAxisSpacing: AppSpacing.sm,
+            mainAxisExtent: 174,
+          ),
           children: <Widget>[
             _MetricCard(
               key: const ValueKey<String>('metric-card-cpu'),
@@ -450,7 +451,7 @@ class _MetricCard extends StatelessWidget {
     final colors = context.latchColors;
     final text = context.latchText;
     return SurfaceCard(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       onTap: onTap,
       semanticLabel: '$title $value，点击查看详情',
       child: Column(
@@ -473,7 +474,7 @@ class _MetricCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -493,7 +494,7 @@ class _MetricCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             subtitle,
             maxLines: subtitleMaxLines,
@@ -504,7 +505,7 @@ class _MetricCard extends StatelessWidget {
               height: 1.35,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Expanded(
             child: MetricSparkline(
               values: values,

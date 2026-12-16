@@ -53,6 +53,17 @@ void main() {
     expect(chart.data.maxX, closeTo(10, 0.001));
   });
 
+  testWidgets('jittery sample gaps stay connected as one line', (tester) async {
+    await pumpSparkline(
+      tester,
+      values: const <double>[10, 20, 30, 40],
+      timestamps: <DateTime>[atMs(0), atMs(2000), atMs(4000), atMs(6000)],
+      sampleIntervalSeconds: 0.5,
+    );
+    final chart = tester.widget<LineChart>(find.byType(LineChart));
+    expect(chart.data.lineBarsData, hasLength(1));
+  });
+
   testWidgets('hides x-axis coordinate labels on narrow cards', (tester) async {
     await pumpSparkline(
       tester,

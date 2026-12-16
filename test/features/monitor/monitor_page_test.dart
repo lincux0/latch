@@ -126,6 +126,8 @@ void main() {
     final lastSampleRect = tester.getRect(lastSampleFinder);
     expect(uptimeRect.top - nameRect.bottom, lessThan(10));
     expect((lastSampleRect.top - uptimeRect.top).abs(), lessThan(1));
+    expect(uptimeRect.width, lessThan(lastSampleRect.width));
+    expect(lastSampleRect.left - uptimeRect.right, lessThan(20));
     expect(find.text('运行 1天 1小时'), findsOneWidget);
     final uptimeText = tester.widget<Text>(uptimeFinder);
     final lastSampleText = tester.widget<Text>(lastSampleFinder);
@@ -161,6 +163,12 @@ void main() {
     expect(
       find.byKey(const ValueKey<String>('metric-card-network')),
       findsOneWidget,
+    );
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey<String>('metric-card-cpu')))
+          .height,
+      lessThanOrEqualTo(176),
     );
   });
 
