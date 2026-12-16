@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/core/security/credential_vault.dart';
 import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
+import 'package:latch/features/hosts/data/host_repository.dart';
 import 'package:latch/features/hosts/models/host_connection.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
 import 'package:latch/features/hosts/state/host_controllers.dart';
@@ -93,6 +95,57 @@ void main() {
       );
     },
   );
+
+  test('corrupt host storage surfaces error and blocks overwrite', () async {
+    const raw = '{"not":"a-list"}';
+    await store.write('latch.hosts.v1', raw);
+
+    await expectLater(
+      HostRepository(store).loadHosts(),
+      throwsA(isA<HostRepositoryCorruptedException>()),
+    );
+    final subscription = container.listen(hostListProvider, (_, _) {});
+    await Future<void>.delayed(Duration.zero);
+    final state = container.read(hostListProvider);
+    expect(state.hasError, isTrue);
+    expect(state.error, isA<HostRepositoryCorruptedException>());
+    expect(store.snapshot()['latch.hosts.v1'], raw);
+    await expectLater(
+      container
+          .read(hostListProvider.notifier)
+          .saveHost(profile: host, credential: null),
+      throwsA(isA<StateError>()),
+    );
+    expect(store.snapshot()['latch.hosts.v1'], raw);
+    subscription.close();
+  });
+
+  test(
+    'partially corrupt host list keeps valid hosts and raw backup',
+    () async {
+      final raw = jsonEncode(<Object?>[
+        host.toJson(),
+        <String, Object?>{'id': 123, 'name': 'broken'},
+      ]);
+      await store.write('latch.hosts.v1', raw);
+
+      final hosts = await HostRepository(store).loadHosts();
+
+      expect(hosts.single.id, host.id);
+      expect(store.snapshot()[HostRepository.recoveryKey], raw);
+      expect(store.snapshot()['latch.hosts.v1'], raw);
+    },
+  );
+
+  test('saveHost is blocked while host list is still loading', () async {
+    final notifier = container.read(hostListProvider.notifier);
+
+    await expectLater(
+      notifier.saveHost(profile: host, credential: null),
+      throwsA(isA<StateError>()),
+    );
+    expect(store.snapshot()['latch.hosts.v1'], isNull);
+  });
 
   test(
     'connect updates runtime with latency and fingerprint, disconnect resets',

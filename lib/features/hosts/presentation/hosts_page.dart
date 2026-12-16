@@ -72,12 +72,14 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const ValueKey<String>('add-host-button'),
-        onPressed: () => _openForm(),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('添加主机'),
-      ),
+      floatingActionButton: hostsAsync is AsyncData<List<HostProfile>>
+          ? FloatingActionButton.extended(
+              key: const ValueKey<String>('add-host-button'),
+              onPressed: () => _openForm(),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('添加主机'),
+            )
+          : null,
       body: Stack(
         children: <Widget>[
           Positioned.fill(child: _buildBody(hostsAsync, runtimes)),

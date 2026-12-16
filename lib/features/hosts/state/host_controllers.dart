@@ -28,19 +28,26 @@ class HostListController extends AsyncNotifier<List<HostProfile>> {
     return ref.read(hostRepositoryProvider).loadHosts();
   }
 
-  List<HostProfile> _currentHosts() => state.value ?? const <HostProfile>[];
+  List<HostProfile> _loadedHosts() {
+    final current = state;
+    if (current is AsyncData<List<HostProfile>>) {
+      return current.value;
+    }
+    throw StateError('主机列表尚未成功加载，已阻止覆盖写入');
+  }
 
   Future<void> saveHost({
     required HostProfile profile,
     HostCredential? credential,
   }) async {
+    final loadedHosts = _loadedHosts();
     final repository = ref.read(hostRepositoryProvider);
     if (credential != null) {
       await ref
           .read(credentialVaultProvider)
           .saveCredential(profile.id, credential);
     }
-    final hosts = [..._currentHosts()];
+    final hosts = [...loadedHosts];
     final index = hosts.indexWhere((host) => host.id == profile.id);
     if (index >= 0) {
       hosts[index] = profile;
@@ -54,8 +61,9 @@ class HostListController extends AsyncNotifier<List<HostProfile>> {
   }
 
   Future<void> deleteHost(String hostId) async {
+    final loadedHosts = _loadedHosts();
     await ref.read(credentialVaultProvider).deleteCredential(hostId);
-    final hosts = _currentHosts()
+    final hosts = loadedHosts
         .where((host) => host.id != hostId)
         .toList(growable: false);
     await ref.read(hostRepositoryProvider).saveHosts(hosts);
@@ -65,7 +73,7 @@ class HostListController extends AsyncNotifier<List<HostProfile>> {
   }
 
   Future<void> trustFingerprint(String hostId, String fingerprint) async {
-    final hosts = [..._currentHosts()];
+    final hosts = [..._loadedHosts()];
     final index = hosts.indexWhere((host) => host.id == hostId);
     if (index < 0) {
       return;

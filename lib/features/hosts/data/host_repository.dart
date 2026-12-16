@@ -3,10 +3,20 @@ import 'dart:convert';
 import '../../../core/security/key_value_store.dart';
 import '../models/host_profile.dart';
 
+class HostRepositoryCorruptedException implements Exception {
+  const HostRepositoryCorruptedException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class HostRepository {
   HostRepository(this._storage);
 
   static const String _hostsKey = 'latch.hosts.v1';
+  static const String recoveryKey = 'latch.hosts.v1.recovery';
 
   final SecureKeyValueStore _storage;
 
@@ -15,18 +25,37 @@ class HostRepository {
     if (raw == null || raw.isEmpty) {
       return const <HostProfile>[];
     }
+    final Object? decoded;
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! List<dynamic>) {
-        return const <HostProfile>[];
-      }
-      return decoded
-          .whereType<Map<String, dynamic>>()
-          .map(HostProfile.fromJson)
-          .toList(growable: false);
+      decoded = jsonDecode(raw);
     } catch (_) {
-      return const <HostProfile>[];
+      throw const HostRepositoryCorruptedException('主机列表数据已损坏，已保留原始数据');
     }
+    if (decoded is! List<dynamic>) {
+      throw const HostRepositoryCorruptedException('主机列表格式无效，已保留原始数据');
+    }
+    final hosts = <HostProfile>[];
+    var hasCorruptEntry = false;
+    for (final item in decoded) {
+      if (item is! Map<String, dynamic>) {
+        hasCorruptEntry = true;
+        continue;
+      }
+      try {
+        hosts.add(HostProfile.fromJson(item));
+      } catch (_) {
+        hasCorruptEntry = true;
+      }
+    }
+    if (hasCorruptEntry) {
+      try {
+        await _storage.write(recoveryKey, raw);
+      } catch (_) {}
+      if (hosts.isEmpty) {
+        throw const HostRepositoryCorruptedException('主机列表记录均已损坏，已保留原始数据');
+      }
+    }
+    return hosts.toList(growable: false);
   }
 
   Future<void> saveHosts(List<HostProfile> hosts) {
