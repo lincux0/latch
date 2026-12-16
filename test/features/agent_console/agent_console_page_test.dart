@@ -7,6 +7,7 @@ import 'package:latch/core/gateway/host_console_gateway.dart';
 import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
 import 'package:latch/core/theme/app_theme.dart';
+import 'package:latch/features/agent_console/models/agent_cli.dart';
 import 'package:latch/features/agent_console/presentation/agent_console_page.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
 import 'package:material_ui/material_ui.dart';
@@ -133,6 +134,12 @@ void main() {
         find.byKey(const ValueKey<String>('agent-selector')),
         findsOneWidget,
       );
+      final selector = tester.widget<PopupMenuButton<AgentCli>>(
+        find.byKey(const ValueKey<String>('agent-selector')),
+      );
+      expect(selector.elevation, 0);
+      expect(selector.shadowColor, Colors.transparent);
+      expect(selector.surfaceTintColor, Colors.transparent);
       expect(find.text('OpenCode'), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('agent-session-title')),
@@ -166,6 +173,20 @@ void main() {
     expect(terminal.data, '原始终端');
     expect(terminal.maxLines, 1);
     expect(terminal.softWrap, isFalse);
+    final segmented = tester.widget<SegmentedButton<bool>>(
+      find.byKey(const ValueKey<String>('agent-view-segmented')),
+    );
+    expect(segmented.style?.side?.resolve(<WidgetState>{}), BorderSide.none);
+    expect(
+      segmented.style?.backgroundColor?.resolve(<WidgetState>{}),
+      Colors.transparent,
+    );
+    expect(
+      segmented.style?.backgroundColor?.resolve(<WidgetState>{
+        WidgetState.selected,
+      }),
+      isNot(Colors.transparent),
+    );
   });
 
   testWidgets('switches agent via dropdown and loads that agent sessions', (
@@ -663,6 +684,14 @@ void main() {
         find.byKey(const ValueKey<String>('agent-input-field')),
       );
       expect(field.controller!.text, isEmpty);
+      expect(
+        find.byKey(const ValueKey<String>('agent-clear-button')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('agent-paste-button')),
+        findsNothing,
+      );
 
       gateway.conversationMessages = const <AgentConversationMessageView>[
         AgentConversationMessageView(
@@ -676,20 +705,112 @@ void main() {
       await tester.pump(const Duration(milliseconds: 650));
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('第一行\n中文指令'), findsOneWidget);
+    },
+  );
 
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('agent-input-field')),
-        '临时内容',
+  testWidgets(
+    'work process lists thoughts and tools separately with expandable details',
+    (tester) async {
+      gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+      gateway.conversationMessages = const <AgentConversationMessageView>[
+        AgentConversationMessageView(
+          id: 'm1',
+          role: 'assistant',
+          text: '完成',
+          reasoning: '## 第一步\n先检查配置\n\n第二步：运行测试',
+          toolCalls: <AgentToolCallView>[
+            AgentToolCallView(
+              name: 'shell',
+              status: 'completed',
+              detail: 'ls -la',
+            ),
+            AgentToolCallView(
+              name: 'shell',
+              status: 'completed',
+              detail: 'cat build.gradle',
+            ),
+          ],
+          timestampMs: 100,
+        ),
+      ];
+      await pumpAgent(
+        tester,
+        storedValues: <String, String>{
+          'latch.settings.v1': jsonEncode(<String, Object>{
+            'showAgentWorkProcess': true,
+            'collapseAgentWorkProcess': false,
+          }),
+        },
       );
-      await tester.pump();
+      await pumpUntil(
+        tester,
+        () => find
+            .byKey(const ValueKey<String>('agent-conversation-list'))
+            .evaluate()
+            .isNotEmpty,
+      );
+
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-thought-m1-0')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-thought-m1-1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-tool-m1-0')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-tool-m1-1')),
+        findsOneWidget,
+      );
+      final workList = find.byKey(const ValueKey<String>('agent-work-list-m1'));
+      expect(
+        find.descendant(of: workList, matching: find.byType(Divider)),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-thought-detail-m1-0')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-tool-detail-m1-0')),
+        findsNothing,
+      );
+
       await tester.tap(
-        find.byKey(const ValueKey<String>('agent-clear-button')),
+        find.byKey(const ValueKey<String>('agent-work-thought-m1-0')),
       );
       await tester.pump();
-      final cleared = tester.widget<TextField>(
-        find.byKey(const ValueKey<String>('agent-input-field')),
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-thought-detail-m1-0')),
+        findsOneWidget,
       );
-      expect(cleared.controller!.text, isEmpty);
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-thought-detail-m1-1')),
+        findsNothing,
+      );
+      final renderedThought = tester
+          .widgetList<SelectableText>(find.byType(SelectableText))
+          .map((widget) => widget.data ?? widget.textSpan?.toPlainText() ?? '')
+          .join('\n');
+      expect(renderedThought, contains('先检查配置'));
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('agent-work-tool-m1-0')),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-tool-detail-m1-0')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('agent-work-tool-detail-m1-1')),
+        findsNothing,
+      );
+      expect(find.text('ls -la'), findsOneWidget);
     },
   );
 

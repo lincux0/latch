@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:xterm/xterm.dart';
@@ -540,6 +539,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               PopupMenuButton<AgentCli>(
                 key: const ValueKey<String>('agent-selector'),
                 tooltip: '选择 Agent',
+                elevation: 0,
+                shadowColor: Colors.transparent,
+                surfaceTintColor: Colors.transparent,
                 color: colors.floatingSurface,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -665,73 +667,64 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             ),
           ),
           const SizedBox(height: AppSpacing.xxs),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: colors.surfaceRaised,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: SegmentedButton<bool>(
-              key: const ValueKey<String>('agent-view-segmented'),
-              showSelectedIcon: false,
-              style: ButtonStyle(
-                visualDensity: VisualDensity.compact,
-                side: const WidgetStatePropertyAll(BorderSide.none),
-                shape: WidgetStatePropertyAll(
-                  RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                ),
-                backgroundColor: WidgetStateProperty.resolveWith((states) {
-                  return states.contains(WidgetState.selected)
-                      ? colors.accent
-                      : Colors.transparent;
-                }),
-                foregroundColor: WidgetStateProperty.resolveWith((states) {
-                  return states.contains(WidgetState.selected)
-                      ? colors.onAccent
-                      : colors.textSecondary;
-                }),
-                iconColor: WidgetStateProperty.resolveWith((states) {
-                  return states.contains(WidgetState.selected)
-                      ? colors.onAccent
-                      : colors.textSecondary;
-                }),
-                textStyle: WidgetStateProperty.resolveWith((states) {
-                  return text.labelLarge?.copyWith(
-                    color: states.contains(WidgetState.selected)
-                        ? colors.onAccent
-                        : colors.textSecondary,
-                  );
-                }),
+          SegmentedButton<bool>(
+            key: const ValueKey<String>('agent-view-segmented'),
+            showSelectedIcon: false,
+            style: ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              side: const WidgetStatePropertyAll(BorderSide.none),
+              shape: WidgetStatePropertyAll(
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
               ),
-              segments: const <ButtonSegment<bool>>[
-                ButtonSegment<bool>(
-                  value: true,
-                  label: Text(
-                    '辅助视图',
-                    key: ValueKey<String>('agent-tab-assist'),
-                    maxLines: 1,
-                    softWrap: false,
-                  ),
-                  icon: Icon(Icons.view_agenda_outlined, size: 16),
-                ),
-                ButtonSegment<bool>(
-                  value: false,
-                  label: Text(
-                    '原始终端',
-                    key: ValueKey<String>('agent-tab-terminal'),
-                    maxLines: 1,
-                    softWrap: false,
-                  ),
-                  icon: Icon(Icons.terminal_rounded, size: 16),
-                ),
-              ],
-              selected: <bool>{_assistView},
-              onSelectionChanged: (selection) {
-                setState(() => _assistView = selection.first);
-              },
+              backgroundColor: WidgetStateProperty.resolveWith((states) {
+                return states.contains(WidgetState.selected)
+                    ? colors.accent
+                    : Colors.transparent;
+              }),
+              foregroundColor: WidgetStateProperty.resolveWith((states) {
+                return states.contains(WidgetState.selected)
+                    ? colors.onAccent
+                    : colors.textSecondary;
+              }),
+              iconColor: WidgetStateProperty.resolveWith((states) {
+                return states.contains(WidgetState.selected)
+                    ? colors.onAccent
+                    : colors.textSecondary;
+              }),
+              textStyle: WidgetStateProperty.resolveWith((states) {
+                return text.labelLarge?.copyWith(
+                  color: states.contains(WidgetState.selected)
+                      ? colors.onAccent
+                      : colors.textSecondary,
+                );
+              }),
             ),
+            segments: const <ButtonSegment<bool>>[
+              ButtonSegment<bool>(
+                value: true,
+                label: Text(
+                  '辅助视图',
+                  key: ValueKey<String>('agent-tab-assist'),
+                  maxLines: 1,
+                  softWrap: false,
+                ),
+                icon: Icon(Icons.view_agenda_outlined, size: 16),
+              ),
+              ButtonSegment<bool>(
+                value: false,
+                label: Text(
+                  '原始终端',
+                  key: ValueKey<String>('agent-tab-terminal'),
+                  maxLines: 1,
+                  softWrap: false,
+                ),
+                icon: Icon(Icons.terminal_rounded, size: 16),
+              ),
+            ],
+            selected: <bool>{_assistView},
+            onSelectionChanged: (selection) {
+              setState(() => _assistView = selection.first);
+            },
           ),
         ],
       ),
@@ -1126,27 +1119,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                 ),
               ),
             ),
-            const SizedBox(width: AppSpacing.xxs),
-            AnimatedOpacity(
-              duration: AppMotion.fast,
-              opacity: hasText ? 1 : 0.4,
-              child: IconButton(
-                key: const ValueKey<String>('agent-clear-button'),
-                tooltip: '清空输入',
-                onPressed: hasText
-                    ? () {
-                        _inputController.clear();
-                      }
-                    : null,
-                icon: const Icon(Icons.backspace_outlined, size: 20),
-              ),
-            ),
-            IconButton(
-              key: const ValueKey<String>('agent-paste-button'),
-              tooltip: '粘贴',
-              onPressed: _pasteFromClipboard,
-              icon: const Icon(Icons.content_paste_rounded, size: 20),
-            ),
+            const SizedBox(width: AppSpacing.xs),
             AnimatedScale(
               duration: AppMotion.fast,
               curve: AppMotion.curve,
@@ -1171,16 +1144,6 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         ),
       ),
     );
-  }
-
-  Future<void> _pasteFromClipboard() async {
-    final data = await Clipboard.getData('text/plain');
-    final text = data?.text;
-    if (text == null || !mounted) {
-      return;
-    }
-    _inputController.text = text;
-    _inputController.selection = TextSelection.collapsed(offset: text.length);
   }
 
   Future<void> _sendUserInput() async {
@@ -1486,6 +1449,7 @@ class _WorkProcessSection extends StatelessWidget {
       (tool) => _toolStatusVisual(tool.status, colors).$2 == '运行中',
     );
     final toolCount = message.toolCalls.length;
+    final thoughts = _splitThoughts(message.reasoning);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -1538,58 +1502,53 @@ class _WorkProcessSection extends StatelessWidget {
         if (expanded) ...<Widget>[
           const SizedBox(height: AppSpacing.xxs),
           Container(
+            key: ValueKey<String>('agent-work-list-${message.id}'),
             width: double.infinity,
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
               color: colors.surfaceInset,
               borderRadius: BorderRadius.circular(AppRadii.control),
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                if (message.reasoning.isNotEmpty) ...<Widget>[
-                  Text(
-                    '推理',
-                    style: text.bodySmall?.copyWith(
-                      color: colors.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                    message.reasoning,
+                if (thoughts.isNotEmpty)
+                  Column(
                     key: ValueKey<String>('agent-work-reasoning-${message.id}'),
-                    style: text.bodySmall?.copyWith(
-                      color: colors.textSecondary,
-                      height: 1.45,
-                    ),
-                  ),
-                ],
-                if (message.reasoning.isNotEmpty &&
-                    message.toolCalls.isNotEmpty)
-                  const SizedBox(height: AppSpacing.xs),
-                if (message.toolCalls.isNotEmpty) ...<Widget>[
-                  Text(
-                    '工具调用',
-                    style: text.bodySmall?.copyWith(
-                      color: colors.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  for (var index = 0; index < message.toolCalls.length; index++)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        bottom: index == message.toolCalls.length - 1 ? 0 : 6,
-                      ),
-                      child: _ToolCallRow(
-                        key: ValueKey<String>(
-                          'agent-work-tool-${message.id}-$index',
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      for (var index = 0; index < thoughts.length; index++)
+                        _ThinkingTile(
+                          key: ValueKey<String>(
+                            'agent-work-thought-${message.id}-$index',
+                          ),
+                          text: thoughts[index],
+                          detailKey: ValueKey<String>(
+                            'agent-work-thought-detail-${message.id}-$index',
+                          ),
                         ),
-                        tool: message.toolCalls[index],
-                      ),
-                    ),
-                ],
+                    ],
+                  ),
+                if (message.toolCalls.isNotEmpty)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      for (
+                        var index = 0;
+                        index < message.toolCalls.length;
+                        index++
+                      )
+                        _ToolCallTile(
+                          key: ValueKey<String>(
+                            'agent-work-tool-${message.id}-$index',
+                          ),
+                          tool: message.toolCalls[index],
+                          detailKey: ValueKey<String>(
+                            'agent-work-tool-detail-${message.id}-$index',
+                          ),
+                        ),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -1597,6 +1556,186 @@ class _WorkProcessSection extends StatelessWidget {
       ],
     );
   }
+}
+
+List<String> _splitThoughts(String reasoning) {
+  return reasoning
+      .split(RegExp(r'\n\s*\n'))
+      .map((item) => item.trim())
+      .where((item) => item.isNotEmpty)
+      .toList(growable: false);
+}
+
+String _reasoningPreview(String raw) {
+  var value = raw
+      .replaceAll(RegExp(r'```[\s\S]*?```'), '代码片段')
+      .replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]+\)'), (m) => m[1] ?? '')
+      .replaceAll(RegExp(r'`'), '')
+      .replaceAll(RegExp(r'^\s{0,3}#{1,6}\s*', multiLine: true), '')
+      .replaceAll(RegExp(r'^\s*[-*+]\s+', multiLine: true), '')
+      .replaceAll(RegExp(r'[\r\n]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (value.isEmpty) {
+    return '查看思考内容';
+  }
+  if (value.length > 80) {
+    value = '${value.substring(0, 80)}…';
+  }
+  return value;
+}
+
+class _WorkItemIcon extends StatelessWidget {
+  const _WorkItemIcon({required this.icon, required this.color});
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Icon(icon, size: 15, color: color),
+    );
+  }
+}
+
+class _ThinkingTile extends StatefulWidget {
+  const _ThinkingTile({super.key, required this.text, required this.detailKey});
+
+  final String text;
+  final Key detailKey;
+
+  @override
+  State<_ThinkingTile> createState() => _ThinkingTileState();
+}
+
+class _ThinkingTileState extends State<_ThinkingTile> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    final preview = _reasoningPreview(widget.text);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => setState(() => _expanded = !_expanded),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  _WorkItemIcon(
+                    icon: Icons.psychology_outlined,
+                    color: colors.accent,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Row(
+                      children: <Widget>[
+                        Text(
+                          '思考',
+                          style: text.bodySmall?.copyWith(
+                            color: colors.accent,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (!_expanded && preview.isNotEmpty) ...<Widget>[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              preview,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(
+                                color: colors.textSecondary,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(
+                      _expanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      size: 18,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+              if (_expanded)
+                Padding(
+                  padding: const EdgeInsets.only(left: 38, top: 8, right: 4),
+                  child: Container(
+                    key: widget.detailKey,
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                    decoration: BoxDecoration(
+                      color: colors.surface.withValues(
+                        alpha: colors.isDark ? 0.55 : 0.72,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: _ChatMarkdown(text: widget.text),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+IconData _toolIcon(String name) {
+  final normalized = name.toLowerCase();
+  if (normalized.contains('shell') ||
+      normalized.contains('bash') ||
+      normalized.contains('exec') ||
+      normalized.contains('command') ||
+      normalized.contains('terminal')) {
+    return Icons.terminal_rounded;
+  }
+  if (normalized.contains('write') ||
+      normalized.contains('edit') ||
+      normalized.contains('patch') ||
+      normalized.contains('replace')) {
+    return Icons.edit_note_rounded;
+  }
+  if (normalized.contains('read') || normalized.contains('file')) {
+    return Icons.description_outlined;
+  }
+  if (normalized.contains('search') ||
+      normalized.contains('grep') ||
+      normalized.contains('glob') ||
+      normalized.contains('find')) {
+    return Icons.search_rounded;
+  }
+  if (normalized.contains('web') ||
+      normalized.contains('fetch') ||
+      normalized.contains('browser') ||
+      normalized.contains('http')) {
+    return Icons.language_rounded;
+  }
+  return Icons.build_circle_outlined;
 }
 
 (Color, String) _toolStatusVisual(String status, LatchColors colors) {
@@ -1615,51 +1754,113 @@ class _WorkProcessSection extends StatelessWidget {
   };
 }
 
-class _ToolCallRow extends StatelessWidget {
-  const _ToolCallRow({super.key, required this.tool});
+class _ToolCallTile extends StatefulWidget {
+  const _ToolCallTile({super.key, required this.tool, required this.detailKey});
 
   final AgentToolCallView tool;
+  final Key detailKey;
+
+  @override
+  State<_ToolCallTile> createState() => _ToolCallTileState();
+}
+
+class _ToolCallTileState extends State<_ToolCallTile> {
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.latchColors;
-    final (color, label) = _toolStatusVisual(tool.status, colors);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: Icon(Icons.build_circle_outlined, size: 14, color: color),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
+    final (color, label) = _toolStatusVisual(widget.tool.status, colors);
+    final detail = widget.tool.detail.trim();
+    final hasDetail = detail.isNotEmpty;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: hasDetail ? () => setState(() => _expanded = !_expanded) : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                '${tool.name} · $label',
-                style: AppTextStyles.mono(
-                  size: 11,
-                  weight: FontWeight.w600,
-                  color: color,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  _WorkItemIcon(
+                    icon: _toolIcon(widget.tool.name),
+                    color: color,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '${widget.tool.name} · $label',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.mono(
+                            size: 11.5,
+                            weight: FontWeight.w600,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        if (!_expanded && hasDetail) ...<Widget>[
+                          const SizedBox(height: 3),
+                          Text(
+                            detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.mono(
+                              size: 10.5,
+                              color: colors.textMuted,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (hasDetail) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Icon(
+                        _expanded
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        size: 18,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              if (tool.detail.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 1),
-                Text(
-                  tool.detail,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.mono(
-                    size: 10.5,
-                    color: colors.textSecondary,
+              if (_expanded)
+                Padding(
+                  padding: const EdgeInsets.only(left: 38, top: 8, right: 4),
+                  child: Container(
+                    key: widget.detailKey,
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colors.codeBackground,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: SelectableText(
+                      detail,
+                      style: AppTextStyles.mono(
+                        size: 11.5,
+                        color: colors.textSecondary,
+                        height: 1.5,
+                      ),
+                    ),
                   ),
                 ),
-              ],
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
