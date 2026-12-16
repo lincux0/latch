@@ -1,0 +1,29 @@
+# 变更日志
+
+## 未发布 · v1.2.0 开源发布准备
+
+- **许可证**：项目代码、文档与原创品牌资产改用 Apache License 2.0（Copyright 2026 赵泽玮），新增 `NOTICE` 与第三方 Cargokit 许可说明。
+- **签名与历史**：废弃并清除仓库内旧共享签名 `android/app/ci-debug.p12`，重写全部 Git 历史与标签；正式与内测签名仅通过受保护 GitHub Actions Secrets 注入。移除了历史 Release 中的旧 APK/校验资产，新增 [`docs/SIGNING_MIGRATION.md`](docs/SIGNING_MIGRATION.md)。
+- **Android 构建**：APK 仅支持/仅包含 `arm64-v8a`；新增 `tool/verify_apk_native_libs.sh` 校验原生库完整性，CI 增加 ABI 负样本门禁与 Android 16 / API 36 模拟器默认安装、冷启动 20 秒烟雾测试（`tool/smoke_test_android_apk.sh`）。
+- **后台保活**：实现 Android 15+ `dataSync` 前台服务 `onTimeout(startId, fgsType)` 超时停止与唤醒锁释放；回前台自动检查状态、提示并重试保活；设置页新增“后台保持连接”开关。
+- **Agent 与主机一致性**：PTY 输入/尺寸写入带回执与 15 秒超时，附着/输入移出 Actor 主循环并支持取消；UI 防重复提交、失败保留草稿/审批并提供“重试附着”。主机配置变更串行化，凭证改用版本化引用并支持旧数据自动迁移与失败清理队列。
+- **P2 体验与可靠性**：5 套配色×明暗×深浅档位全部按实际对比度满足 WCAG AA 4.5:1；普通命令待执行队列有上限且排队时间计入总超时；README 首屏增加实际界面截图、支持范围、下载校验与首次连接步骤；新增贡献指南与安全报告渠道；历史审查报告标注本机证据范围。
+- **CI**：Flutter 依赖使用 `flutter pub get --enforce-lockfile`；构建产物与测试数量以当前仓库为准。
+
+## 历史版本构建与发布记录
+
+> 说明：以下记录保留自历次发布说明。`v1.1.5` 及更早版本使用的旧共享签名（正式包）已退役，相关历史 GitHub Release 资产已撤下，请按 [`docs/SIGNING_MIGRATION.md`](docs/SIGNING_MIGRATION.md) 迁移；`v1.1.6` 至 `v1.1.11` 使用当前生产证书，但历史 Release 资产也已在公开仓库前撤下。构建号/哈希仅作历史追溯，不代表仍可下载。
+
+- **v1.1.11**（Run `49783354392`，versionCode `1023`，commit `7ccda9a`）：versionName `1.1.11` / 包名 `com.latch.latch`；APK SHA-256 `eea140259b8ffe2d4a7857130069408ffa1ec161ffb8a89492968a081ca68630`；生产证书 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C`；包含 5 套配色/深浅调节/独立外观页、液态玻璃、144 高监控卡片、透明应用内图标（SHA-256 `942ffefb501c535f6bd4d4828421ae6e12ec9b1ca3dc53202b957e0468075cd6`）与 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`。
+- **v1.1.10**（Run `49775809409`，versionCode `1022`，commit `8090321`）：APK SHA-256 `f61770363996ff6b370c3c34c1729a6d50b8496ea0ca8297287a5c1beb036103`；包含悬浮控件、移除原始终端、Android 后台保活与缩小启动器图形；生产证书与 `v1.1.11` 一致。
+- **v1.1.9**（Run `49766141080`，versionCode `1021`，commit `41dff7e`）：APK SHA-256 `d4b63761441b572615287e6c4c59918ab622a8398349786ec3e4f4db157d3d49`；包含透明去背景应用内图标；生产证书与 `v1.1.10` 一致。
+- **v1.1.8**（Run `49757865760`，versionCode `1020`，commit `1c396a3`）：APK SHA-256 `23bcb0f409908647eef76bb084d38e6aa20b9ec3a9f9b39e6959dbaae1aaaad1`；包含新 SVG 完整应用图标；生产证书与 `v1.1.9` 一致。
+- **v1.1.7**（Run `49732770762`，versionCode `1019`，commit `c844b9a`）：APK SHA-256 `b42cbc0c147d032b644f5926fcee4b1d5cbac004d3ee323433d780fdb8aead3f`；包含旧自绘应用图标；生产证书与 `v1.1.8` 一致。
+- **v1.1.6**（Run `49726019735`，versionCode `1018`，commit `b4f95cf`）：APK SHA-256 `000d3ca54004ac0a9d483366636f4abc16495bb91be7a75b5c1ef993a91f36b1`；versionName `1.1.6` / versionCode `1018` / 包名 `com.latch.latch`；生产证书与 `v1.1.7` 一致。
+- **v1.1.5**（Run `49693769376`，versionCode `1015`）：APK SHA-256 `883ed14012d065f40b87b764331d6a25c50f67dffdbae5b5a7383e893e8656b6`；旧固定签名证书 SHA-256 与 `v1.0.8` 一致（已退役）。
+- **v1.1.4**（特性分支 Artifact Run `49685232165`，versionCode `1014`）：APK SHA-256 `6d1cef7dbf5c5f2f2542f545695a96353c6ecfeb55c2523d07e7bf6a837f5767`。
+- **v1.1.3**（Run `49565080061`，versionCode `1013`）：APK SHA-256 `c94b902b7e7a87e6562864bc2fa6e19425047798da17b9a4e1d398284645eec6`。
+- **v1.1.2**（Run `49554307515`）：APK SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8`。
+- **v1.1.1**（Run `49544270039`）：APK SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1`。
+- **v1.1.0**（Run `49535782703`）：APK SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a`。
+- **v1.0.8 及更早**：曾使用随机 debug 签名或旧共享签名，均需卸载旧版后重新安装新渠道包；历史 Release 资产已全部撤下。

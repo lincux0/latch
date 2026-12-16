@@ -1,3 +1,5 @@
+> **开源整理说明（2026-12-16）**：本文为历史审查快照，保留审查时的结论与基线信息；基线提交哈希为公开前 Git 历史重写前的记录，当前仓库历史已重写，旧哈希不再可用。文中所有 `../Android/LatchReview/...` 日志、APK 与模拟器截图均为审查者本机证据，未随仓库公开发布，读者无法通过仓库链接访问；原链接已转换为纯文本路径并标注“本机证据”。当前可访问的脱敏应用截图见 [`docs/screenshots/`](docs/screenshots/) 与 README，后续修复与复核见 [`CODE_REVIEW2.md`](CODE_REVIEW2.md)。
+
 # Latch 代码审查与 Windows 本地验证
 
 2026-12-16 · `origin/master` / `01f4248` · Android · **暂缓正式发布**
@@ -94,7 +96,7 @@
 
 ### 14a Windows 上原生编译失败，Gradle 仍产出无法启动的 APK（模拟器复现）
 
-- **证据**　`rust_builder/cargokit/build_tool/lib/src/android_environment.dart:57-60`、`rust_builder/cargokit/run_build_tool.cmd:84-91`、`rust_builder/cargokit/gradle/plugin.gradle:73-89`、`lib/main.dart:9-10`。本机 [第二轮日志](../Android/LatchReview/20261216-01f4248/build-105805.txt) 同时出现 `SEVERE: Cargokit BuildTool failed with error` 和 `exit=0`。APK 内只有 libflutter.so 和 libdartjni.so。冷启动等待 14,695 ms 后返回 timeout，[启动截图](../Android/LatchReview/20261216-01f4248/screenshots/00-initial-launch.png) 停在 Flutter 图标。20 秒日志出现 `Unhandled Exception: Invalid argument(s): Failed to load dynamic library 'liblatch_core.so'`。
+- **证据**　`rust_builder/cargokit/build_tool/lib/src/android_environment.dart:57-60`、`rust_builder/cargokit/run_build_tool.cmd:84-91`、`rust_builder/cargokit/gradle/plugin.gradle:73-89`、`lib/main.dart:9-10`。本机 第二轮日志（本机证据：`20261216-01f4248/build-105805.txt`） 同时出现 `SEVERE: Cargokit BuildTool failed with error` 和 `exit=0`。APK 内只有 libflutter.so 和 libdartjni.so。冷启动等待 14,695 ms 后返回 timeout，启动截图（本机证据：`20261216-01f4248/screenshots/00-initial-launch.png`） 停在 Flutter 图标。20 秒日志出现 `Unhandled Exception: Invalid argument(s): Failed to load dynamic library 'liblatch_core.so'`。
 - **根因与影响**　官方 NDK 压缩包直接解压后有 Clang 和 source.properties，但缺少 Cargokit 检查的 package.xml。它尝试调用本机新版 sdkmanager 重装，包名被拆开，出现 `Package ndk not found`。Windows 构建链没有可靠传递失败，打包也没有验证目标库存在。入口等待 RustLib.init，初始化失败时未进入 runApp。只检查进程存活、FATAL 和 UnsatisfiedLinkError 会漏检。
 - **最小修复**　批处理显式保留并返回 Dart 工具的最终退出码，Gradle 在预期 ABI 缺库时失败，CI 解包复核，并要求冒烟测试看见应用首屏。此次只修正本机 SDK 安装，项目门禁仍未修改。没有证据表明已发布的 ARM64 包也缺库。
 
@@ -141,21 +143,21 @@
 - **证据**　`.github/workflows/build_android.yml:13-14,120-128,142-166`，`pubspec.yaml:4`，`lib/core/app_info.dart:6-9`，`android/app/build.gradle.kts:42-43`。
 - **根因与影响**　现有标签分支使用 `--clobber` 替换附件和说明，仅新建时绑定提交。同版本再次构建时，标签可能仍指向旧代码。本地默认包版本仍为 1.0.8+1008，关于页显示 1.1.5。当前 v1.1.5 标签至 HEAD 只有文档差异，未据此认定线上附件已错配。
 - **最小修复**　正式发布使用唯一版本，已有标签先比对提交，不一致时停止。统一项目版本来源，CI 仅覆盖构建号并校验包内版本与关于页。
-- **模拟器复核**　最终 Debug APK 的 aapt 输出为 `versionName='1.0.8'`、`versionCode='5008'`，而[关于页](../Android/LatchReview/20261216-01f4248/screenshots/09-about.png)显示 1.1.5。5008 是本次按 ABI 拆包后的实际值，不能用 pubspec 中的 1008 代替。
+- **模拟器复核**　最终 Debug APK 的 aapt 输出为 `versionName='1.0.8'`、`versionCode='5008'`，而关于页（本机证据：`20261216-01f4248/screenshots/09-about.png`）显示 1.1.5。5008 是本次按 ABI 拆包后的实际值，不能用 pubspec 中的 1008 代替。
 
 ### 22 表单修正后仍显示已失效的必填错误
 
-- **证据**　`lib/features/hosts/presentation/host_form_sheet.dart:59-62,100-114,128-134,225-230`。[空表提交](../Android/LatchReview/20261216-01f4248/screenshots/03-validation.png)后补全名称、地址和密码，[三个字段仍显示红框和必填错误](../Android/LatchReview/20261216-01f4248/screenshots/05-form.png)。未经进一步编辑，再次提交即成功保存。
+- **证据**　`lib/features/hosts/presentation/host_form_sheet.dart:59-62,100-114,128-134,225-230`。空表提交（本机证据：`20261216-01f4248/screenshots/03-validation.png`）后补全名称、地址和密码，三个字段仍显示红框和必填错误（本机证据：`20261216-01f4248/screenshots/05-form.png`）。未经进一步编辑，再次提交即成功保存。
 - **根因与最小修复**　当前只在提交时触发校验。第一次提交失败后开启交互校验，或只对已报错且发生编辑的字段重新校验，输入有效后及时移除对应提示。
 
 ### 23 横屏键盘展开时遮挡密码框
 
-- **证据**　`lib/widgets/app_bottom_sheet.dart:19-31,58-119`，`lib/features/hosts/presentation/host_form_sheet.dart:213-230`。[竖屏键盘](../Android/LatchReview/20261216-01f4248/screenshots/04-keyboard.png)下可以看到完整密码框。保持密码框聚焦旋转至[横屏](../Android/LatchReview/20261216-01f4248/screenshots/11-landscape-keyboard.png)，键盘从 y=394 px 开始，输入框可见部分为 y=308–394 px，底边被截断。没有 RenderFlex 报错。
+- **证据**　`lib/widgets/app_bottom_sheet.dart:19-31,58-119`，`lib/features/hosts/presentation/host_form_sheet.dart:213-230`。竖屏键盘（本机证据：`20261216-01f4248/screenshots/04-keyboard.png`）下可以看到完整密码框。保持密码框聚焦旋转至横屏（本机证据：`20261216-01f4248/screenshots/11-landscape-keyboard.png`），键盘从 y=394 px 开始，输入框可见部分为 y=308–394 px，底边被截断。没有 RenderFlex 报错。
 - **根因与最小修复**　抽屉手柄、标题和说明固定在滚动区外，横屏键盘挤压后剩余视口不足一行输入框的高度。短视口时收起说明、让标题随内容滚动，旋转完成后将焦点字段滚入可视区。此项只在添加主机页复现，与第 18 项 Agent 静态风险分开。
 
 ### 24 首屏有两个同等醒目的添加入口，应用标识仍是 Flutter 默认图形
 
-- **证据**　`lib/features/hosts/presentation/hosts_page.dart:41-48,75-80,148-156`、`lib/features/settings/presentation/about_page.dart:23-35`、`android/app/src/main/AndroidManifest.xml:6-8`。[空列表](../Android/LatchReview/20261216-01f4248/screenshots/01-home.png)中央与右下角同时出现两个青绿色实心添加按钮，均打开同一表单。首页、系统启动图和关于页都使用 Flutter 标志，首页没有 Latch 名称。
+- **证据**　`lib/features/hosts/presentation/hosts_page.dart:41-48,75-80,148-156`、`lib/features/settings/presentation/about_page.dart:23-35`、`android/app/src/main/AndroidManifest.xml:6-8`。空列表（本机证据：`20261216-01f4248/screenshots/01-home.png`）中央与右下角同时出现两个青绿色实心添加按钮，均打开同一表单。首页、系统启动图和关于页都使用 Flutter 标志，首页没有 Latch 名称。
 - **根因与最小修复**　悬浮按钮不区分列表是否为空，品牌图片与启动器仍使用框架图形。空列表仅保留中央主操作，已有主机再显示悬浮按钮。统一使用产品自己的图标，补齐启动器与应用内资源。
 
 ## 构建与模拟器实测摘要
@@ -171,24 +173,24 @@
 | 依赖与分析 | `flutter pub get --enforce-lockfile` 成功。`flutter analyze --no-pub` **无问题**，进程耗时 53.5 秒 |
 | Flutter 测试 | `flutter test --no-pub --reporter expanded` **68 通过，0 失败**，进程耗时 54.0 秒。README 第 137 行的 66 为旧计数 |
 | SDK / NDK / AVD | `D:\Android\Sdk`，Build Tools 36.0.0，Gradle 自动补装 Platform 35 和 CMake 3.22.1。NDK r28c 位于 `ndk\28.2.13676358`，已核验 package.xml、source.properties 和 Clang 19.0.1。只读、无快照启动 Verify_API36，adb 实测 Android 16 / API 36、x86_64、1080×2400、420 dpi |
-| 单架构构建 | `flutter build apk --debug --target-platform android-x64 --split-per-abi --no-pub`。最终成功轮耗时 **190.97 秒**，Gradle 占 187.8 秒，复用了前两轮缓存。[APK](../Android/LatchReview/20261216-01f4248/app-x86_64-debug.apk) **124,105,275 字节（118.36 MiB）**。aapt 和 ZIP 清单均确认只有 x86_64，内含 libflutter.so、libdartjni.so 和 liblatch_core.so |
+| 单架构构建 | `flutter build apk --debug --target-platform android-x64 --split-per-abi --no-pub`。最终成功轮耗时 **190.97 秒**，Gradle 占 187.8 秒，复用了前两轮缓存。APK（本机证据：`20261216-01f4248/app-x86_64-debug.apk`） **124,105,275 字节（118.36 MiB）**。aapt 和 ZIP 清单均确认只有 x86_64，内含 libflutter.so、libdartjni.so 和 liblatch_core.so |
 | 安装与冷启动 | adb install 成功。`com.latch.latch/.MainActivity` 返回 Status ok、COLD、TotalTime 7,660 ms、WaitTime 7,676 ms。首屏可交互。此为单次 Debug 模拟器观测 |
 | 20 秒 logcat | 采集 20.026 秒，582 行，应用 PID 4960 共 58 行。FATAL、UnsatisfiedLinkError、RenderFlex overflowed、Rust panic、Flutter 未处理异常及应用 ANR 均为 0。应用进程另有一条 ashmem 固定内存 API 已弃用提示。安装前曾见模拟器 SystemUI 无响应，返回桌面后恢复，未计入应用异常 |
 
-**构建过程**　[首轮](../Android/LatchReview/20261216-01f4248/build-104655.txt) 570.14 秒，`:local_auth_android:compileDebugKotlin` 报 `Could not close incremental caches`。把 Pub 缓存从 C 盘复制到 D 盘，设当前用户 `PUB_CACHE=D:\Android\PubCache`，按原锁文件离线还原后未复发。未单独证明跨盘是唯一原因。第二轮 234.17 秒，产出 81.26 MiB 的缺库包，启动失败，见 14a。改用官方命令行工具 19 登记同版 NDK，核对版本和 Clang 哈希后重建，[第三轮](../Android/LatchReview/20261216-01f4248/build-110704.txt) 通过。保留现有命令行工具 23，未改 Gradle 或 Cargokit。
+**构建过程**　首轮（本机证据：`20261216-01f4248/build-104655.txt`） 570.14 秒，`:local_auth_android:compileDebugKotlin` 报 `Could not close incremental caches`。把 Pub 缓存从 C 盘复制到 D 盘，设当前用户 `PUB_CACHE=D:\Android\PubCache`，按原锁文件离线还原后未复发。未单独证明跨盘是唯一原因。第二轮 234.17 秒，产出 81.26 MiB 的缺库包，启动失败，见 14a。改用官方命令行工具 19 登记同版 NDK，核对版本和 Clang 哈希后重建，第三轮（本机证据：`20261216-01f4248/build-110704.txt`） 通过。保留现有命令行工具 23，未改 Gradle 或 Cargokit。
 
-**本机证据**　[分析](../Android/LatchReview/20261216-01f4248/analyze.txt) · [测试](../Android/LatchReview/20261216-01f4248/test.txt) · [缺库时日志](../Android/LatchReview/20261216-01f4248/initial-20s.log) · [最终启动](../Android/LatchReview/20261216-01f4248/launch.txt) · [最终 20 秒日志](../Android/LatchReview/20261216-01f4248/launch-20s.log) · [交互期应用日志](../Android/LatchReview/20261216-01f4248/interaction-app.log)。最终包 SHA-256 为 `838e3408c473d37a2f2cb791d8e1a0c0d75ad71157b4d1d92e2e3eb38b78d1da`。
+**本机证据**　分析（本机证据：`20261216-01f4248/analyze.txt`） · 测试（本机证据：`20261216-01f4248/test.txt`） · 缺库时日志（本机证据：`20261216-01f4248/initial-20s.log`） · 最终启动（本机证据：`20261216-01f4248/launch.txt`） · 最终 20 秒日志（本机证据：`20261216-01f4248/launch-20s.log`） · 交互期应用日志（本机证据：`20261216-01f4248/interaction-app.log`）。最终包 SHA-256 为 `838e3408c473d37a2f2cb791d8e1a0c0d75ad71157b4d1d92e2e3eb38b78d1da`。
 
 ## UI 实际截图审查
 
-共留存 [12 张模拟器原始截图](../Android/LatchReview/20261216-01f4248/screenshots/)，包括缺库时的启动界面。使用虚构主机和文档保留地址走完空列表、添加、校验、保存、切换主题与查看关于页，未发起网络连接。测试应用已卸载，模拟器和本次 adb 已关闭。截图和日志随本机验证目录保存，未加入仓库。
+共留存 12 张模拟器原始截图（本机证据：`20261216-01f4248/screenshots/`），包括缺库时的启动界面。使用虚构主机和文档保留地址走完空列表、添加、校验、保存、切换主题与查看关于页，未发起网络连接。测试应用已卸载，模拟器和本次 adb 已关闭。截图和日志随本机验证目录保存，未加入仓库。
 
 | 观察位置 | 结果与设计建议 |
 |---|---|
-| [添加主机](../Android/LatchReview/20261216-01f4248/screenshots/02-add.png)和键盘 | 竖屏下能完成保存。校验反馈滞后和横屏遮挡见 22、23，优先保证编辑中的字段完整可见 |
-| [浅色主机卡](../Android/LatchReview/20261216-01f4248/screenshots/06-host.png)与[深色主机卡](../Android/LatchReview/20261216-01f4248/screenshots/10-host-dark.png) | 主机名、状态、主操作层级清楚。未连接时仍显示 `-- ms` 占位胶囊，可在首次获得有效测量值后再展示，减轻列表视觉负担 |
-| [浅色设置](../Android/LatchReview/20261216-01f4248/screenshots/07-settings.png)与[深色设置](../Android/LatchReview/20261216-01f4248/screenshots/08-dark.png) | 主题切换生效。深色下关闭状态的滑块与轨道明度接近，尤其是“变更命令无需确认”。建议提高关闭态滑块对比度，保留当前确认策略说明 |
-| [关于页](../Android/LatchReview/20261216-01f4248/screenshots/09-about.png) | 版本差异见 21，品牌辨识问题见 24。优先统一包内版本与产品图标 |
+| 添加主机（本机证据：`20261216-01f4248/screenshots/02-add.png`）和键盘 | 竖屏下能完成保存。校验反馈滞后和横屏遮挡见 22、23，优先保证编辑中的字段完整可见 |
+| 浅色主机卡（本机证据：`20261216-01f4248/screenshots/06-host.png`）与深色主机卡（本机证据：`20261216-01f4248/screenshots/10-host-dark.png`） | 主机名、状态、主操作层级清楚。未连接时仍显示 `-- ms` 占位胶囊，可在首次获得有效测量值后再展示，减轻列表视觉负担 |
+| 浅色设置（本机证据：`20261216-01f4248/screenshots/07-settings.png`）与深色设置（本机证据：`20261216-01f4248/screenshots/08-dark.png`） | 主题切换生效。深色下关闭状态的滑块与轨道明度接近，尤其是“变更命令无需确认”。建议提高关闭态滑块对比度，保留当前确认策略说明 |
+| 关于页（本机证据：`20261216-01f4248/screenshots/09-about.png`） | 版本差异见 21，品牌辨识问题见 24。优先统一包内版本与产品图标 |
 
 本次没有可授权使用的 SSH 测试服务器，未实测首次信任、在线监控、命令台、Agent、弱网重连和真实生物识别。未覆盖 ARM64 Release 或真机。不能据此认定第 18 项已重现或已排除。
 
