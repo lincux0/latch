@@ -11,9 +11,9 @@ use russh::keys::{
     decode_secret_key, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate,
 };
 use russh::{Channel, Disconnect, MethodKind};
-use tokio::sync::{mpsc, oneshot, watch, Semaphore};
+use tokio::sync::{mpsc, oneshot, watch, OwnedSemaphorePermit, Semaphore};
 use tokio::task::JoinHandle;
-use tokio::time::{Instant, timeout};
+use tokio::time::{timeout, timeout_at, Instant};
 
 use crate::agent::{
     build_attach_command, clamp_rows, clamp_virtual_width, spawn_agent_pty, AgentPtyCommand,
@@ -25,7 +25,7 @@ use crate::frb_generated::StreamSink;
 use crate::monitor::{parse_sample, MonitorCalculator, MONITOR_SAMPLE_SCRIPT};
 use crate::security::SecretAuth;
 
-use super::exec::execute_command;
+use super::exec::{execute_command, execute_command_until};
 use super::hostkey::{
     fingerprint_of, host_key_allows_authentication, verify_host_key, HostKeyVerdict,
 };
@@ -37,6 +37,7 @@ const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
 const MONITOR_EXEC_TIMEOUT: Duration = Duration::from_secs(5);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 const MAX_CONCURRENT_EXEC_TASKS: usize = 4;
+const MAX_PENDING_EXEC_TASKS: usize = 16;
 const AGENT_ATTACH_TIMEOUT: Duration = Duration::from_secs(15);
 const AGENT_INPUT_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -240,6 +241,7 @@ struct SessionActor {
     gate: ReconnectGate,
     handle: Option<Arc<Handle<ClientHandler>>>,
     exec_semaphore: Arc<Semaphore>,
+    exec_queue_semaphore: Arc<Semaphore>,
     exec_tasks: Vec<JoinHandle<()>>,
     agent_tasks: Vec<JoinHandle<()>>,
     pending_attach: Option<PendingAgentAttach>,
@@ -259,6 +261,30 @@ struct SessionActor {
     agent: Option<AgentAttachment>,
 }
 
+async fn acquire_exec_slot(
+    exec_semaphore: Arc<Semaphore>,
+    queue_semaphore: Arc<Semaphore>,
+    started: Instant,
+    deadline: Instant,
+) -> Result<OwnedSemaphorePermit> {
+    if let Ok(permit) = exec_semaphore.clone().try_acquire_owned() {
+        return Ok(permit);
+    }
+    let queue_permit = queue_semaphore
+        .try_acquire_owned()
+        .map_err(|_| anyhow!("command queue is busy; retry later"))?;
+    let permit = match timeout_at(deadline, exec_semaphore.acquire_owned()).await {
+        Ok(Ok(permit)) => permit,
+        Ok(Err(_)) => bail!("command executor stopped"),
+        Err(_) => bail!(
+            "command timed out after {} ms while waiting for execution slot",
+            started.elapsed().as_millis()
+        ),
+    };
+    drop(queue_permit);
+    Ok(permit)
+}
+
 impl SessionActor {
     fn new(
         commands: mpsc::Receiver<SessionCommand>,
@@ -274,6 +300,7 @@ impl SessionActor {
             gate: ReconnectGate::default(),
             handle: None,
             exec_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_EXEC_TASKS)),
+            exec_queue_semaphore: Arc::new(Semaphore::new(MAX_PENDING_EXEC_TASKS)),
             exec_tasks: Vec::new(),
             agent_tasks: Vec::new(),
             pending_attach: None,
@@ -724,15 +751,22 @@ impl SessionActor {
         let event_tx = self.event_tx.clone();
         let generation = self.generation;
         let semaphore = Arc::clone(&self.exec_semaphore);
+        let queue_semaphore = Arc::clone(&self.exec_queue_semaphore);
+        let started = Instant::now();
+        let deadline = started + Duration::from_secs(timeout_secs.clamp(1, 300));
         #[cfg(test)]
         if self.test_exec_pending {
             let task = tokio::spawn(async move {
-                let Ok(_permit) = semaphore.acquire_owned().await else {
-                    let _ = reply.send(Err(anyhow!("command executor stopped")));
-                    return;
-                };
+                let _permit =
+                    match acquire_exec_slot(semaphore, queue_semaphore, started, deadline).await {
+                        Ok(permit) => permit,
+                        Err(error) => {
+                            let _ = reply.send(Err(error));
+                            return;
+                        }
+                    };
                 std::future::pending::<()>().await;
-                drop((reply, event_tx, generation));
+                drop((_permit, reply, event_tx, generation));
             });
             self.exec_tasks.push(task);
             return;
@@ -741,13 +775,16 @@ impl SessionActor {
             let _ = reply.send(Err(anyhow!("SSH handle is not available")));
             return;
         };
-        let timeout = Duration::from_secs(timeout_secs.clamp(1, 300));
         let task = tokio::spawn(async move {
-            let Ok(_permit) = semaphore.acquire_owned().await else {
-                let _ = reply.send(Err(anyhow!("command executor stopped")));
-                return;
-            };
-            let result = execute_command(handle.as_ref(), command, timeout).await;
+            let _permit =
+                match acquire_exec_slot(semaphore, queue_semaphore, started, deadline).await {
+                    Ok(permit) => permit,
+                    Err(error) => {
+                        let _ = reply.send(Err(error));
+                        return;
+                    }
+                };
+            let result = execute_command_until(handle.as_ref(), command, started, deadline).await;
             let closed = handle.is_closed();
             if closed {
                 let _ = event_tx.send(BackendEvent::Disconnected {
@@ -1891,6 +1928,69 @@ mod tests {
 
         drop(tx);
         actor_task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn command_queue_is_bounded_and_releases_after_wait() {
+        let exec_semaphore = Arc::new(Semaphore::new(1));
+        let queue_semaphore = Arc::new(Semaphore::new(1));
+        let held = exec_semaphore.clone().acquire_owned().await.unwrap();
+        let started = Instant::now();
+        let deadline = started + Duration::from_secs(30);
+        let waiter = tokio::spawn({
+            let exec_semaphore = Arc::clone(&exec_semaphore);
+            let queue_semaphore = Arc::clone(&queue_semaphore);
+            async move {
+                acquire_exec_slot(exec_semaphore, queue_semaphore, started, deadline).await
+            }
+        });
+        for _ in 0..100 {
+            if queue_semaphore.available_permits() == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(queue_semaphore.available_permits(), 0);
+
+        let busy = acquire_exec_slot(
+            Arc::clone(&exec_semaphore),
+            Arc::clone(&queue_semaphore),
+            started,
+            deadline,
+        )
+        .await
+        .expect_err("pending queue should reject excess command");
+        assert!(busy.to_string().contains("busy"));
+        assert_eq!(queue_semaphore.available_permits(), 0);
+
+        drop(held);
+        let permit = timeout(Duration::from_millis(500), waiter)
+            .await
+            .expect("queued command did not acquire released slot")
+            .unwrap()
+            .expect("queued command failed");
+        assert_eq!(queue_semaphore.available_permits(), 1);
+        drop(permit);
+    }
+
+    #[tokio::test]
+    async fn queued_command_timeout_includes_queue_wait() {
+        let exec_semaphore = Arc::new(Semaphore::new(1));
+        let queue_semaphore = Arc::new(Semaphore::new(1));
+        let _held = exec_semaphore.clone().acquire_owned().await.unwrap();
+        let started = Instant::now();
+        let error = acquire_exec_slot(
+            Arc::clone(&exec_semaphore),
+            Arc::clone(&queue_semaphore),
+            started,
+            started + Duration::from_millis(80),
+        )
+        .await
+        .expect_err("queued command must time out before execution");
+        let message = error.to_string();
+        assert!(message.contains("timed out"));
+        assert!(message.contains("waiting for execution slot"));
+        assert_eq!(queue_semaphore.available_permits(), 1);
     }
 
     #[tokio::test]

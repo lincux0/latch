@@ -15,8 +15,15 @@ pub async fn execute_command<H: Handler>(
     timeout: Duration,
 ) -> anyhow::Result<CommandBlockResult> {
     let started = Instant::now();
-    let deadline = started + timeout;
+    execute_command_until(handle, command, started, started + timeout).await
+}
 
+pub async fn execute_command_until<H: Handler>(
+    handle: &Handle<H>,
+    command: String,
+    started: Instant,
+    deadline: Instant,
+) -> anyhow::Result<CommandBlockResult> {
     let mut channel = match timeout_at(deadline, handle.channel_open_session()).await {
         Err(_) => bail!(
             "command timed out after {} ms",
