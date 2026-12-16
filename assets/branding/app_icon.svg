@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- 亮色冷白微渐变底板 -->
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#EBF1F6" />
+    </linearGradient>
+
+    <!-- 右上角极弱青蓝环境光 -->
+    <radialGradient id="ambientGlow" cx="320" cy="200" r="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.11" />
+      <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- L 型锁扣主臂：深岩墨灰 -->
+    <linearGradient id="latchGrad" x1="149" y1="149" x2="363" y2="363" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+
+    <!-- 终端提示符 >：高对比湖蓝青 -->
+    <linearGradient id="promptGrad" x1="240" y1="152" x2="330" y2="288" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#0D9488" />
+    </linearGradient>
+
+    <clipPath id="squircleClip">
+      <rect width="512" height="512" rx="112" />
+    </clipPath>
+  </defs>
+
+  <!-- 背景层（导出 Android Adaptive Icon 前景时删掉此组即可） -->
+  <g clip-path="url(#squircleClip)">
+    <rect width="512" height="512" fill="url(#bgGrad)" />
+    <rect width="512" height="512" fill="url(#ambientGlow)" />
+    <rect x="1.5" y="1.5" width="509" height="509" rx="110.5"
+          fill="none" stroke="#0F172A" stroke-opacity="0.07" stroke-width="3" />
+  </g>
+
+  <!-- 核心图形层（严格位于 126..386 安全区内） -->
+  <g fill="none" stroke-width="46" stroke-linecap="round" stroke-linejoin="round">
+    <!-- L 型锁扣 -->
+    <path d="M 149 149 V 315 A 48 48 0 0 0 197 363 H 363" stroke="url(#latchGrad)" />
+    <!-- 终端提示符 > -->
+    <path d="M 240 152 L 330 220 L 240 288" stroke="url(#promptGrad)" />
+  </g>
+</svg>
