@@ -1,3 +1,5 @@
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -85,15 +87,14 @@ android {
     }
 }
 
-gradle.taskGraph.whenReady { taskGraph ->
-    val buildsRelease = taskGraph.allTasks.any { task ->
-        task.name.contains("Release") &&
-            (task.name.startsWith("assemble") ||
-                task.name.startsWith("bundle") ||
-                task.name.startsWith("package") ||
-                task.name.startsWith("sign"))
-    }
-    if (buildsRelease) {
+tasks.matching { task ->
+    task.name.contains("Release") &&
+        (task.name.startsWith("assemble") ||
+            task.name.startsWith("bundle") ||
+            task.name.startsWith("package") ||
+            task.name.startsWith("sign"))
+}.configureEach {
+    doFirst {
         if (internalBuild) {
             if (!ciDebugKeystore.exists()) {
                 throw GradleException("Internal release requires android/app/ci-debug.p12")
