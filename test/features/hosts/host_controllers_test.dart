@@ -178,6 +178,33 @@ void main() {
     },
   );
 
+  test('removeHost clears runtime and cancels pending reconnect', () async {
+    await seedHost();
+    final connection = container.read(hostConnectionProvider.notifier);
+    await connection.connect(host, confirmHostKey: acceptHostKey);
+    final reconnectResult = Completer<HostConnectionStatus>();
+    gateway.reconnectCompleter = reconnectResult;
+
+    final resumeFuture = connection.reconnectActiveHosts();
+    await Future<void>.delayed(Duration.zero);
+    expect(gateway.reconnectCalls, ['host-1']);
+
+    await connection.removeHost(host.id);
+    expect(gateway.removedHosts, ['host-1']);
+    expect(
+      container.read(hostConnectionProvider).containsKey('host-1'),
+      isFalse,
+    );
+
+    gateway.reconnectCompleter = null;
+    reconnectResult.complete(const HostConnectionStatus.connected());
+    await resumeFuture;
+    expect(
+      container.read(hostConnectionProvider).containsKey('host-1'),
+      isFalse,
+    );
+  });
+
   test('reconnect updates latency from latest SSH handshake', () async {
     await seedHost();
     final connection = container.read(hostConnectionProvider.notifier);

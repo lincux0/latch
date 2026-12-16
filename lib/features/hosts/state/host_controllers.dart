@@ -644,6 +644,27 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
     }
   }
 
+  Future<void> removeHost(String hostId) async {
+    _bumpGeneration(hostId);
+    final subscription = _subscriptions.remove(hostId);
+    if (subscription != null) {
+      unawaited(subscription.cancel());
+    }
+    _cancelPendingConnect(hostId, reason: '主机已删除');
+    Object? failure;
+    try {
+      await ref.read(hostSessionGatewayProvider).removeHost(hostId);
+    } catch (error) {
+      failure = error;
+    }
+    if (ref.mounted) {
+      state = <String, HostRuntime>{...state}..remove(hostId);
+    }
+    if (failure != null) {
+      throw failure;
+    }
+  }
+
   /// Foreground resume hook: probe and reconnect every active host immediately.
   Future<void> reconnectActiveHosts() {
     final existing = _reconnectTask;

@@ -493,6 +493,29 @@ void main() {
     },
   );
 
+  testWidgets('deleting a host removes saved data and native session', (
+    tester,
+  ) async {
+    await seedHost(knownFingerprint: 'SHA256:known');
+    await pumpLatchApp(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('host-menu-h1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除主机'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('confirm-delete-host')));
+    await tester.pumpAndSettle();
+
+    expect(gateway.removedHosts, ['h1']);
+    expect(find.text('东京生产'), findsNothing);
+    expect(await HostRepository(store).loadHosts(), isEmpty);
+    expect(
+      await CredentialVault(store, biometrics).readCredential(host.id),
+      isNull,
+    );
+  });
+
   testWidgets('theme follows dark system brightness by default', (
     tester,
   ) async {

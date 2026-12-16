@@ -299,8 +299,14 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     if (confirmed != true || !mounted) {
       return;
     }
-    await ref.read(hostConnectionProvider.notifier).disconnect(host.id);
-    await ref.read(hostListProvider.notifier).deleteHost(host.id);
+    try {
+      await ref.read(hostConnectionProvider.notifier).removeHost(host.id);
+      await ref.read(hostListProvider.notifier).deleteHost(host.id);
+    } catch (error) {
+      if (mounted) {
+        _showError('删除主机失败：$error');
+      }
+    }
   }
 
   Future<void> _quickConnect(HostProfile host, HostRuntime runtime) async {

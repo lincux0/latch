@@ -44,6 +44,7 @@ class FakeHostSessionGateway implements HostSessionGateway {
   final List<({String hostId, String host, int port})> probeCalls =
       <({String hostId, String host, int port})>[];
   final List<String> disconnectCalls = <String>[];
+  final List<String> removedHosts = <String>[];
   final List<String> reconnectCalls = <String>[];
   final List<String> fingerprintCalls = <String>[];
   final List<String> handshakeLatencyCalls = <String>[];
@@ -98,6 +99,15 @@ class FakeHostSessionGateway implements HostSessionGateway {
     if (controller != null && !controller.isClosed) {
       controller.add(const HostConnectionStatus.disconnected());
       unawaited(controller.close());
+    }
+  }
+
+  @override
+  Future<void> removeHost(String hostId) async {
+    removedHosts.add(hostId);
+    final controller = _controllers.remove(hostId);
+    if (controller != null && !controller.isClosed) {
+      await controller.close();
     }
   }
 

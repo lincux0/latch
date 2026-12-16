@@ -14,6 +14,8 @@ abstract interface class HostSessionGateway {
 
   Future<void> disconnect(String hostId);
 
+  Future<void> removeHost(String hostId);
+
   Future<HostConnectionStatus> reconnect(String hostId);
 
   Future<String?> hostFingerprint(String hostId);
@@ -69,6 +71,10 @@ class RustHostSessionGateway implements HostSessionGateway {
   @override
   Future<void> disconnect(String hostId) =>
       frb_session.disconnectHost(hostId: hostId);
+
+  @override
+  Future<void> removeHost(String hostId) =>
+      frb_session.removeHostSession(hostId: hostId);
 
   @override
   Future<HostConnectionStatus> reconnect(String hostId) async {
