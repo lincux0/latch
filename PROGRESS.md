@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 19`（外观配色/设置分组、玻璃透明度与监控紧凑化已完成本地提交，尚未推送/发版；最新已发布版本仍为 `v1.1.10`）
+- **当前所处阶段**：`Step 19`（外观配色/设置分组、玻璃透明度与监控紧凑化已完成并发布 `v1.1.11`，APK 版本与签名验收通过）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -310,14 +310,16 @@
 
 ---
 
-## Step 19：外观配色、设置分组、玻璃透明度与监控紧凑化（本地提交，未推送）
+## Step 19：外观配色、设置分组、玻璃透明度与监控紧凑化与 1.1.11 发布
 
 - [x] **玻璃更通透**：`LiquidGlass` 渐变透明度下调（暗色 0.76/0.58 → 0.58/0.36，亮色 0.82/0.64 → 0.66/0.44），底部导航、输入区与 VPS 卡片背景更透出实时模糊内容（`49e35e2`）。
 - [x] **监控紧凑化**：修复嵌套 `GridView` 在 `extendBody` 下未清零 padding 导致继承底部导航高度空白的问题（`primary: false`、`padding: EdgeInsets.zero`）；四张指标卡 `mainAxisExtent` 174→144、内边距 12→10、字号/间距收紧；网格与“关键服务”间距 `md(16)`→`xxs(4)`，测试断言卡片高度 144 且服务标题距卡片底部 <24（`49e35e2`）。
 - [x] **设置分组**：将“回车键发送命令”与“变更命令无需确认”合并至同一 `SurfaceCard`（中间加 `Divider`），与“显示工作过程 / 默认折叠工作过程”分组形态一致（`3c9d29a`）。
 - [x] **多配色与深浅调节**：`LatchPalette` 新增青黛（默认）、湖水蓝、紫罗兰、琥珀、玫瑰 5 套配色；`LatchColors.resolve(brightness, palette, depth)` 按 0–100% 深浅（默认 50%）调整 HSL 明度并自动选择高对比前景色；`AppSettings` 持久化 `palette`/`paletteDepth`，`LatchApp` 按设置实时构建明暗主题；深浅滑杆 10 档并同步配色色板与主题（`3c9d29a`）。
 - [x] **独立“外观”子页面**：新增 `AppearancePage`，集中放置外观主题切换、配色方案选择、配色深浅滑杆与液态玻璃开关；设置主页增加“外观”入口并从主页移除主题切换与液态玻璃卡片；更新设置/宿主/外观/主题测试（`3c9d29a`）。
-- [x] **本地验证**：`flutter analyze` 无问题；Flutter `flutter test` 119 passed；Rust `cargo test --locked` 79 passed；`cargo check --locked` 通过；`git diff --check` 干净。未执行本地 Gradle 构建；本轮未升级版本、未推送/发版，避免在 `1.1.10` 版本号下触发重复发布校验失败。
+- [x] **版本配置**：`pubspec.yaml` 更新为 `1.1.11+1023`，`AppInfo.version` fallback 同步为 `1.1.11`；Commit `7ccda9a`。
+- [x] **本地验证**：`flutter analyze` 无问题；Flutter `flutter test` 119 passed；Rust `cargo test --locked` 79 passed；`cargo check --locked` 通过；`git diff --check` 干净。未执行本地 `flutter build apk`/Gradle。
+- [x] **发布验收**：Run `49783354392`（run #23，commit `7ccda9a`）全绿；自动发布 GitHub Release `v1.1.11`。下载 APK 验证 SHA-256 `eea140259b8ffe2d4a7857130069408ffa1ec161ffb8a89492968a081ca68630` 与 `app-release.apk.sha256` 及 GitHub asset digest 一致；manifest 为 versionName `1.1.11` / versionCode `1023` / 包名 `com.latch.latch`；APK v2 签名证书 SHA-256 与生产证书一致；包含 `ConnectionKeepAliveService`、前台服务/WAKE_LOCK 权限、透明应用内图标（SHA-256 `942ffefb501c535f6bd4d4828421ae6e12ec9b1ca3dc53202b957e0468075cd6`）与 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`。
 
 ---
 
