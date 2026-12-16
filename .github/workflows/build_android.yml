@@ -269,6 +269,13 @@ jobs:
           printf '%s\n' "$SIGNING_CERTS"
           printf '%s\n' "$SIGNING_CERTS" | grep -qi "${EXPECTED_CERT_SHA256}"
 
+      - name: Free disk space for Android emulator
+        run: |
+          df -h
+          rm -rf "$ANDROID_NDK_HOME" "$ANDROID_NDK_ROOT" /home/runner/.gradle /home/runner/.cargo/registry /home/runner/.cargo/git rust/target /home/runner/.pub-cache
+          rm -rf build/app/intermediates build/rust_builder
+          df -h
+
       - name: Enable KVM for Android emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
