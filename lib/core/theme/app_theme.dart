@@ -3,8 +3,21 @@ import 'package:material_ui/material_ui.dart';
 import 'app_tokens.dart';
 
 class LatchTheme {
-  static ThemeData dark() => _build(Brightness.dark, LatchColors.dark);
-  static ThemeData light() => _build(Brightness.light, LatchColors.light);
+  static ThemeData dark({
+    LatchPalette palette = LatchPalette.teal,
+    double depth = 0.5,
+  }) => _build(
+    Brightness.dark,
+    LatchColors.resolve(Brightness.dark, palette: palette, depth: depth),
+  );
+
+  static ThemeData light({
+    LatchPalette palette = LatchPalette.teal,
+    double depth = 0.5,
+  }) => _build(
+    Brightness.light,
+    LatchColors.resolve(Brightness.light, palette: palette, depth: depth),
+  );
 
   static ThemeData _build(Brightness brightness, LatchColors colors) {
     final dark = brightness == Brightness.dark;
@@ -218,9 +231,7 @@ class LatchTheme {
         foregroundColor: colors.onAccent,
         elevation: 2,
         highlightElevation: 3,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         extendedPadding: const EdgeInsets.symmetric(horizontal: 20),
         extendedTextStyle: textTheme.labelLarge?.copyWith(
           fontSize: 14,

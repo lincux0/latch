@@ -1,0 +1,205 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/settings/app_settings.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/theme/theme_provider.dart';
+import '../../../widgets/surface_card.dart';
+
+class AppearancePage extends ConsumerWidget {
+  const AppearancePage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    final settings = ref.watch(appSettingsProvider);
+    final themeMode = ref.watch(themeModeProvider);
+    final controller = ref.read(appSettingsProvider.notifier);
+    final darkActive =
+        themeMode == ThemeMode.dark ||
+        (themeMode == ThemeMode.system &&
+            Theme.of(context).brightness == Brightness.dark);
+    final themeLabel = switch (themeMode) {
+      ThemeMode.system => '跟随系统明暗',
+      ThemeMode.light => '浅色模式',
+      ThemeMode.dark => '深色模式',
+    };
+    final depthPercent = (settings.paletteDepth * 100).round();
+    final brightness = Theme.of(context).brightness;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('外观', style: text.titleLarge),
+            Text('主题、配色深浅与液态玻璃', style: text.bodySmall),
+          ],
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        children: <Widget>[
+          SurfaceCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              leading: Icon(
+                darkActive
+                    ? Icons.dark_mode_outlined
+                    : Icons.light_mode_outlined,
+                color: colors.textSecondary,
+              ),
+              title: Text('外观主题', style: text.titleMedium),
+              subtitle: Text(themeLabel, style: text.bodySmall),
+              trailing: IconButton(
+                key: const ValueKey<String>('theme-toggle-button'),
+                tooltip: '切换浅色 / 深色主题',
+                onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+                icon: Icon(
+                  darkActive
+                      ? Icons.light_mode_outlined
+                      : Icons.dark_mode_outlined,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.sm,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(child: Text('配色方案', style: text.titleMedium)),
+                    Text(
+                      settings.palette.label,
+                      key: const ValueKey<String>('settings-palette-value'),
+                      style: AppTextStyles.mono(
+                        size: 13,
+                        weight: FontWeight.w600,
+                        color: colors.accent,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text('选择强调色方案，状态与风控语义色保持固定', style: text.bodySmall),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: <Widget>[
+                    for (final palette in LatchPalette.values)
+                      ChoiceChip(
+                        key: ValueKey<String>(
+                          'settings-palette-${palette.name}',
+                        ),
+                        avatar: CircleAvatar(
+                          radius: 8,
+                          backgroundColor: LatchColors.resolve(
+                            brightness,
+                            palette: palette,
+                            depth: settings.paletteDepth,
+                          ).accent,
+                        ),
+                        label: Text(palette.label),
+                        selected: settings.palette == palette,
+                        onSelected: (_) => controller.setPalette(palette),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.sm,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(child: Text('配色深浅', style: text.titleMedium)),
+                    Text(
+                      '$depthPercent%',
+                      key: const ValueKey<String>(
+                        'settings-palette-depth-value',
+                      ),
+                      style: AppTextStyles.mono(
+                        size: 13,
+                        weight: FontWeight.w600,
+                        color: colors.accent,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  settings.paletteDepth < 0.35
+                      ? '当前配色偏浅，更清透'
+                      : settings.paletteDepth > 0.65
+                      ? '当前配色偏深，更浓郁'
+                      : '当前为标准深浅',
+                  style: text.bodySmall,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Slider(
+                  key: const ValueKey<String>('settings-palette-depth-slider'),
+                  value: settings.paletteDepth,
+                  min: 0,
+                  max: 1,
+                  divisions: 10,
+                  label: '$depthPercent%',
+                  onChanged: (value) => controller.setPaletteDepth(value),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Text('浅', style: text.bodySmall),
+                    Text('深', style: text.bodySmall),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: EdgeInsets.zero,
+            child: SwitchListTile(
+              key: const ValueKey<String>('settings-liquid-glass-switch'),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              title: Text('液态玻璃效果', style: text.titleMedium),
+              subtitle: Text(
+                settings.liquidGlass
+                    ? '为底部导航、输入区与 VPS 卡片启用通透实时模糊和高光'
+                    : '已关闭实时模糊，使用纯色表面',
+                style: text.bodySmall,
+              ),
+              value: settings.liquidGlass,
+              onChanged: (value) => controller.setLiquidGlass(value),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

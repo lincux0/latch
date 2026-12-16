@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../security/security_providers.dart';
+import '../theme/app_tokens.dart';
 
 class AppSettings {
   const AppSettings({
@@ -15,6 +16,8 @@ class AppSettings {
     this.collapseAgentWorkProcess = defaultCollapseAgentWorkProcess,
     this.autoConnect = defaultAutoConnect,
     this.liquidGlass = defaultLiquidGlass,
+    this.palette = defaultPalette,
+    this.paletteDepth = defaultPaletteDepth,
   });
 
   static const int minSampleIntervalMs = 500;
@@ -28,6 +31,8 @@ class AppSettings {
   static const bool defaultCollapseAgentWorkProcess = true;
   static const bool defaultAutoConnect = false;
   static const bool defaultLiquidGlass = true;
+  static const LatchPalette defaultPalette = LatchPalette.teal;
+  static const double defaultPaletteDepth = 0.5;
 
   final int sampleIntervalMs;
   final bool sendCommandOnEnter;
@@ -37,6 +42,8 @@ class AppSettings {
   final bool collapseAgentWorkProcess;
   final bool autoConnect;
   final bool liquidGlass;
+  final LatchPalette palette;
+  final double paletteDepth;
 
   double get sampleIntervalSeconds => sampleIntervalMs / 1000;
 
@@ -49,6 +56,8 @@ class AppSettings {
     bool? collapseAgentWorkProcess,
     bool? autoConnect,
     bool? liquidGlass,
+    LatchPalette? palette,
+    double? paletteDepth,
   }) {
     return AppSettings(
       sampleIntervalMs: sampleIntervalMs ?? this.sampleIntervalMs,
@@ -61,6 +70,8 @@ class AppSettings {
           collapseAgentWorkProcess ?? this.collapseAgentWorkProcess,
       autoConnect: autoConnect ?? this.autoConnect,
       liquidGlass: liquidGlass ?? this.liquidGlass,
+      palette: palette ?? this.palette,
+      paletteDepth: paletteDepth ?? this.paletteDepth,
     );
   }
 }
@@ -103,6 +114,8 @@ class AppSettingsController extends Notifier<AppSettings> {
         final collapseAgentWorkProcess = decoded['collapseAgentWorkProcess'];
         final autoConnect = decoded['autoConnect'];
         final liquidGlass = decoded['liquidGlass'];
+        final palette = decoded['palette'];
+        final paletteDepth = decoded['paletteDepth'];
         if (_edited) {
           return;
         }
@@ -131,6 +144,12 @@ class AppSettingsController extends Notifier<AppSettings> {
           liquidGlass: liquidGlass is bool
               ? liquidGlass
               : AppSettings.defaultLiquidGlass,
+          palette: palette is String
+              ? LatchPalette.fromName(palette)
+              : AppSettings.defaultPalette,
+          paletteDepth: paletteDepth is num
+              ? _clampPaletteDepth(paletteDepth.toDouble())
+              : AppSettings.defaultPaletteDepth,
         );
       } catch (_) {
         // Corrupt settings fall back to defaults.
@@ -215,6 +234,25 @@ class AppSettingsController extends Notifier<AppSettings> {
     await _persist();
   }
 
+  Future<void> setPalette(LatchPalette value) async {
+    if (state.palette == value) {
+      return;
+    }
+    _edited = true;
+    state = state.copyWith(palette: value);
+    await _persist();
+  }
+
+  Future<void> setPaletteDepth(double value) async {
+    final clamped = _clampPaletteDepth(value);
+    if (state.paletteDepth == clamped) {
+      return;
+    }
+    _edited = true;
+    state = state.copyWith(paletteDepth: clamped);
+    await _persist();
+  }
+
   Future<void> _persist() async {
     final encoded = jsonEncode(<String, Object>{
       'sampleIntervalMs': state.sampleIntervalMs,
@@ -225,6 +263,8 @@ class AppSettingsController extends Notifier<AppSettings> {
       'collapseAgentWorkProcess': state.collapseAgentWorkProcess,
       'autoConnect': state.autoConnect,
       'liquidGlass': state.liquidGlass,
+      'palette': state.palette.name,
+      'paletteDepth': state.paletteDepth,
     });
     await ref.read(secureKeyValueStoreProvider).write(_storageKey, encoded);
   }
@@ -234,5 +274,9 @@ class AppSettingsController extends Notifier<AppSettings> {
       AppSettings.minSampleIntervalMs,
       AppSettings.maxSampleIntervalMs,
     );
+  }
+
+  static double _clampPaletteDepth(double value) {
+    return value.clamp(0.0, 1.0).toDouble();
   }
 }

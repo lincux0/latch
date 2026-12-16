@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
 import 'package:latch/core/settings/app_settings.dart';
+import 'package:latch/core/theme/app_tokens.dart';
 
 void main() {
   test('defaults and persists settings into secure storage', () async {
@@ -28,6 +29,8 @@ void main() {
     );
     expect(container.read(appSettingsProvider).autoConnect, isFalse);
     expect(container.read(appSettingsProvider).liquidGlass, isTrue);
+    expect(container.read(appSettingsProvider).palette, LatchPalette.teal);
+    expect(container.read(appSettingsProvider).paletteDepth, 0.5);
 
     await container.read(appSettingsProvider.notifier).setSampleIntervalMs(500);
     await container
@@ -47,6 +50,10 @@ void main() {
         .setCollapseAgentWorkProcess(false);
     await container.read(appSettingsProvider.notifier).setAutoConnect(true);
     await container.read(appSettingsProvider.notifier).setLiquidGlass(false);
+    await container
+        .read(appSettingsProvider.notifier)
+        .setPalette(LatchPalette.violet);
+    await container.read(appSettingsProvider.notifier).setPaletteDepth(0.8);
 
     final saved = jsonDecode(
       store.snapshot()['latch.settings.v1']!,
@@ -59,6 +66,8 @@ void main() {
     expect(saved['collapseAgentWorkProcess'], false);
     expect(saved['autoConnect'], true);
     expect(saved['liquidGlass'], false);
+    expect(saved['palette'], 'violet');
+    expect(saved['paletteDepth'], 0.8);
 
     final restored = ProviderContainer(
       overrides: [secureKeyValueStoreProvider.overrideWithValue(store)],
@@ -77,6 +86,8 @@ void main() {
     );
     expect(restored.read(appSettingsProvider).autoConnect, isTrue);
     expect(restored.read(appSettingsProvider).liquidGlass, isFalse);
+    expect(restored.read(appSettingsProvider).palette, LatchPalette.violet);
+    expect(restored.read(appSettingsProvider).paletteDepth, 0.8);
   });
 
   test('older stored settings keep defaults for new toggles', () async {
@@ -106,6 +117,8 @@ void main() {
     );
     expect(container.read(appSettingsProvider).autoConnect, isFalse);
     expect(container.read(appSettingsProvider).liquidGlass, isTrue);
+    expect(container.read(appSettingsProvider).palette, LatchPalette.teal);
+    expect(container.read(appSettingsProvider).paletteDepth, 0.5);
   });
 
   test('clamps sample interval into 0.5-3.0 second range', () async {

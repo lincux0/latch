@@ -30,4 +30,42 @@ void main() {
     addTearDown(container.dispose);
     expect(container.read(themeModeProvider), ThemeMode.system);
   });
+
+  test(
+    'palettes and depth produce distinct accents with readable foreground',
+    () {
+      final teal = LatchTheme.light().extension<LatchColors>()!;
+      final blue = LatchTheme.light(palette: LatchPalette.blue)
+          .extension<LatchColors>()!;
+      expect(blue.accent, isNot(teal.accent));
+      expect(LatchPalette.values, hasLength(greaterThan(3)));
+
+      final deepBlue = LatchTheme.light(
+        palette: LatchPalette.blue,
+        depth: 0.8,
+      ).extension<LatchColors>()!;
+      expect(
+        deepBlue.accent.computeLuminance(),
+        lessThan(blue.accent.computeLuminance()),
+      );
+      expect(
+        (deepBlue.onAccent.computeLuminance() -
+                deepBlue.accent.computeLuminance())
+            .abs(),
+        greaterThan(0.2),
+      );
+
+      final darkRose = LatchTheme.dark(
+        palette: LatchPalette.rose,
+        depth: 0.3,
+      ).extension<LatchColors>()!;
+      expect(darkRose.accent, isNot(blue.accent));
+      expect(
+        (darkRose.onAccent.computeLuminance() -
+                darkRose.accent.computeLuminance())
+            .abs(),
+        greaterThan(0.2),
+      );
+    },
+  );
 }

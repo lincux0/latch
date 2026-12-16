@@ -12,6 +12,7 @@ import 'package:latch/features/hosts/data/host_repository.dart';
 import 'package:latch/features/hosts/models/host_connection.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
 import 'package:latch/features/hosts/state/host_controllers.dart';
+import 'package:latch/features/settings/presentation/appearance_page.dart';
 import 'package:latch/features/settings/presentation/settings_page.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -110,12 +111,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('theme-toggle-button')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('设备状态采样间隔'), findsOneWidget);
     expect(find.text('回车键发送命令'), findsOneWidget);
     expect(find.text('快捷动作'), findsOneWidget);
     expect(find.text('变更命令无需确认'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('settings-appearance-tile')),
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('settings-appearance-tile')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AppearancePage), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('theme-toggle-button')),
+      findsOneWidget,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey<String>('settings-about-tile')),
@@ -619,7 +642,21 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey<String>('settings-button')));
     await tester.pumpAndSettle();
-    final settingsFinder = find.byType(SettingsPage);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('settings-appearance-tile')),
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('settings-appearance-tile')),
+    );
+    await tester.pumpAndSettle();
+    final settingsFinder = find.byType(AppearancePage);
     expect(
       Theme.of(tester.element(settingsFinder)).brightness,
       Brightness.light,

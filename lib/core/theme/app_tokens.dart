@@ -97,6 +97,29 @@ class AppTextStyles {
   }
 }
 
+enum LatchPalette {
+  teal('青黛', Color(0xFF0F766E), Color(0xFF5EEAD4)),
+  blue('湖水蓝', Color(0xFF1D4ED8), Color(0xFF60A5FA)),
+  violet('紫罗兰', Color(0xFF6D28D9), Color(0xFFA78BFA)),
+  amber('琥珀', Color(0xFFB45309), Color(0xFFFBBF24)),
+  rose('玫瑰', Color(0xFFBE123C), Color(0xFFFB7185));
+
+  const LatchPalette(this.label, this.lightAccent, this.darkAccent);
+
+  final String label;
+  final Color lightAccent;
+  final Color darkAccent;
+
+  static LatchPalette fromName(String? value) {
+    for (final palette in values) {
+      if (palette.name == value) {
+        return palette;
+      }
+    }
+    return teal;
+  }
+}
+
 @immutable
 class LatchColors extends ThemeExtension<LatchColors> {
   const LatchColors({
@@ -192,6 +215,39 @@ class LatchColors extends ThemeExtension<LatchColors> {
     codeBackground: Color(0xFFF1F4F8),
     overlay: Color(0xB30F172A),
   );
+
+  static LatchColors resolve(
+    Brightness brightness, {
+    LatchPalette palette = LatchPalette.teal,
+    double depth = 0.5,
+  }) {
+    final base = brightness == Brightness.dark ? dark : light;
+    final clamped = depth.clamp(0.0, 1.0).toDouble();
+    if (palette == LatchPalette.teal && (clamped - 0.5).abs() < 0.001) {
+      return base;
+    }
+    final seed = brightness == Brightness.dark
+        ? palette.darkAccent
+        : palette.lightAccent;
+    final hsl = HSLColor.fromColor(seed);
+    final adjusted = hsl
+        .withLightness(
+          (hsl.lightness + (0.5 - clamped) * 0.24).clamp(0.20, 0.86).toDouble(),
+        )
+        .toColor();
+    final onAccent = adjusted.computeLuminance() > 0.25
+        ? const Color(0xFF04211D)
+        : Colors.white;
+    final accentSoft = Color.alphaBlend(
+      adjusted.withValues(alpha: brightness == Brightness.dark ? 0.18 : 0.14),
+      base.surface,
+    );
+    return base.copyWith(
+      accent: adjusted,
+      onAccent: onAccent,
+      accentSoft: accentSoft,
+    );
+  }
 
   @override
   LatchColors copyWith({

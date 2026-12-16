@@ -6,10 +6,13 @@ import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
 import 'package:latch/core/theme/app_theme.dart';
 import 'package:latch/features/settings/presentation/settings_page.dart';
+import 'package:latch/widgets/surface_card.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('adjusts sample interval and command toggles', (tester) async {
+  testWidgets('adjusts sample interval and grouped command toggles', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(430, 932);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -57,13 +60,51 @@ void main() {
       await tester.pump();
     }
 
+    final sendCard = find.ancestor(
+      of: find.byKey(const ValueKey<String>('settings-send-on-enter-switch')),
+      matching: find.byType(SurfaceCard),
+    );
+    final skipCard = find.ancestor(
+      of: find.byKey(
+        const ValueKey<String>('settings-skip-mutating-confirm-switch'),
+      ),
+      matching: find.byType(SurfaceCard),
+    );
+    expect(sendCard, findsOneWidget);
+    expect(skipCard, findsOneWidget);
+    expect(tester.element(sendCard), same(tester.element(skipCard)));
+    final sendY = tester
+        .getRect(
+          find.byKey(const ValueKey<String>('settings-send-on-enter-switch')),
+        )
+        .top;
+    final skipY = tester
+        .getRect(
+          find.byKey(
+            const ValueKey<String>('settings-skip-mutating-confirm-switch'),
+          ),
+        )
+        .top;
+    expect(skipY, greaterThan(sendY));
+
     await tapSetting('settings-send-on-enter-switch');
     await tapSetting('settings-quick-actions-switch');
     await tapSetting('settings-skip-mutating-confirm-switch');
     await tapSetting('settings-auto-connect-switch');
     await tapSetting('settings-agent-work-collapse-switch');
     await tapSetting('settings-agent-work-process-switch');
-    await tapSetting('settings-liquid-glass-switch');
+    expect(
+      find.byKey(const ValueKey<String>('settings-appearance-tile')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('theme-toggle-button')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('settings-liquid-glass-switch')),
+      findsNothing,
+    );
 
     final saved = jsonDecode(
       store.snapshot()['latch.settings.v1']!,
@@ -75,6 +116,8 @@ void main() {
     expect(saved['autoConnect'], true);
     expect(saved['showAgentWorkProcess'], false);
     expect(saved['collapseAgentWorkProcess'], false);
-    expect(saved['liquidGlass'], false);
+    expect(saved['liquidGlass'], true);
+    expect(saved['palette'], 'teal');
+    expect(saved['paletteDepth'], 0.5);
   });
 }
