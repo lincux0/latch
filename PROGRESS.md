@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 17`（1.1.9 图标/监控/液态玻璃/输入区/自动连接优化已完成并发布，APK 版本与签名验收通过）
+- **当前所处阶段**：`Step 18`（1.1.10 悬浮控件、去原始终端、后台保活与图标边距优化已完成并发布，APK 版本与签名验收通过）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -296,6 +296,20 @@
 
 ---
 
+## Step 18：1.1.10 悬浮布局、后台保活与图标边距发布
+
+- [x] **悬浮输入区与导航栏**：主机工作台 `Scaffold` 启用 `extendBody`，监控列表底部增加悬浮导航安全间距；命令台改为 `Stack` + `Positioned.fill` 滚动内容 + 底部悬浮输入条，Agent 页改为 `Stack` + `Positioned.fill` 顶部/对话 + 底部悬浮审批条与输入条（列表底部按输入区/导航高度留白）；去掉原底部独立区域的外侧背景，输入条与导航栏直接覆盖在滚动内容之上，液态玻璃可实时模糊背后内容（`5a86a7e`）。
+- [x] **移除原始终端**：删除 `agent-view-segmented` 分段按钮、“辅助视图 / 原始终端”文案、`TerminalView` 终端视图、快捷键栏、`PtyUtf8Decoder` 及 `xterm` 依赖；`rawPtyChunk` 事件在 UI 侧忽略，仅保留对话式辅助视图、审批与 Bracketed Paste 输入；删除对应解码器与终端测试并补“无切换器/无快捷键/无终端”断言（`5a86a7e`）。
+- [x] **首页 VPS 卡片液态玻璃**：`HostCard` 改由 `LiquidGlass` 提供可开关的实时模糊背景（禁用时回退纯色表面），并补默认开启模糊与设置关闭后无 `BackdropFilter` 测试（`5a86a7e`、`a0a055c`）。
+- [x] **Android 后台连接/监控保活**：新增 `ConnectionKeepAliveService`（`dataSync` 前台服务、低优先级常驻通知、`PARTIAL_WAKE_LOCK`、`stopWithTask`）与 `MainActivity` 的 `com.latch.latch/keep_alive` MethodChannel；Dart 新增 `ConnectionKeepAliveScope` 监听活跃连接状态（connecting/connected/reconnecting）启停服务；Manifest 声明 `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_DATA_SYNC`、`WAKE_LOCK`、`POST_NOTIFICATIONS` 与服务类型（`a0a055c`）。
+- [x] **回前台探测不误中断**：`HostConnectionController._reconnectActiveHosts` 不再在探测健康连接前预置 `reconnecting`，保持在线状态直到网关返回非健康状态或连接流推送异常；仅在非健康结果/异常时更新恢复中或失败，并补回前台保持在线与异常状态更新测试（`a0a055c`）。
+- [x] **启动器图标加大边距**：`assets/branding/app_icon.svg` 核心图形缩放 0.72（画布宽度 51%→36.5%），新增透明 `app_icon_foreground.svg`；重新生成 Android 5 密度传统图标/自适应前景、启动图与 iOS 19 个 AppIcon/LaunchImage；应用内透明图标保持不变（`3d50c62`）。
+- [x] **版本配置**：`pubspec.yaml` 更新为 `1.1.10+1022`，`AppInfo.version` fallback 同步为 `1.1.10`；Commit `8090321`。
+- [x] **本地验证**：`flutter analyze` 无问题；Flutter `flutter test` 117 passed；Rust `cargo test --locked` 79 passed；`cargo check --locked` 通过；Android XML 解析通过；图标尺寸/透明度与边缘占比校验通过。未执行本地 `flutter build apk`/Gradle。
+- [x] **发布验收**：Run `49775809409`（run #22，commit `8090321`）全绿（Rust + Flutter tests 通过，Android Kotlin 前台服务随 APK 成功编译）；自动发布 GitHub Release `v1.1.10`。下载 APK 验证 SHA-256 `f61770363996ff6b370c3c34c1729a6d50b8496ea0ca8297287a5c1beb036103` 与 `app-release.apk.sha256` 及 GitHub asset digest 一致；manifest 为 versionName `1.1.10` / versionCode `1022` / 包名 `com.latch.latch`；APK v2 签名证书 SHA-256 与生产证书一致；APK 包含 `ConnectionKeepAliveService`、前台服务/WAKE_LOCK 权限、透明应用内图标（SHA-256 `942ffefb501c535f6bd4d4828421ae6e12ec9b1ca3dc53202b957e0468075cd6`）与 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -342,6 +356,10 @@
 | Step 17 | `monitor` / `widgets` | Sparkline 自适应断线阈值（至少 4× 采样间隔/3s，结合中位数）；指标卡固定高度 174；摘要文本 `Flexible` 动态宽度 | 避免采样抖动被误判成长空档断线，并收紧卡片与摘要占位 |
 | Step 17 | `widgets` / `workspace` / `agent_console` / `command_deck` | 新增 `LiquidGlass` 与 `ConsoleInputBar`；底部导航高度 72 并接入液态玻璃开关；输入条统一为圆角玻璃条+圆形发送按钮；Agent 输入坞键盘态不再套紧凑变体 | 满足液态玻璃开关、统一输入框样式与键盘展开时布局一致要求 |
 | Step 17 | 品牌图标 | 应用内图标改用 `app_icon_mark.svg` 生成的透明加边距 PNG（512×512 RGBA），首页/关于展示尺寸缩小；启动器图标保持完整底板 | 去除应用内图标背景并增大留白边距 |
+| Step 18 | `workspace` / `command_deck` / `agent_console` / `monitor` | `Scaffold(extendBody: true)` + 页面内 `Stack` 悬浮输入/审批/导航覆盖滚动内容，列表按悬浮高度预留底部内边距；移除原始终端 UI、快捷键栏、解码器与 `xterm` 依赖 | 去掉底部控件外侧背景使其真正悬浮，并按需求精简 Agent 界面 |
+| Step 18 | `hosts` / `widgets` | `HostCard` 使用 `LiquidGlass` 实时模糊卡片并跟随液态玻璃设置；回前台探测健康连接期间保持在线状态，不预置恢复中 | 首页卡片玻璃化，避免后台回前台时健康连接出现无意义中断闪烁 |
+| Step 18 | Android / `lifecycle` | 新增 `ConnectionKeepAliveService`（dataSync FGS + 通知 + PARTIAL_WAKE_LOCK）与 `ConnectionKeepAliveScope` MethodChannel 联动，按活跃连接启停 | 应用切到后台时保持 SSH 连接与监控采样持续运行 |
+| Step 18 | 品牌图标 | `app_icon.svg` / 新增 `app_icon_foreground.svg` 核心图形缩放 0.72 并重新生成 Android/iOS 全量启动器与启动图资源 | 降低启动器图形占比、增大安全边距 |
 
 ---
 

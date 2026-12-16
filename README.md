@@ -8,15 +8,16 @@
 - **主机指纹 TOFU**：首次连接展示 SHA-256 指纹确认抽屉；已知指纹不一致时直接阻断连接。
 - **真实握手延迟**：Rust 记录每次 SSH 建立连接（TCP + SSH 握手 + 认证）耗时并回传，首页卡片展示最近一次握手延迟，重连期间不再包含退避等待时间。
 - **命令风控**：Rust 词法级预检，识别 `sudo`、管道/串联、子 Shell、命令替换与常见高危模式；只读直发、变更轻确认、高危红色毛玻璃抽屉需滑动确认或生物识别放行。
-- **双轨 Agent 输出**：`vt100` 无头终端解析提取摘要/Diff 与审批提示（自动过滤 tmux 状态栏），同时以 24ms / 32KB 节流批次向 `xterm` 输出原始字节。
+- **Agent 辅助视图**：`vt100` 无头终端解析提取摘要/Diff 与审批提示（自动过滤 tmux 状态栏），仅保留对话式辅助视图，已移除“原始终端 / 辅助视图”切换按钮、终端画布与快捷键栏；原始 PTY 字节仍由后端节流处理但不渲染。
 - **OpenCode 会话接入**：除 tmux 会话外，优先只读查询目标主机 `opencode.db`（兼容 `session_v2`/`session` 表），汇总所有项目的顶层会话，并在 Agent 页以可搜索列表展示、点击后在 tmux 中恢复附着；缺少 python3/sqlite3 时回退到 `opencode session list`。
 - **关键服务探测**：检测 systemd、Docker 以及 xray、sing-box（systemd unit、运行进程或二进制安装均可识别）、nginx、caddy、SSH、fail2ban、MariaDB/MySQL、Redis、Hysteria、mihomo 等常用服务；未检测到的服务不显示；服务胶囊自动换行（最多 2 行），超出部分隐藏。
 - **持续监控与动态时间轴**：主机控制台打开期间，无论停留在监控、命令台还是 Agent 页，监控采样持续运行；四个指标 Sparkline 使用真实时间戳绘制并按相邻采样间隔中位数自适应断线阈值（避免网络/SSH 抖动误切段），隐藏 X 轴坐标文字，卡片高度收紧为 174；运行时间与最后采样动态占位、紧凑同一行展示。
 - **可调采样与偏好设置**：设置页支持 0.5–3.0 秒监控采样间隔、“回车键发送命令”、“快捷动作”、“变更命令无需确认”、“开启应用自动连接”、“液态玻璃效果”以及 Agent“显示工作过程 / 默认折叠工作过程”开关（持久化到安全存储），并承载外观主题切换与“关于”子页面（应用图标、版本号、开发者 zavier）；“开启应用自动连接”默认关闭，开启后应用启动时自动验证并连接全部主机（首次连接仍逐个 TOFU 确认）；命令台使用普通键盘联想，仅最新命令结果默认展开、旧结果自动收起且可手动展开，搜索框默认隐藏并可右上角展开，输出限高滚动，无输出时不显示输出框。
-- **品牌图标**：首页顶部与关于页使用去除背景、加大边距的透明应用内图标（`app_icon_mark.svg` → `app_icon.png`，展示尺寸 34 / 76），替代“Latch”标题与说明文字；Android/iOS 启动器图标仍使用带冷白圆角底板的完整品牌图标；版本号由 CI `--dart-define=APP_VERSION` 注入。
-- **统一视觉体系**：洁净室提炼 FlClash 的分层填充、弱边框、大圆角与紧凑字阶（规范见 `UI_SPEC.md`）；底部导航栏高度 72，并在底部导航、命令台/Agent 输入区、Agent 快捷键栏应用可开关的液态玻璃实时模糊（`BackdropFilter` + 半透明渐变 + 高光描边，`LiquidGlass`）；命令台与 Agent 共用同一款圆角液态玻璃输入条与内嵌圆形发送按钮（`ConsoleInputBar`），Agent 键盘展开时输入区外边距与排版保持不变。
+- **品牌图标**：首页顶部与关于页使用去除背景、加大边距的透明应用内图标（`app_icon_mark.svg` → `app_icon.png`，展示尺寸 34 / 76），替代“Latch”标题与说明文字；Android/iOS 启动器图标使用带冷白圆角底板的完整品牌图标，核心图形由 72% 缩放生成（宽度约占画布 36.5%，自适应前景约占可见区域 55%），四周保留更宽边距；版本号由 CI `--dart-define=APP_VERSION` 注入。
+- **统一视觉体系**：洁净室提炼 FlClash 的分层填充、弱边框、大圆角与紧凑字阶（规范见 `UI_SPEC.md`）；底部导航栏高度 72，并在底部导航、命令台/Agent 输入区与首页 VPS 卡片应用可开关的液态玻璃实时模糊（`BackdropFilter` + 半透明渐变 + 高光描边，`LiquidGlass`）；命令台与 Agent 共用同一款圆角液态玻璃输入条与内嵌圆形发送按钮（`ConsoleInputBar`），Agent 键盘展开时输入区外边距与排版保持不变；主机工作台通过 `extendBody` + `Stack` 让底部输入框与导航栏直接悬浮在滚动内容之上，不再保留独立外侧背景条。
 - **单次生物识别连接全部**：首页右上角“连接全部 VPS”按钮一次验证即可并发连接所有未连接主机，首次连接仍逐个进行 TOFU 指纹确认。
-- **多 Agent 对话式页面**：支持 **OpenCode、Claude Code、Codex、Antigravity** 四种 CLI Agent；顶部下拉切换 Agent、显示当前会话标题（点击标题打开该 Agent 会话列表），进入页面默认恢复上次查看的会话与 Agent。会话内容整理为用户/助手 Markdown 对话（标题、列表、引用、圆角高亮行内代码、代码块）；工作过程按真实时间顺序交错展示思考与工具调用（兼容旧数据回退），随终端输出自动刷新。
+- **多 Agent 对话式页面**：支持 **OpenCode、Claude Code、Codex、Antigravity** 四种 CLI Agent；顶部下拉切换 Agent、显示当前会话标题（点击标题打开该 Agent 会话列表），进入页面默认恢复上次查看的会话与 Agent。会话内容整理为用户/助手 Markdown 对话（标题、列表、引用、圆角高亮行内代码、代码块）；工作过程按真实时间顺序交错展示思考与工具调用（兼容旧数据回退），随会话输出自动刷新。
+- **后台连接保活**：Android 在存在连接中/已连接/恢复中主机时启动 `dataSync` 前台服务（低优先级常驻通知 + `PARTIAL_WAKE_LOCK`），全部断开后自动停止；切换后台期间保持 SSH 连接与监控采样不断开，回前台探测健康连接时不再闪烁切换为恢复中。
 - **允许截屏**：Android `MainActivity` 显式清除 `FLAG_SECURE`，整个 App 内不限制截屏与录屏。
 
 ## 技术栈
@@ -24,7 +25,7 @@
 | 层 | 版本 / 选型 |
 |---|---|
 | Flutter / Dart | 3.50.3 / 3.14.3 |
-| 状态与界面 | `flutter_riverpod 3.5.0`、`material_ui 1.1.0`、`xterm 4.0.0`、`fl_chart 1.3.2` |
+| 状态与界面 | `flutter_riverpod 3.5.0`、`material_ui 1.1.0`、`fl_chart 1.3.2` |
 | 安全与系统 | `flutter_secure_storage 11.2.0`、`local_auth 3.0.3` |
 | FFI | `flutter_rust_bridge 2.13.0`（codegen 同版本） |
 | Rust 核心 | Rust stable（本机 1.100.0）、`tokio 1.54.2`、`russh 0.66.1`、`vt100 0.18.1`、`zeroize 1.9.2`、`dashmap 6.2.1` |
@@ -40,7 +41,7 @@ lib/
 ├── bridge/                      # frb 自动生成 Dart 绑定（禁止手改）
 ├── core/
 │   ├── gateway/                 # HostConsoleGateway：监控/命令/服务/Agent 适配层
-│   ├── lifecycle/               # AppLifecycleListener 前台恢复自动重连
+│   ├── lifecycle/               # 前台恢复探测重连 + Android 后台保活 Scope
 │   ├── security/                # SecureKeyValueStore / Biometric / CredentialVault
 │   ├── settings/                # AppSettings（采样间隔、回车发送）与持久化
 │   └── theme/                   # Design Tokens、暗/亮主题、主题 Provider
@@ -50,7 +51,7 @@ lib/
 │   ├── monitor/                 # 2x2 Bento 监控卡片、服务胶囊、下钻抽屉
 │   ├── command_deck/            # 命令块、Action Deck、三级风控、转交 Agent
 │   ├── settings/                # 设置页（采样间隔、回车发送）
-│   └── agent_console/           # tmux + OpenCode 会话、辅助视图、xterm、审批条、输入坞
+│   └── agent_console/           # tmux + 多 Agent 会话、对话流、审批条、悬浮输入坞
 └── widgets/                     # SurfaceCard / LiquidGlass / ConsoleInputBar / BottomSheet 等
 
 rust/
@@ -144,7 +145,7 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
 | Rust `cargo test` | 79 | monitor `/proc` 解析与差值/回绕/Swap=0、采样错误透传；security 多行命令/参数识别/复合绕过/高危规则/确认门禁；凭证与失败清理；host key TOFU 探测与端点校验；host repository 损坏隔离；throttle/PTY 管线批处理、背压与关闭 flush；ssh FSM/退避/去重/指纹/超时与 Actor 非阻塞断开；registry 移除身份与监控退订；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入与稳定 SHA-256 会话名/元数据冲突拒绝/四类 Agent 探测与对话解析错误/截断标记/工作时间顺序保留/分钟级监控间隔 |
-| Flutter `flutter test` | 119 | 设计 Token/主题跟随系统与设置页切换；凭证访问与生物识别（仅存在性检查/失败清理）；主机 CRUD/损坏存储拒绝覆盖/删除主机回收原生会话；真实握手延迟；连接代次取消/TOFU 确认/解析失败与端点校验/批量单次生物识别连接全部主机与拒绝；生命周期恢复不覆盖手动断开；设置持久化与设置页（含工作过程开关与关于页/版本号与 pubspec 一致）；首页透明图标与尺寸/对称卡片边距/空列表仅保留最终添加入口/恢复横幅不遮挡首卡/启动自动连接；监控运行时间与最后采样同一行同字体且动态宽度/旧样本保留并显示最后采样/采样错误显示/时间轴按真实时间戳自适应分段且隐藏坐标文字/卡片高度收紧；命令块只展开最新结果、搜索默认隐藏并可右上角展开、限高滚动/空输出隐藏/普通键盘/回车发送/快捷动作无图标且开关可用/输入条液态玻璃与圆形发送按钮/执行中修改草稿保留/历史条数与 2MB 预算淘汰提示；Agent 附着确认/切换显式解除/断线恢复/发送失败保留草稿/跨批 UTF-8/探测与对话刷新失败保留内容/紧凑键盘审批可点/键盘展开保持输入区排版与玻璃占比/终端快捷键横向滚动/原始终端即时增量渲染/工作过程按思考与工具真实先后顺序展示/输入条液态玻璃与圆形发送按钮；设置页自动连接与液态玻璃开关持久化；底部导航 72 高与液态玻璃开关；表单修正后错误即时清除/横屏键盘抽屉聚焦字段可见；跨模块转交闭环 |
+| Flutter `flutter test` | 117 | 设计 Token/主题跟随系统与设置页切换；凭证访问与生物识别（仅存在性检查/失败清理）；主机 CRUD/损坏存储拒绝覆盖/删除主机回收原生会话；真实握手延迟；连接代次取消/TOFU 确认/解析失败与端点校验/批量单次生物识别连接全部主机与拒绝；生命周期恢复不覆盖手动断开且健康连接探测期间保持在线；Android 后台保活前台服务随活跃连接启停与 Manifest 声明；设置持久化与设置页（含工作过程开关与关于页/版本号与 pubspec 一致）；首页透明图标与尺寸/液态玻璃 VPS 卡片与开关/对称卡片边距/空列表仅保留最终添加入口/恢复横幅不遮挡首卡/启动自动连接；监控运行时间与最后采样同一行同字体且动态宽度/旧样本保留并显示最后采样/采样错误显示/时间轴按真实时间戳自适应分段且隐藏坐标文字/卡片高度收紧；命令块悬浮于滚动列表之上只展开最新结果、搜索默认隐藏并可右上角展开、限高滚动/空输出隐藏/普通键盘/回车发送/快捷动作无图标且开关可用/输入条液态玻璃与圆形发送按钮/执行中修改草稿保留/历史条数与 2MB 预算淘汰提示；Agent 已移除原始终端与快捷键栏/附着确认/切换显式解除/断线恢复/发送失败保留草稿/跨批 UTF-8/探测与对话刷新失败保留内容/紧凑键盘审批可点/键盘展开保持输入区排版与玻璃占比/输入条悬浮于对话之上/工作过程按思考与工具真实先后顺序展示/输入条液态玻璃与圆形发送按钮；设置页自动连接与液态玻璃开关持久化；底部导航 72 高、悬浮覆盖内容与液态玻璃开关；表单修正后错误即时清除/横屏键盘抽屉聚焦字段可见；跨模块转交闭环 |
 
 ## GitHub Actions 云端打包
 
@@ -175,8 +176,8 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 每次完整 CI 成功（非 Pull Request，且分支为 `master`/`main`）后，工作流自动执行：
 
-- 版本规则：`versionName` 取 `pubspec.yaml` 的 `version:`（当前 `1.1.9`），`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增，保障覆盖安装）；`AppInfo` 默认版本与 `pubspec.yaml` 由单元测试校验一致，CI 仅覆盖 `--build-number` 并通过 `--dart-define=APP_VERSION` 注入同源版本
-- Tag：`v${VERSION_NAME}`（当前 `v1.1.9`）；若同名标签已指向不同 commit，发布步骤直接失败，避免同版本覆盖错配；同一 commit 重跑才允许刷新资产
+- 版本规则：`versionName` 取 `pubspec.yaml` 的 `version:`（当前 `1.1.10`），`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增，保障覆盖安装）；`AppInfo` 默认版本与 `pubspec.yaml` 由单元测试校验一致，CI 仅覆盖 `--build-number` 并通过 `--dart-define=APP_VERSION` 注入同源版本
+- Tag：`v${VERSION_NAME}`（当前 `v1.1.10`）；若同名标签已指向不同 commit，发布步骤直接失败，避免同版本覆盖错配；同一 commit 重跑才允许刷新资产
 - Release 标题：`Latch Android arm64 · v${VERSION_NAME}`
 - 资产：`app-release.apk`、`app-release.apk.sha256`
 - 说明：包含触发 commit SHA、版本号、versionCode 与对应 Actions Run 链接
@@ -191,12 +192,13 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 3. 当前仓库已配置生产签名 Secrets，正式包使用生产证书（SHA-256 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C`）与包名 `com.latch.latch`；若在未配置 Secrets 的环境中构建，则只产内测包（`com.latch.latch.internal` + 固定内测签名）并跳过 GitHub Release。
 4. **迁移说明**：`v1.1.5` 及更早版本使用旧的 `com.latch.latch` + 固定调试签名，无法直接覆盖升级到新的内测包（包名不同）或正式包（签名不同），需先卸载旧版再安装；卸载会清除应用私有数据（主机配置、固定指纹与凭证），请先自行记录并重新添加。历史版本 `v1.0.0-build.4` ~ `v1.0.0-build.7` 为随机 debug 签名，同样需卸载一次后安装新渠道包。
 5. 云端构建已实测通过（Run `49506825127`），产物包含 `arm64-v8a` 的 `liblatch_core.so` / `libapp.so` / `libflutter.so`。
-6. 最新正式发布 `v1.1.9`（Run `49766141080`，run #21，versionCode 1021，commit `41dff7e`）APK SHA-256 `d4b63761441b572615287e6c4c59918ab622a8398349786ec3e4f4db157d3d49`；manifest 为 versionName `1.1.9` / versionCode `1021` / 包名 `com.latch.latch`；APK v2 签名证书 SHA-256 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C` 与生产 keystore 一致；包含透明去背景应用内图标 `assets/flutter_assets/assets/branding/app_icon.png`（SHA-256 `942ffefb501c535f6bd4d4828421ae6e12ec9b1ca3dc53202b957e0468075cd6`，512×512 RGBA 四角透明）与 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`。`v1.1.6` 及之后正式包签名一致，可相互覆盖安装（旧 `v1.1.5` 仍需按迁移说明卸载重装）。
-7. 历史 `v1.1.8`（Run `49757865760`，run #20，versionCode 1020，commit `1c396a3`）APK SHA-256 `23bcb0f409908647eef76bb084d38e6aa20b9ec3a9f9b39e6959dbaae1aaaad1`；包含新 SVG 完整应用图标（SHA-256 `d47d2fedcb98eafa8b6a2a913944e9508868bfd59c78b497d43c9ae253e13825`）；生产签名证书与 `v1.1.9` 一致。
-8. 历史 `v1.1.7`（Run `49732770762`，run #19，versionCode 1019，commit `c844b9a`）APK SHA-256 `b42cbc0c147d032b644f5926fcee4b1d5cbac004d3ee323433d780fdb8aead3f`；包含旧自绘应用图标；生产签名证书与 `v1.1.8` 一致。
-9. 历史 `v1.1.6`（Run `49726019735`，run #18，versionCode 1018，commit `b4f95cf`）APK SHA-256 `000d3ca54004ac0a9d483366636f4abc16495bb91be7a75b5c1ef993a91f36b1`；manifest 为 versionName `1.1.6` / versionCode `1018` / 包名 `com.latch.latch`；生产签名证书与 `v1.1.7` 相同。
-10. 历史 `v1.1.5`（Run `49693769376`，run #15，versionCode 1015）APK SHA-256 `883ed14012d065f40b87b764331d6a25c50f67dffdbae5b5a7383e893e8656b6`，旧固定签名证书 SHA-256 与 `v1.0.8` 一致。
-11. 历史 `v1.1.4`（特性分支 Artifact Run `49685232165`，versionCode 1014）APK SHA-256 `6d1cef7dbf5c5f2f2542f545695a96353c6ecfeb55c2523d07e7bf6a837f5767`；`v1.1.3`（Run `49565080061`，versionCode 1013）APK SHA-256 `c94b902b7e7a87e6562864bc2fa6e19425047798da17b9a4e1d398284645eec6`；`v1.1.2`（Run `49554307515`）APK SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8`；`v1.1.1`（Run `49544270039`）APK SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1`；`v1.1.0`（Run `49535782703`）APK SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a`。
+6. 最新正式发布 `v1.1.10`（Run `49775809409`，run #22，versionCode 1022，commit `8090321`）APK SHA-256 `f61770363996ff6b370c3c34c1729a6d50b8496ea0ca8297287a5c1beb036103`；manifest 为 versionName `1.1.10` / versionCode `1022` / 包名 `com.latch.latch`；APK v2 签名证书 SHA-256 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C` 与生产 keystore 一致；包含 `ConnectionKeepAliveService` 与 `FOREGROUND_SERVICE`/`FOREGROUND_SERVICE_DATA_SYNC`/`WAKE_LOCK` 声明、透明应用内图标 `assets/flutter_assets/assets/branding/app_icon.png`（SHA-256 `942ffefb501c535f6bd4d4828421ae6e12ec9b1ca3dc53202b957e0468075cd6`）与 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`。`v1.1.6` 及之后正式包签名一致，可相互覆盖安装（旧 `v1.1.5` 仍需按迁移说明卸载重装）。
+7. 历史 `v1.1.9`（Run `49766141080`，run #21，versionCode 1021，commit `41dff7e`）APK SHA-256 `d4b63761441b572615287e6c4c59918ab622a8398349786ec3e4f4db157d3d49`；包含透明去背景应用内图标；生产签名证书与 `v1.1.10` 一致。
+8. 历史 `v1.1.8`（Run `49757865760`，run #20，versionCode 1020，commit `1c396a3`）APK SHA-256 `23bcb0f409908647eef76bb084d38e6aa20b9ec3a9f9b39e6959dbaae1aaaad1`；包含新 SVG 完整应用图标；生产签名证书与 `v1.1.9` 一致。
+9. 历史 `v1.1.7`（Run `49732770762`，run #19，versionCode 1019，commit `c844b9a`）APK SHA-256 `b42cbc0c147d032b644f5926fcee4b1d5cbac004d3ee323433d780fdb8aead3f`；包含旧自绘应用图标；生产签名证书与 `v1.1.8` 一致。
+10. 历史 `v1.1.6`（Run `49726019735`，run #18，versionCode 1018，commit `b4f95cf`）APK SHA-256 `000d3ca54004ac0a9d483366636f4abc16495bb91be7a75b5c1ef993a91f36b1`；manifest 为 versionName `1.1.6` / versionCode `1018` / 包名 `com.latch.latch`；生产签名证书与 `v1.1.7` 相同。
+11. 历史 `v1.1.5`（Run `49693769376`，run #15，versionCode 1015）APK SHA-256 `883ed14012d065f40b87b764331d6a25c50f67dffdbae5b5a7383e893e8656b6`，旧固定签名证书 SHA-256 与 `v1.0.8` 一致。
+12. 历史 `v1.1.4`（特性分支 Artifact Run `49685232165`，versionCode 1014）APK SHA-256 `6d1cef7dbf5c5f2f2542f545695a96353c6ecfeb55c2523d07e7bf6a837f5767`；`v1.1.3`（Run `49565080061`，versionCode 1013）APK SHA-256 `c94b902b7e7a87e6562864bc2fa6e19425047798da17b9a4e1d398284645eec6`；`v1.1.2`（Run `49554307515`）APK SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8`；`v1.1.1`（Run `49544270039`）APK SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1`；`v1.1.0`（Run `49535782703`）APK SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a`。
 
 ## 安全边界与已知限制
 
@@ -215,5 +217,5 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 - 监控采样间隔可设为 0.5–3.0 秒，较短的间隔会增加 SSH `exec` 频率与设备耗电。
 - 设置项与主机配置保存在系统安全存储（`latch.settings.v1`）；“回车键发送命令”“快捷动作”“液态玻璃效果”默认开启，“变更命令无需确认”“开启应用自动连接”默认关闭；开启变更免确认后仅跳过变更类命令的轻确认，高危命令仍拦截并要求滑动或生物识别放行；开启应用自动连接后在主机列表页首次加载完成时自动验证并并发连接全部未连接主机，首次连接仍需逐个确认 TOFU 指纹，指纹拒绝或生物识别失败会终止并提示。
 - `android/app/ci-debug.p12` 仅为固定内测签名密钥（密码 `android`），只用于 `com.latch.latch.internal` 内测渠道，不用于正式发布；正式 release 必须通过受保护环境变量注入私有 keystore，缺失时构建失败。
-- Android CI 仅构建 arm64 APK；iOS 构建尚未纳入自动化。正式 Release 发布依赖生产签名 secrets 已配置；Android/iOS 启动器与启动画面使用 `assets/branding/app_icon.svg` 生成的产品图标；应用内图标使用去除背景并加大边距的 `assets/branding/app_icon_mark.svg` 生成的透明 PNG（`assets/branding/app_icon.png`），不再使用 Flutter 默认标志。
-- xterm 入站原始字节使用增量 UTF-8 解码器按会话跨批拼接，每轮附着重置解码状态。
+- 后台保活仅适用于 Android：存在连接中/已连接/恢复中主机时通过 `ConnectionKeepAliveService`（`dataSync` 前台服务 + 低优先级常驻通知 + `PARTIAL_WAKE_LOCK`）保持进程存活与网络/定时器运行，全部断开或划掉任务后停止；Android 13+ 已声明 `POST_NOTIFICATIONS` 但未主动弹窗申请，未授权时服务仍运行但通知可能仅在系统任务管理器中可见；iOS 未实现无限后台网络保活，系统仍可能挂起后台连接。
+- Android CI 仅构建 arm64 APK；iOS 构建尚未纳入自动化。正式 Release 发布依赖生产签名 secrets 已配置；Android/iOS 启动器与启动画面使用 `assets/branding/app_icon.svg` / `app_icon_foreground.svg` 生成的 72% 缩放产品图标（核心图形 36.5% 画布宽度）；应用内图标使用去除背景并加大边距的 `assets/branding/app_icon_mark.svg` 生成的透明 PNG（`assets/branding/app_icon.png`），不再使用 Flutter 默认标志。
