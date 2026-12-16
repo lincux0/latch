@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 16`（体验优化已本地提交，尚未推送/发版；最新已发布版本仍为 `v1.1.7`）
+- **当前所处阶段**：`Step 16`（图标/监控/命令台/Agent 体验优化已完成并发布 `v1.1.8`，APK 版本与签名验收通过）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -270,14 +270,16 @@
 
 ---
 
-## Step 16：图标、监控、命令台与 Agent 体验优化（本地提交，未推送）
+## Step 16：图标、监控、命令台与 Agent 体验优化与 1.1.8 发布
 
 - [x] **品牌图标统一**：以用户提供的 SVG 作为唯一源（`assets/branding/app_icon.svg`），重新生成 `assets/branding/app_icon.png`、Android 5 密度传统图标与自适应前景/背景 PNG、启动图 `launch_logo.png`、iOS 全部 AppIcon 与 LaunchImage；移除旧矢量前景，adaptive XML 改为引用前景/背景位图（`29cf678`）。
 - [x] **监控摘要行**：运行时间与最后采样置于同一 Row，统一 11.5 号等宽字体，单行不换行/可省略；四个状态图移除 X 轴坐标文字（`c83e48b`）。
 - [x] **命令台精简**：快捷动作卡片移除图标；新命令完成后仅最新结果默认展开、上一条自动收起；搜索输出框默认隐藏，可在命令块右上角按钮展开/收起（`c83e48b`）。
 - [x] **Agent 工作过程时序**：FFI 新增 `AgentWorkItem` 与 `work_items`，Python 探测脚本按实际块/步骤顺序输出 work，Rust 解析与跨消息合并保持顺序，Flutter 工作过程按“思考/工具”交替的真实顺序渲染；旧数据为空时兼容回退（`c3f5a8a`）。
 - [x] **原始终端长时间空白根因**：`Utf8Decoder.startChunkedConversion` 在 Dart 中会缓冲到 `close()` 才回调，导致 PTY 增量数据从不显示；改为自实现增量 UTF-8 尾部缓存解码，跨块中文与 emoji 即时输出，并补解码器及 Terminal 缓冲 Widget 回归测试（`c3f5a8a`）。
-- [x] **本地验证**：`flutter analyze` 无问题；Flutter `flutter test` 113 passed；Rust `cargo test --locked` 79 passed；`cargo check --locked` 通过；Android XML 与 iOS 图标尺寸校验通过。未执行本地 `flutter build apk`/Gradle；未推送以保持 `v1.1.7` Release 不被同标签覆盖。
+- [x] **版本配置**：`pubspec.yaml` 更新为 `1.1.8+1020`，`AppInfo.version` fallback 同步为 `1.1.8`；Commit `1c396a3`。
+- [x] **本地验证**：`flutter analyze` 无问题；Flutter `flutter test` 113 passed；Rust `cargo test --locked` 79 passed；`cargo check --locked` 通过；Android XML 与 iOS 图标尺寸校验通过。未执行本地 `flutter build apk`/Gradle。
+- [x] **发布验收**：Run `49757865760`（run #20，commit `1c396a3`）全绿（test 约 2m30s / build-android 约 10m30s）；自动发布 GitHub Release `v1.1.8`。下载 APK 验证 SHA-256 `23bcb0f409908647eef76bb084d38e6aa20b9ec3a9f9b39e6959dbaae1aaaad1` 与 `app-release.apk.sha256` 及 GitHub asset digest 一致；manifest 为 versionName `1.1.8` / versionCode `1020` / 包名 `com.latch.latch`；APK v2 签名证书 SHA-256 与生产证书一致；包含新 SVG 应用图标（SHA-256 `d47d2fedcb98eafa8b6a2a913944e9508868bfd59c78b497d43c9ae253e13825`）与 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`。
 
 ---
 
