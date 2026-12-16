@@ -32,6 +32,9 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     final runtimes = ref.watch(hostConnectionProvider);
     final hosts = hostsAsync.value;
     final reconnecting = _findReconnectingHost(hosts, runtimes);
+    final canAddHost =
+        hostsAsync is AsyncData<List<HostProfile>> &&
+        hostsAsync.value.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -72,7 +75,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
-      floatingActionButton: hostsAsync is AsyncData<List<HostProfile>>
+      floatingActionButton: canAddHost
           ? FloatingActionButton.extended(
               key: const ValueKey<String>('add-host-button'),
               onPressed: () => _openForm(),
@@ -80,31 +83,34 @@ class _HostsPageState extends ConsumerState<HostsPage> {
               label: const Text('添加主机'),
             )
           : null,
-      body: Stack(
+      body: Column(
         children: <Widget>[
-          Positioned.fill(child: _buildBody(hostsAsync, runtimes)),
-          Positioned(
-            top: AppSpacing.xs,
-            left: AppSpacing.md,
-            right: AppSpacing.md,
-            child: SafeArea(
-              bottom: false,
-              child: AnimatedSwitcher(
-                duration: AppMotion.standard,
-                switchInCurve: AppMotion.curve,
-                switchOutCurve: AppMotion.curve,
-                child: reconnecting == null
-                    ? const SizedBox.shrink(
-                        key: ValueKey<String>('no-reconnect-banner'),
-                      )
-                    : ConnectionStatusBanner(
+          SafeArea(
+            bottom: false,
+            child: AnimatedSwitcher(
+              duration: AppMotion.standard,
+              switchInCurve: AppMotion.curve,
+              switchOutCurve: AppMotion.curve,
+              child: reconnecting == null
+                  ? const SizedBox.shrink(
+                      key: ValueKey<String>('no-reconnect-banner'),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.xs,
+                        AppSpacing.md,
+                        0,
+                      ),
+                      child: ConnectionStatusBanner(
                         key: ValueKey<String>('banner-${reconnecting.$1.id}'),
                         hostName: reconnecting.$1.name,
                         attempt: reconnecting.$2,
                       ),
-              ),
+                    ),
             ),
           ),
+          Expanded(child: _buildBody(hostsAsync, runtimes)),
         ],
       ),
     );

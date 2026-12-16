@@ -175,7 +175,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('还没有主机'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey<String>('add-host-button')));
+    expect(find.byKey(const ValueKey<String>('add-host-button')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey<String>('empty-add-host')));
     await tester.pumpAndSettle();
 
     await tester.enterText(
@@ -213,6 +214,10 @@ void main() {
     expect(find.text('deploy@203.0.113.10:2222'), findsNothing);
     expect(find.text('Ubuntu 24.04'), findsOneWidget);
     expect(find.text('快捷连接'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('add-host-button')),
+      findsOneWidget,
+    );
 
     final hosts = await HostRepository(store).loadHosts();
     expect(hosts, hasLength(1));
@@ -478,6 +483,13 @@ void main() {
         findsOneWidget,
       );
       expect(gateway.reconnectCalls, ['h1']);
+      final bannerRect = tester.getRect(
+        find.byKey(const ValueKey<String>('reconnect-banner')),
+      );
+      final firstCardRect = tester.getRect(
+        find.byKey(const ValueKey<String>('host-card-h1')),
+      );
+      expect(bannerRect.bottom, lessThanOrEqualTo(firstCardRect.top));
 
       gateway.reconnectCompleter!.complete(
         const HostConnectionStatus.connected(),

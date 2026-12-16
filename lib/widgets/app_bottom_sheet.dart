@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -28,9 +29,97 @@ class AppBottomSheet {
       elevation: 0,
       constraints: BoxConstraints(maxWidth: 560, maxHeight: maxHeight),
       builder: (sheetContext) {
-        final insets = MediaQuery.viewInsetsOf(sheetContext);
+        final media = MediaQuery.of(sheetContext);
+        final insets = media.viewInsets;
+        final availableHeight = media.size.height - insets.bottom;
+        final shortViewport = availableHeight < 360;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final focusContext = FocusManager.instance.primaryFocus?.context;
+          if (focusContext == null || !focusContext.mounted) {
+            return;
+          }
+          if (Scrollable.maybeOf(focusContext) == null) {
+            return;
+          }
+          unawaited(
+            Scrollable.ensureVisible(
+              focusContext,
+              alignment: 0.5,
+              duration: AppMotion.fast,
+              curve: AppMotion.curve,
+            ).catchError((Object _) {}),
+          );
+        });
         final sheetRadius = BorderRadius.vertical(
           top: Radius.circular(AppRadii.sheet),
+        );
+        final closeButton = isDismissible
+            ? IconButton(
+                tooltip: '关闭',
+                visualDensity: VisualDensity.compact,
+                style: IconButton.styleFrom(
+                  backgroundColor: colors.surfaceRaised,
+                  foregroundColor: colors.textSecondary,
+                  minimumSize: const Size(34, 34),
+                  padding: EdgeInsets.zero,
+                ),
+                onPressed: () => Navigator.of(sheetContext).pop(),
+                icon: const Icon(Icons.close_rounded, size: 18),
+              )
+            : null;
+        final Widget? fixedHeader = title == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.xxs,
+                  AppSpacing.md,
+                  0,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(title, style: text.titleLarge),
+                          if (subtitle != null) ...<Widget>[
+                            const SizedBox(height: AppSpacing.xxs),
+                            Text(subtitle, style: text.bodyMedium),
+                          ],
+                        ],
+                      ),
+                    ),
+                    ?closeButton,
+                  ],
+                ),
+              );
+        final scrollChild = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (shortViewport && title != null) ...<Widget>[
+              Row(
+                key: const ValueKey<String>('app-bottom-sheet-compact-title'),
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  ?closeButton,
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+            ],
+            KeyedSubtree(
+              key: const ValueKey<String>('app-bottom-sheet-content'),
+              child: child,
+            ),
+          ],
         );
         Widget panel = Container(
           key: const ValueKey<String>('app-bottom-sheet-panel'),
@@ -39,9 +128,7 @@ class AppBottomSheet {
                 ? colors.surface.withValues(alpha: 0.9)
                 : colors.surface,
             borderRadius: sheetRadius,
-            border: borderColor == null
-                ? null
-                : Border.all(color: borderColor),
+            border: borderColor == null ? null : Border.all(color: borderColor),
             boxShadow: <BoxShadow>[
               BoxShadow(
                 color: Colors.black.withValues(
@@ -58,7 +145,7 @@ class AppBottomSheet {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                const SizedBox(height: 10),
+                SizedBox(height: shortViewport ? 6 : 10),
                 Container(
                   width: 36,
                   height: 4,
@@ -67,56 +154,30 @@ class AppBottomSheet {
                     borderRadius: BorderRadius.circular(AppRadii.pill),
                   ),
                 ),
-                if (title != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.sm),
+                if (!shortViewport && fixedHeader != null)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.md,
-                      AppSpacing.xxs,
-                      AppSpacing.md,
-                      0,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(title, style: text.titleLarge),
-                              if (subtitle != null) ...<Widget>[
-                                const SizedBox(height: AppSpacing.xxs),
-                                Text(subtitle, style: text.bodyMedium),
-                              ],
-                            ],
-                          ),
-                        ),
-                        if (isDismissible)
-                          IconButton(
-                            tooltip: '关闭',
-                            visualDensity: VisualDensity.compact,
-                            style: IconButton.styleFrom(
-                              backgroundColor: colors.surfaceRaised,
-                              foregroundColor: colors.textSecondary,
-                              minimumSize: const Size(34, 34),
-                              padding: EdgeInsets.zero,
-                            ),
-                            onPressed: () => Navigator.of(sheetContext).pop(),
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: fixedHeader,
+                  )
+                else
+                  const SizedBox.shrink(),
                 Flexible(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.md,
-                      AppSpacing.md,
-                      AppSpacing.md,
-                      AppSpacing.lg,
-                    ),
-                    child: child,
+                    key: const ValueKey<String>('app-bottom-sheet-scroll'),
+                    padding: shortViewport
+                        ? const EdgeInsets.fromLTRB(
+                            AppSpacing.md,
+                            AppSpacing.xs,
+                            AppSpacing.md,
+                            AppSpacing.md,
+                          )
+                        : const EdgeInsets.fromLTRB(
+                            AppSpacing.md,
+                            AppSpacing.md,
+                            AppSpacing.md,
+                            AppSpacing.lg,
+                          ),
+                    child: scrollChild,
                   ),
                 ),
               ],

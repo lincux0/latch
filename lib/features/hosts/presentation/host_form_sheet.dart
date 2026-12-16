@@ -30,6 +30,7 @@ class _HostFormSheetState extends State<HostFormSheet> {
   final TextEditingController _secretController = TextEditingController();
   final TextEditingController _passphraseController = TextEditingController();
   HostAuthMethod _authMethod = HostAuthMethod.password;
+  AutovalidateMode _autovalidateMode = AutovalidateMode.disabled;
 
   bool get _isEditing => widget.initialHost != null;
 
@@ -58,6 +59,9 @@ class _HostFormSheetState extends State<HostFormSheet> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) {
+      if (_autovalidateMode != AutovalidateMode.onUserInteraction) {
+        setState(() => _autovalidateMode = AutovalidateMode.onUserInteraction);
+      }
       return;
     }
     final existing = widget.initialHost;
@@ -99,6 +103,7 @@ class _HostFormSheetState extends State<HostFormSheet> {
     final isPrivateKey = _authMethod == HostAuthMethod.privateKey;
     return Form(
       key: _formKey,
+      autovalidateMode: _autovalidateMode,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
