@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 11`（已完成，最新发布 `v1.1.3`）
+- **当前所处阶段**：`Step 12`（已完成，特性分支 `feat/ui-polish-flclash` 已通过云端 CI，待真机验收后合并发布 `v1.1.4`；最新 Release 仍为 `v1.1.3`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -194,6 +194,23 @@
 
 ---
 
+## Step 12：FlClash 风格零回归 UI 重构（1.1.4 待发布）
+
+**目标目录**：`UI_SPEC.md`、`lib/core/theme/`、`lib/widgets/`、`lib/features/{workspace,hosts,monitor,command_deck,agent_console}/presentation/`、`.github/workflows/`、`lib/core/app_info.dart`
+
+- [x] **Phase 1 设计规范**：洁净室提炼 FlClash 的分层填充、圆角、字阶与页面映射（不复制任何源码/Widget/图标/资源），新增根目录 `UI_SPEC.md`；Commit `41317ed`。
+- [x] **Phase 2 主题与共享组件**：扩展 `AppRadii/AppSpacing/AppShadows/AppTextStyles` 与 `LatchColors` 语义扩展（保留测试固定色值与默认跟随系统），重写 light/dark `ThemeData`，升级 `SurfaceCard/PillBadge/AppBottomSheet/EmptyState/ConnectionStatusBanner/SkeletonBlock/MetricSparkline` 为无描边填充、柔和阴影与大圆角；Commit `4b4f476`。
+- [x] **Phase 3.1 导航与主机列表**：工作台底部导航改为浮动圆角 Dock，AppBar 操作按钮中性填充，主机卡片/菜单/失败提示/主机表单/TOFU 抽屉统一填充层级与圆角；保留全部 Key 与逻辑；Commit `453cbf9`。
+- [x] **Phase 3.2 监控仪表盘**：状态摘要、Bento 指标卡、服务区刷新按钮与详情抽屉（进程列表/监听端口）统一卡片层级，图表线条/渐变/末点与内存 Swap 两行布局保持兼容；Commit `70117cc`。
+- [x] **Phase 3.3 安全命令台**：Action Deck 卡片、命令块与搜索/输出区、底部浮动输入坞、轻确认与高危风控抽屉/滑动确认样式升级；保留三级风控、生物识别放行与转交 Agent 逻辑；Commit `6d7b313`。
+- [x] **Phase 3.4 Agent 控制台**：顶部 Agent 选择器/会话标题/分段模式切换、用户气泡（20 圆角）/助手卡片/工作过程 inset 区/代码块、审批悬浮条、快捷按键栏与浮动输入坞统一视觉；保留多 Agent 切换、会话记忆、审批与 Bracketed Paste/xterm 逻辑；Commit `f3bb8db`。
+- [x] **版本配置**：经确认将 `.github/workflows/build_android.yml` 的 `APP_VERSION_NAME` 与 `lib/core/app_info.dart` fallback 更新为 `1.1.4`；Commit `9880a3b`。
+- [x] **本地验证**：`flutter analyze` 无问题；`flutter test` 66 passed（各页面专项测试及全量测试）；未修改 `rust/`、`lib/bridge/`、`android/`、`ios/`、`rust_builder/`。
+- [x] **云端构建**：推送 `feat/ui-polish-flclash` 并触发 Run `49685232165`（run #14）全绿（test 2m4s / build-android 8m26s）；特性分支 Release 步骤按规则跳过，未合并 `master`。
+- [x] **Artifact 验收**：下载 `latch-android-arm64-release`，APK SHA-256 `6d1cef7dbf5c5f2f2542f545695a96353c6ecfeb55c2523d07e7bf6a837f5767`；解析 manifest 得 versionName `1.1.4` / versionCode `1014` / minSdk 24 / targetSdk 36；包含 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`、`assets/flutter_assets/assets/branding/app_icon.png` 及 `INTERNET`/`USE_BIOMETRIC` 权限；v2 签名证书 SHA-256 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F` 与固定 keystore 一致。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -221,6 +238,8 @@
 | Step 10 | `agent_console` / `settings` | Agent 顶部改为 Agent 下拉 + 会话标题（移除多会话胶囊），持久化上次查看会话，新增工作过程显示/折叠设置与圆角行内代码 | 按新交互重构 Agent 界面并改善阅读体验 |
 | Step 11 | `ssh` / `hosts` | 新增 `host_handshake_latency_ms` FFI；Rust 在 `attempt_connect` 记录真实建连+认证耗时；Dart 连接/重连完成后回填最近握手延迟 | 避免重连/后台恢复时延迟包含退避等待总时长 |
 | Step 11 | `settings` / `hosts` / `monitor` / `agent` | 新增关于页与 AppInfo/图标资源；首页 AppBar 改图标；卡片左右边距一致；服务胶囊最多 2 行隐藏溢出；OpenCode 连续工具调用按轮合并 | 1.1.3 界面与信息整理 |
+| Step 12 | `theme` / `widgets` / 四个核心页面 | 洁净室引入 FlClash 风格填充层级、无描边卡片、浮动 Dock/输入坞与大圆角体系，保留原品牌锚点色值与测试固定色值；四个核心页面逐页换肤并保留全部 Key 与业务逻辑 | 提升视觉质感与排版一致性，同时保证零回归 |
+| Step 12 | CI / release | 经用户确认将 `APP_VERSION_NAME` 更新为 `1.1.4`（同步 `AppInfo` fallback）；特性分支只产 Artifact 不发布 Release | 保证云端构建版本与关于页一致，待真机验收后合并发布 |
 
 ---
 
