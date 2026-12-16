@@ -123,9 +123,19 @@ flutter_rust_bridge_codegen generate
 ```bash
 # 需要本机已配置 Android SDK、NDK 28.2.13676358、JDK 17
 flutter run
-# 仅构建 arm64 release APK
+# 内测渠道（独立包名 com.latch.latch.internal + 仓库固定内测签名）
+LATCH_INTERNAL_BUILD=true flutter build apk --release --target-platform android-arm64
+
+# 正式渠道（必须注入受保护的生产签名环境，缺失会直接失败）
+LATCH_RELEASE_KEYSTORE=/secure/latch-release.jks \
+LATCH_RELEASE_STORE_PASSWORD=... \
+LATCH_RELEASE_KEY_ALIAS=... \
+LATCH_RELEASE_KEY_PASSWORD=... \
+[LATCH_RELEASE_STORE_TYPE=PKCS12|JKS] \
 flutter build apk --release --target-platform android-arm64
 ```
+
+正式 release 签名缺失时 Gradle 会拒绝构建，不再回退 debug 签名。
 
 Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `liblatch_core.so`。
 
@@ -133,8 +143,8 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
-| Rust `cargo test` | 67 | monitor `/proc` 解析与差值/回绕/Swap=0；security 复合绕过/高危规则/确认门禁；throttle 批处理与关闭 flush；ssh FSM/退避/去重/指纹/截断；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入/tmux 状态栏摘要过滤/四类 Agent 会话探测命令与解析（OpenCode、Claude Code、Codex、Antigravity）/对话消息、推理与工具调用解析/分钟级监控间隔 |
-| Flutter `flutter test` | 66 | 设计 Token/主题跟随系统与设置页切换；凭证访问与生物识别；主机 CRUD；真实握手延迟；批量单次生物识别连接全部主机与拒绝；TOFU 信任/拒绝；生命周期恢复；设置持久化与设置页（含工作过程开关与关于页）；首页图标/对称卡片边距；监控订阅与采样间隔重订阅/窄屏头部/名称与运行时间紧凑间距/内存 Swap 两行/服务胶囊两行上限与隐藏；命令块默认展开/限高滚动/空输出隐藏/普通键盘/回车发送/快捷动作开关/变更免确认；Agent 审批/终端/输入坞/分段按钮不换行/多 Agent 下拉切换与恢复/会话标题/上次会话记忆/工作过程折叠设置与多工具合并/圆角行内代码/结构化对话渲染与自动刷新；跨模块转交闭环 |
+| Rust `cargo test` | 77 | monitor `/proc` 解析与差值/回绕/Swap=0；security 多行命令/参数识别/复合绕过/高危规则/确认门禁；凭证与失败清理；host key TOFU 探测与端点校验；host repository 损坏隔离；throttle/PTY 管线批处理、背压与关闭 flush；ssh FSM/退避/去重/指纹/超时与 Actor 非阻塞断开；registry 移除身份与监控退订；agent Bracketed Paste/ANSI/spinner/审批提示/tmux 注入/四类 Agent 会话探测命令与解析/对话消息、推理与工具调用解析/分钟级监控间隔 |
+| Flutter `flutter test` | 92 | 设计 Token/主题跟随系统与设置页切换；凭证访问与生物识别（仅存在性检查/失败清理）；主机 CRUD/损坏存储拒绝覆盖/删除主机回收原生会话；真实握手延迟；连接代次取消/TOFU 确认/解析失败与端点校验/批量单次生物识别连接全部主机与拒绝；生命周期恢复不覆盖手动断开；设置持久化与设置页（含工作过程开关与关于页）；首页图标/对称卡片边距/加载失败隐藏 FAB；监控订阅与采样间隔重订阅/取消显式退订/窄屏头部/内存 Swap 两行/服务胶囊两行上限与隐藏；命令块默认展开/限高滚动/空输出隐藏/普通键盘/回车发送/快捷动作开关/变更免确认；Agent 附着确认/切换显式解除/旧附着事件隔离/断线待重附着/自动重附着一次与手动重试/发送失败保留草稿/跨批 UTF-8 解码/审批/终端/输入坞/多 Agent 下拉切换与恢复/会话标题/上次会话记忆/工作过程折叠与多工具合并/结构化对话渲染与自动刷新；跨模块转交闭环 |
 
 ## GitHub Actions 云端打包
 
@@ -155,9 +165,11 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
    - 安装 JDK 17、Android SDK，并通过 `sdkmanager` 安装 NDK r28c（`28.2.13676358`）
    - 安装 Rust `aarch64-linux-android` target 与 `cargo-ndk`
    - `cargo ndk --target arm64-v8a --platform 24 build --release --locked` 交叉编译 Rust 核心
+   - 根据受保护签名配置选择渠道：配置了生产签名 secrets 且非 PR 的 `master`/`main` 构建正式包（`com.latch.latch`）；其余构建显式设置 `LATCH_INTERNAL_BUILD=true` 生成内测包（`com.latch.latch.internal` + 固定内测签名）
    - `flutter build apk --release --target-platform android-arm64` 构建 APK
+   - 解包校验 APK 仅包含预期的 `lib/arm64-v8a/liblatch_core.so`、`libflutter.so`、`libapp.so` 且非空
    - 上传 Artifact：`latch-android-arm64-release`（`build/app/outputs/flutter-apk/app-release.apk`，保留 14 天）
-   - 生成 `app-release.apk.sha256`，并在非 PR 的 `master`/`main` 构建成功后自动发布 GitHub Release
+   - 生成 `app-release.apk.sha256`；只有生产签名渠道构建成功后才自动发布 GitHub Release，未配置生产密钥时跳过发布并给出警告
 
 ### 自动发布 GitHub Release
 
@@ -168,7 +180,7 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 - Release 标题：`Latch Android arm64 · v${APP_VERSION_NAME}`
 - 资产：`app-release.apk`、`app-release.apk.sha256`
 - 说明：包含触发 commit SHA、版本号、versionCode 与对应 Actions Run 链接
-- 签名：CI 使用仓库内固定调试签名 `android/app/ci-debug.p12`（证书 SHA-256 指纹 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F`），配合递增 versionCode 可从 `v1.0.8` 起直接覆盖安装后续版本
+- 签名：内测渠道固定使用 `android/app/ci-debug.p12` 与独立包名 `com.latch.latch.internal`；正式渠道要求通过 GitHub Actions Secrets 注入 `LATCH_RELEASE_KEYSTORE_BASE64`、`LATCH_RELEASE_STORE_PASSWORD`、`LATCH_RELEASE_KEY_ALIAS`、`LATCH_RELEASE_KEY_PASSWORD`（可选 `LATCH_RELEASE_STORE_TYPE`），使用正式包名 `com.latch.latch`。缺少正式签名材料时拒绝发布，不再回退 debug 签名
 
 Pull Request 构建只运行测试与打包，不发布 Release。
 
@@ -176,10 +188,10 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 
 1. **GitHub Releases**：打开 <https://github.com/lincux0/latch/releases>，选择最新版本（`v1.0.8` 起）下载 `app-release.apk` 与校验文件。
 2. **Actions Artifacts**：在 `Android ARM64 CI` → `build-android` Job → Artifacts 下载 `latch-android-arm64-release`。
-3. 当前 release APK 使用固定调试签名，便于内测覆盖安装；上架应用商店前请在 `android/app/build.gradle.kts` 配置私有正式 release keystore。
-4. 历史版本 `v1.0.0-build.4` ~ `v1.0.0-build.7` 为随机 debug 签名，需卸载一次后安装 `v1.0.8`；之后同一固定签名 + 递增 versionCode 可直接覆盖安装。
+3. 当前 CI 未配置生产签名时只产内测包（`com.latch.latch.internal` + 固定内测签名），不发布 GitHub Release；配置生产签名 secrets 后才发布正式包（`com.latch.latch`）。
+4. **迁移说明**：`v1.1.5` 及更早版本使用旧的 `com.latch.latch` + 固定调试签名，无法直接覆盖升级到新的内测包（包名不同）或正式包（签名不同），需先卸载旧版再安装；卸载会清除应用私有数据（主机配置、固定指纹与凭证），请先自行记录并重新添加。历史版本 `v1.0.0-build.4` ~ `v1.0.0-build.7` 为随机 debug 签名，同样需卸载一次后安装新渠道包。
 5. 云端构建已实测通过（Run `49506825127`），产物包含 `arm64-v8a` 的 `liblatch_core.so` / `libapp.so` / `libflutter.so`。
-6. 最新 `v1.1.5`（Run `49693769376`，run #15，versionCode 1015）APK SHA-256 `883ed14012d065f40b87b764331d6a25c50f67dffdbae5b5a7383e893e8656b6`，已在 GitHub Releases 发布，固定签名证书 SHA-256 与 `v1.0.8` 一致，可直接覆盖安装。
+6. 历史最新正式发布 `v1.1.5`（Run `49693769376`，run #15，versionCode 1015）APK SHA-256 `883ed14012d065f40b87b764331d6a25c50f67dffdbae5b5a7383e893e8656b6`，固定签名证书 SHA-256 与 `v1.0.8` 一致；该旧渠道仅可在旧版本之间覆盖安装，迁移到新内测/正式渠道需按上文卸载重装。
 7. 历史 `v1.1.4`（特性分支 Artifact Run `49685232165`，versionCode 1014）APK SHA-256 `6d1cef7dbf5c5f2f2542f545695a96353c6ecfeb55c2523d07e7bf6a837f5767`；`v1.1.3`（Run `49565080061`，versionCode 1013）APK SHA-256 `c94b902b7e7a87e6562864bc2fa6e19425047798da17b9a4e1d398284645eec6`；`v1.1.2`（Run `49554307515`）APK SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8`；`v1.1.1`（Run `49544270039`）APK SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1`；`v1.1.0`（Run `49535782703`）APK SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a`。
 
 ## 安全边界与已知限制
@@ -197,6 +209,6 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 - 上次查看的 Agent 与会话 ID 按主机保存在安全存储 `latch.agent.last_viewed.v1.<hostId>`；工作过程（推理与工具调用）默认折叠，可在设置页管理显示与默认折叠状态。
 - 监控采样间隔可设为 0.5–3.0 秒，较短的间隔会增加 SSH `exec` 频率与设备耗电。
 - 设置项与主机配置保存在系统安全存储（`latch.settings.v1`）；“回车键发送命令”“快捷动作”默认开启，“变更命令无需确认”默认关闭，开启后仅跳过变更类命令的轻确认，高危命令仍拦截并要求滑动或生物识别放行。
-- `android/app/ci-debug.p12` 仅为固定 CI 调试签名密钥（密码 `android`），不是生产发布密钥；仓库公开或正式上架前必须替换为私有 release keystore。
-- Android CI 仅构建 arm64 release APK，iOS 构建与正式签名尚未纳入自动化。
-- xterm 入站原始字节按块宽松 UTF-8 解码，极端跨块中文可能产生替换字符。
+- `android/app/ci-debug.p12` 仅为固定内测签名密钥（密码 `android`），只用于 `com.latch.latch.internal` 内测渠道，不用于正式发布；正式 release 必须通过受保护环境变量注入私有 keystore，缺失时构建失败。
+- Android CI 仅构建 arm64 APK；iOS 构建尚未纳入自动化。正式 Release 发布依赖生产签名 secrets 已配置。
+- xterm 入站原始字节使用增量 UTF-8 解码器按会话跨批拼接，每轮附着重置解码状态。

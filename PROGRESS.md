@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 13`（已完成，`feat/ui-polish-flclash` 已合并至 `master`，最新发布 `v1.1.5`）
+- **当前所处阶段**：`Step 14`（代码审查 P0/P1 修复完成并提交本地 `master`，未推送；`v1.1.5` 仍为最新已发布版本，待生产签名配置与版本升级后再发布）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -229,6 +229,26 @@
 
 ---
 
+## Step 14：代码审查 P0/P1 修复（本地 `master`，未推送）
+
+**目标目录**：`rust/src/{ssh,agent,throttle,api,security}/`、`lib/core/{gateway,security,lifecycle}/`、`lib/features/{hosts,agent_console,monitor}/`、`android/`、`rust_builder/`、`.github/workflows/`、`test/`
+
+- [x] **P0 01 TOFU**：新增 `probe_host_key` / `HostKeyProbe`，连接前先无认证探测指纹并确认持久化；`check_server_key` 仅接受已知匹配指纹，拒绝、异常、端点不匹配与页面销毁均 fail-closed（`23e883f`）。
+- [x] **P0 02 命令风险**：改为分词级 Linux shell 词法分析，LF/CRLF 分段、反斜杠续行与注释换行均处理，多段命令取最高风险（`f570ac3`）。
+- [x] **P1 03/04/12 连接代次与恢复**：连接/重连/断开/删除引入 per-host generation 与 pending completer 取消；编辑端点和凭证前强制断开，仅改名保留会话；TOFU 持久化校验 `expectedEndpoint`；前台恢复按代次复核，不覆盖用户主动断开（`793e380`）。
+- [x] **P1 05 凭证安全**：`containsKey` 先检查且不解锁读取；生物识别通过后才读取；批量凭证单次校验；重试耗尽清理 `SecretAuth`；键盘交互仅对 password/passcode 提示填密码（`7bb15e1`）。
+- [x] **P1 06 风险分类**：Docker/包管理器仅明确位置的信息参数放行；`sort -o/--output/--compress-program` 判为变更；补安全测试（`a826481`）。
+- [x] **P1 07/08/10 Agent 会话**：附着引入 `attachmentId` 与 `Attached` 确认、显式 `detachAgentTmux`；切换选择递增代次隔离旧事件；仅附着确认后启用输入/快捷键/审批；发送成功才清理对应草稿并保留期间新增输入；流结束进入待重附着，连接恢复后自动附着一次并保留手动重试；PTY 输出统一走 `run_coalescer` 有界管线（满队列暂停读取背压并排空尾部），Dart 使用增量 UTF-8 解码器跨批拼接并在附着时重置（`732011f`）。
+- [x] **P1 09/11 Actor 与主机回收**：长命令与监控采样移出 Actor 循环，统一截止时间覆盖开通道/exec/读取，并发受信号量限制，断开/删除/换代取消旧任务并关闭通道；增加监控 `subscriptionId` 与 `stopMonitorStream`，最后订阅退出停止任务；新增 `remove_host_session` 按注册句柄原子移除并关闭 Actor，删除主机时同步清理 Dart 订阅与运行时（`732011f`、`dfc1c63`）。
+- [x] **P1 13 存储损坏**：主机列表损坏/类型异常不再当空列表；坏记录隔离并备份原始数据到 `latch.hosts.v1.recovery`；控制器只在 `AsyncData` 时允许写入，首页加载/错误期间隐藏 FAB（`4e9ab99`）。
+- [x] **P1 14a 构建门禁**：Windows `run_build_tool.cmd` 显式捕获并回传 Dart 工具退出码；`plugin.gradle` 校验目标 ABI 的 `liblatch_core.so` 存在且非空；CI 构建后解包复核 APK 原生库（`1d7da42`）。
+- [x] **P1 14 签名隔离**：内测必须显式 `LATCH_INTERNAL_BUILD=true`，使用 `com.latch.latch.internal` + 固定内测签名；正式 release 需受保护环境变量提供生产 keystore，缺失直接失败不再回退 debug；CI 未配置生产 secrets 时只产内测包并跳过 GitHub Release，配置后才构建并发布正式包（本地提交，未运行 Gradle/APK 构建，待云端验证）。
+- [x] **本地验证**：`flutter analyze` 无问题；`flutter test` 92 passed；`cargo test --manifest-path rust/Cargo.toml --locked` 77 passed；`cargo check --locked` 无警告。未执行 `flutter build apk`/Gradle。
+- [ ] **发布待办**：配置生产签名 secrets，升级版本号并决定是否推送 `master` 触发云端 Release；当前本地领先多个未推送 commit，禁止未升级版本时推送以免覆盖 `v1.1.5`。
+- [x] **文档同步**：更新 `README.md` 测试数量、签名渠道、迁移说明与安全边界；本文件记录 Step 14 决策与验证结果。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -259,6 +279,11 @@
 | Step 12 | `theme` / `widgets` / 四个核心页面 | 洁净室引入 FlClash 风格填充层级、无描边卡片、浮动 Dock/输入坞与大圆角体系，保留原品牌锚点色值与测试固定色值；四个核心页面逐页换肤并保留全部 Key 与业务逻辑 | 提升视觉质感与排版一致性，同时保证零回归 |
 | Step 12 | CI / release | 经用户确认将 `APP_VERSION_NAME` 更新为 `1.1.4`（同步 `AppInfo` fallback）；特性分支只产 Artifact 不发布 Release | 保证云端构建版本与关于页一致，待真机验收后合并发布 |
 | Step 13 | `agent` / `monitor` / UI | Agent 下拉无阴影、分段切换去外框与底色、输入坞精简；监控跨 Tab 持续采样并动态调整 X 轴时间分度；工作过程按轮次分块并支持逐条展开 | 按真机反馈精修交互与可读性，发布 1.1.5 |
+| Step 14 | `ssh` / `api` / `hosts` | 新增 `probe_host_key`/`HostKeyProbe`、连接代次与端点校验、`remove_host_session`、`stop_monitor_stream` 与监控 `subscriptionId`；编辑连接前强制断开 | 满足 TOFU fail-closed、前台恢复不覆盖断开与删除主机回收 |
+| Step 14 | `agent` / `api` / `throttle` | Agent attach/detach/resize/send 携带 `attachmentId`，新增 `AgentUiEvent::Attached`；PTY 输出改用 `run_coalescer` 有界队列，Dart 增加增量 UTF-8 解码器 | 保证输入与具体 PTY 绑定、断线可恢复、积压有上限且跨批中文不乱码 |
+| Step 14 | `ssh` / `security` | Actor 的长命令与监控任务异步化并受并发信号量/统一截止时间控制；`execute_command` 超时覆盖开通道与 exec 并显式关闭通道；命令风险词法器处理多行/注释/续行 | 避免长任务阻塞断开与输入，关闭命令分级绕过 |
+| Step 14 | `android` / CI | 内测与正式渠道分离包名和签名：内测 `com.latch.latch.internal` + 固定内测签名；正式 release 必须提供生产 keystore 环境变量，缺失失败；CI 未配置生产 secrets 时只产内测包且不发布 Release | 消除仓库公开调试签名被用于正式发布的信任问题，同时保留内测交付 |
+| Step 14 | `rust_builder` / CI | Windows 批处理透传 Cargokit 退出码；Gradle 校验目标 ABI 的 `liblatch_core.so`；CI 解包验证核心原生库 | 防止原生编译失败仍产出无法启动的 APK |
 
 ---
 
