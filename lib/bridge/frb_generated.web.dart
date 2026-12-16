@@ -61,6 +61,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AgentUiEvent dco_decode_agent_ui_event(dynamic raw);
 
   @protected
+  AgentWorkItem dco_decode_agent_work_item(dynamic raw);
+
+  @protected
   AuthPayload dco_decode_auth_payload(dynamic raw);
 
   @protected
@@ -106,6 +109,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<AgentToolCall> dco_decode_list_agent_tool_call(dynamic raw);
+
+  @protected
+  List<AgentWorkItem> dco_decode_list_agent_work_item(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -188,6 +194,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AgentUiEvent sse_decode_agent_ui_event(SseDeserializer deserializer);
 
   @protected
+  AgentWorkItem sse_decode_agent_work_item(SseDeserializer deserializer);
+
+  @protected
   AuthPayload sse_decode_auth_payload(SseDeserializer deserializer);
 
   @protected
@@ -237,6 +246,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<AgentToolCall> sse_decode_list_agent_tool_call(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<AgentWorkItem> sse_decode_list_agent_work_item(
     SseDeserializer deserializer,
   );
 
@@ -336,6 +350,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_agent_ui_event(AgentUiEvent self, SseSerializer serializer);
 
   @protected
+  void sse_encode_agent_work_item(AgentWorkItem self, SseSerializer serializer);
+
+  @protected
   void sse_encode_auth_payload(AuthPayload self, SseSerializer serializer);
 
   @protected
@@ -398,6 +415,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_agent_tool_call(
     List<AgentToolCall> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_agent_work_item(
+    List<AgentWorkItem> self,
     SseSerializer serializer,
   );
 

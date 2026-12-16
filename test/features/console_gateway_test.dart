@@ -78,6 +78,22 @@ void main() {
           detail: 'ls -la',
         ),
       ],
+      workItems: <frb_types.AgentWorkItem>[
+        frb_types.AgentWorkItem(
+          kind: 'thought',
+          text: '先检查',
+          toolName: '',
+          toolStatus: '',
+          toolDetail: '',
+        ),
+        frb_types.AgentWorkItem(
+          kind: 'tool',
+          text: '',
+          toolName: 'shell',
+          toolStatus: 'completed',
+          toolDetail: 'ls -la',
+        ),
+      ],
       timestampMs: 1234,
     );
     final view = AgentConversationMessageView.fromBridge(message);
@@ -89,6 +105,9 @@ void main() {
     expect(view.toolCalls.single.name, 'shell');
     expect(view.toolCalls.single.status, 'completed');
     expect(view.toolCalls.single.detail, 'ls -la');
+    expect(view.workItems, hasLength(2));
+    expect(view.workItems.first.kind, AgentWorkItemKind.thought);
+    expect(view.workItems.last.toolCall?.name, 'shell');
     expect(view.timestampMs, 1234);
   });
 

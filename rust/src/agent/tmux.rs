@@ -1,7 +1,8 @@
 use sha2::{Digest, Sha256};
 
 use crate::api::types::{
-    AgentConversationMessage, AgentEnvironment, AgentSessionInfo, AgentToolCall, TmuxSessionInfo,
+    AgentConversationMessage, AgentEnvironment, AgentSessionInfo, AgentToolCall, AgentWorkItem,
+    TmuxSessionInfo,
 };
 
 /// Non-login exec shells do not source ~/.bashrc; always prepend user tool paths.
@@ -611,7 +612,25 @@ def finalize(items):
                     "status": str(tool.get("status") or "unknown"),
                     "detail": str(tool.get("detail") or ""),
                 })
-        if not text and not reasoning and not tools:
+        work = []
+        for entry in item.get("work") or []:
+            if not isinstance(entry, dict):
+                continue
+            kind = str(entry.get("kind") or "").strip().lower()
+            if kind in ("thought", "reasoning"):
+                piece = str(entry.get("text") or "").strip()
+                if piece:
+                    work.append({"kind": "thought", "text": piece})
+            elif kind == "tool":
+                name = str(entry.get("name") or "").strip()
+                if name:
+                    work.append({
+                        "kind": "tool",
+                        "name": name,
+                        "status": str(entry.get("status") or "unknown"),
+                        "detail": str(entry.get("detail") or ""),
+                    })
+        if not text and not reasoning and not tools and not work:
             continue
         cleaned.append({
             "id": str(item.get("id") or len(cleaned)),
@@ -619,6 +638,7 @@ def finalize(items):
             "text": text,
             "reasoning": reasoning,
             "tools": tools,
+            "work": work,
             "time": int(item.get("time") or 0),
         })
     return cleaned[-limit:]
@@ -681,6 +701,7 @@ def parse_opencode():
                 texts = []
                 reasonings = []
                 tools = []
+                work = []
                 if has_parts:
                     parts = cur.execute(
                         "SELECT type, data FROM session_part WHERE message_id = ? ORDER BY ordinal",
@@ -696,6 +717,7 @@ def parse_opencode():
                             piece = str(pdata.get("text") or "").strip()
                             if piece:
                                 reasonings.append(piece)
+                                work.append({"kind": "thought", "text": piece})
                         elif ptype == "tool":
                             state = pdata.get("state")
                             status = "unknown"
@@ -703,11 +725,14 @@ def parse_opencode():
                             if isinstance(state, dict):
                                 status = str(state.get("status") or "unknown")
                                 detail = tool_detail(state.get("input"))
-                            tools.append({
+                            tool = {
+                                "kind": "tool",
                                 "name": str(pdata.get("name") or "tool"),
                                 "status": status,
                                 "detail": detail,
-                            })
+                            }
+                            tools.append(tool)
+                            work.append(tool)
                 if not texts and not reasonings:
                     for item in data.get("content") or []:
                         if isinstance(item, dict):
@@ -719,6 +744,7 @@ def parse_opencode():
                                 piece = str(item.get("text") or "").strip()
                                 if piece:
                                     reasonings.append(piece)
+                                    work.append({"kind": "thought", "text": piece})
                 if texts or reasonings or tools:
                     result.append({
                         "id": str(mid),
@@ -726,6 +752,7 @@ def parse_opencode():
                         "text": "\n\n".join(texts).strip(),
                         "reasoning": "\n\n".join(reasonings).strip(),
                         "tools": tools,
+                        "work": work,
                         "time": timestamp,
                     })
     except Exception as exc:
@@ -801,6 +828,7 @@ def parse_claude():
             texts = []
             reasonings = []
             tools = []
+            work = []
             for block in content:
                 if not isinstance(block, dict):
                     continue
@@ -813,14 +841,17 @@ def parse_claude():
                     piece = block.get("thinking")
                     if isinstance(piece, str) and piece.strip():
                         reasonings.append(piece.strip())
+                        work.append({"kind": "thought", "text": piece.strip()})
                 elif btype == "tool_use":
                     name = str(block.get("name") or "tool")
                     tool = {
+                        "kind": "tool",
                         "name": name,
                         "status": "completed",
                         "detail": tool_detail(block.get("input")),
                     }
                     tools.append(tool)
+                    work.append(tool)
                     tid = str(block.get("id") or "")
                     if tid:
                         pending_tools[tid] = tool
@@ -834,6 +865,7 @@ def parse_claude():
                     "text": "\n\n".join(texts).strip(),
                     "reasoning": "\n\n".join(reasonings).strip(),
                     "tools": tools,
+                    "work": work,
                     "time": ts,
                 })
     return result
@@ -947,12 +979,14 @@ def parse_codex():
                     chunks.append(value.strip())
             if chunks:
                 counter[0] += 1
+                reasoning_text = "\n".join(chunks)
                 result.append({
                     "id": "codex-a%d" % counter[0],
                     "role": "assistant",
                     "text": "",
-                    "reasoning": "\n".join(chunks),
+                    "reasoning": reasoning_text,
                     "tools": [],
+                    "work": [{"kind": "thought", "text": reasoning_text}],
                     "time": ts,
                 })
         elif ptype in ("function_call", "custom_tool_call", "local_shell_call", "web_search_call"):
@@ -963,16 +997,19 @@ def parse_codex():
             if args is None:
                 args = payload.get("action")
             counter[0] += 1
+            tool = {
+                "kind": "tool",
+                "name": name,
+                "status": "completed",
+                "detail": tool_detail(args),
+            }
             result.append({
                 "id": "codex-a%d" % counter[0],
                 "role": "assistant",
                 "text": "",
                 "reasoning": "",
-                "tools": [{
-                    "name": name,
-                    "status": "completed",
-                    "detail": tool_detail(args),
-                }],
+                "tools": [tool],
+                "work": [tool],
                 "time": ts,
             })
     return result
@@ -1043,18 +1080,23 @@ def parse_antigravity():
             texts = []
             reasonings = []
             tools = []
+            work = []
             thinking = text_from(step.get("thinking"))
             if thinking.strip():
                 reasonings.append(thinking.strip())
+                work.append({"kind": "thought", "text": thinking.strip()})
             if content_text.strip():
                 texts.append(content_text.strip())
             for call in step.get("tool_calls") or []:
                 if isinstance(call, dict):
-                    tools.append({
+                    tool = {
+                        "kind": "tool",
                         "name": str(call.get("name") or "tool"),
                         "status": "completed",
                         "detail": tool_detail(call.get("args")),
-                    })
+                    }
+                    tools.append(tool)
+                    work.append(tool)
             if texts or reasonings or tools:
                 counter[0] += 1
                 result.append({
@@ -1063,6 +1105,7 @@ def parse_antigravity():
                     "text": "\n\n".join(texts).strip(),
                     "reasoning": "\n\n".join(reasonings).strip(),
                     "tools": tools,
+                    "work": work,
                     "time": ts,
                 })
     return result
@@ -1113,11 +1156,27 @@ struct OpenCodeConversationJson {
     #[serde(default)]
     tools: Vec<OpenCodeToolJson>,
     #[serde(default)]
+    work: Vec<OpenCodeWorkJson>,
+    #[serde(default)]
     time: Option<serde_json::Value>,
 }
 
 #[derive(serde::Deserialize)]
 struct OpenCodeToolJson {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    detail: String,
+}
+
+#[derive(serde::Deserialize)]
+struct OpenCodeWorkJson {
+    #[serde(default)]
+    kind: String,
+    #[serde(default)]
+    text: String,
     #[serde(default)]
     name: String,
     #[serde(default)]
@@ -1176,7 +1235,78 @@ pub fn parse_agent_conversation(
                 })
             })
             .collect::<Vec<_>>();
-        if text.is_empty() && reasoning.is_empty() && tool_calls.is_empty() {
+        let mut work_items = item
+            .work
+            .into_iter()
+            .filter_map(|work| {
+                let kind = work.kind.trim().to_ascii_lowercase();
+                match kind.as_str() {
+                    "thought" | "reasoning" => {
+                        let text = work.text.trim();
+                        if text.is_empty() {
+                            None
+                        } else {
+                            Some(AgentWorkItem {
+                                kind: "thought".to_owned(),
+                                text: text.to_owned(),
+                                tool_name: String::new(),
+                                tool_status: String::new(),
+                                tool_detail: String::new(),
+                            })
+                        }
+                    }
+                    "tool" => {
+                        let name = work.name.trim();
+                        if name.is_empty() {
+                            None
+                        } else {
+                            let status = if work.status.trim().is_empty() {
+                                "unknown".to_owned()
+                            } else {
+                                work.status.trim().to_owned()
+                            };
+                            Some(AgentWorkItem {
+                                kind: "tool".to_owned(),
+                                text: String::new(),
+                                tool_name: name.to_owned(),
+                                tool_status: status,
+                                tool_detail: work.detail.trim().to_owned(),
+                            })
+                        }
+                    }
+                    _ => None,
+                }
+            })
+            .collect::<Vec<_>>();
+        if work_items.is_empty() {
+            for thought in reasoning
+                .split("\n\n")
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                work_items.push(AgentWorkItem {
+                    kind: "thought".to_owned(),
+                    text: thought.to_owned(),
+                    tool_name: String::new(),
+                    tool_status: String::new(),
+                    tool_detail: String::new(),
+                });
+            }
+            for tool in &tool_calls {
+                work_items.push(AgentWorkItem {
+                    kind: "tool".to_owned(),
+                    text: String::new(),
+                    tool_name: tool.name.clone(),
+                    tool_status: tool.status.clone(),
+                    tool_detail: tool.detail.clone(),
+                });
+            }
+        }
+        if text.is_empty()
+            && reasoning.is_empty()
+            && tool_calls.is_empty()
+            && work_items.is_empty()
+        {
             continue;
         }
         let message = AgentConversationMessage {
@@ -1185,6 +1315,7 @@ pub fn parse_agent_conversation(
             text,
             reasoning,
             tool_calls,
+            work_items,
             timestamp_ms: timestamp_value(item.time.as_ref()),
         };
         if message.role == "assistant" {
@@ -1200,6 +1331,7 @@ pub fn parse_agent_conversation(
                         last.text = message.text;
                     }
                     last.tool_calls.extend(message.tool_calls);
+                    last.work_items.extend(message.work_items);
                     if last.timestamp_ms == 0 {
                         last.timestamp_ms = message.timestamp_ms;
                     }
@@ -1537,6 +1669,11 @@ mod tests {
         assert_eq!(messages[1].tool_calls[0].name, "shell");
         assert_eq!(messages[1].tool_calls[0].status, "completed");
         assert_eq!(messages[1].tool_calls[0].detail, "ls -la");
+        assert_eq!(messages[1].work_items.len(), 2);
+        assert_eq!(messages[1].work_items[0].kind, "thought");
+        assert_eq!(messages[1].work_items[0].text, "先检查");
+        assert_eq!(messages[1].work_items[1].kind, "tool");
+        assert_eq!(messages[1].work_items[1].tool_name, "shell");
         assert!(parse_agent_conversation("no markers", 20).is_err());
 
         for source in ["claude", "codex", "antigravity"] {
@@ -1571,6 +1708,30 @@ mod tests {
         assert_eq!(second.reasoning, "r4\n\nr5");
         assert_eq!(second.tool_calls.len(), 1);
         assert_eq!(second.tool_calls[0].name, "shell4");
+        let kinds: Vec<&str> = first
+            .work_items
+            .iter()
+            .map(|item| item.kind.as_str())
+            .collect();
+        assert_eq!(
+            kinds,
+            vec!["thought", "tool", "thought", "tool", "thought", "tool"]
+        );
+    }
+
+    #[test]
+    fn preserves_interleaved_work_items_in_reported_order() {
+        let output = "@@LATCH_CONVERSATION@@\n[{\"id\":\"a1\",\"role\":\"assistant\",\"text\":\"done\",\"reasoning\":\"legacy\",\"tools\":[],\"work\":[{\"kind\":\"thought\",\"text\":\"think-1\"},{\"kind\":\"tool\",\"name\":\"shell\",\"status\":\"completed\",\"detail\":\"ls\"},{\"kind\":\"thought\",\"text\":\"think-2\"}],\"time\":1}]\n@@LATCH_CONVERSATION_END@@";
+        let messages = parse_agent_conversation(output, 10).unwrap();
+        assert_eq!(messages.len(), 1);
+        let work = &messages[0].work_items;
+        assert_eq!(work.len(), 3);
+        assert_eq!(work[0].kind, "thought");
+        assert_eq!(work[0].text, "think-1");
+        assert_eq!(work[1].kind, "tool");
+        assert_eq!(work[1].tool_name, "shell");
+        assert_eq!(work[2].kind, "thought");
+        assert_eq!(work[2].text, "think-2");
     }
 
     #[test]

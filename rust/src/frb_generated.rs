@@ -1053,6 +1053,7 @@ impl SseDecode for crate::api::types::AgentConversationMessage {
         let mut var_text = <String>::sse_decode(deserializer);
         let mut var_reasoning = <String>::sse_decode(deserializer);
         let mut var_toolCalls = <Vec<crate::api::types::AgentToolCall>>::sse_decode(deserializer);
+        let mut var_workItems = <Vec<crate::api::types::AgentWorkItem>>::sse_decode(deserializer);
         let mut var_timestampMs = <i64>::sse_decode(deserializer);
         return crate::api::types::AgentConversationMessage {
             id: var_id,
@@ -1060,6 +1061,7 @@ impl SseDecode for crate::api::types::AgentConversationMessage {
             text: var_text,
             reasoning: var_reasoning,
             tool_calls: var_toolCalls,
+            work_items: var_workItems,
             timestamp_ms: var_timestampMs,
         };
     }
@@ -1146,6 +1148,24 @@ impl SseDecode for crate::api::types::AgentUiEvent {
                 unimplemented!("");
             }
         }
+    }
+}
+
+impl SseDecode for crate::api::types::AgentWorkItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <String>::sse_decode(deserializer);
+        let mut var_text = <String>::sse_decode(deserializer);
+        let mut var_toolName = <String>::sse_decode(deserializer);
+        let mut var_toolStatus = <String>::sse_decode(deserializer);
+        let mut var_toolDetail = <String>::sse_decode(deserializer);
+        return crate::api::types::AgentWorkItem {
+            kind: var_kind,
+            text: var_text,
+            tool_name: var_toolName,
+            tool_status: var_toolStatus,
+            tool_detail: var_toolDetail,
+        };
     }
 }
 
@@ -1307,6 +1327,18 @@ impl SseDecode for Vec<crate::api::types::AgentToolCall> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::types::AgentToolCall>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::types::AgentWorkItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::types::AgentWorkItem>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -1554,6 +1586,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::AgentConversationMessa
             self.text.into_into_dart().into_dart(),
             self.reasoning.into_into_dart().into_dart(),
             self.tool_calls.into_into_dart().into_dart(),
+            self.work_items.into_into_dart().into_dart(),
             self.timestamp_ms.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -1676,6 +1709,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::AgentUiEvent>
     for crate::api::types::AgentUiEvent
 {
     fn into_into_dart(self) -> crate::api::types::AgentUiEvent {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::AgentWorkItem {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.text.into_into_dart().into_dart(),
+            self.tool_name.into_into_dart().into_dart(),
+            self.tool_status.into_into_dart().into_dart(),
+            self.tool_detail.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::AgentWorkItem
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::AgentWorkItem>
+    for crate::api::types::AgentWorkItem
+{
+    fn into_into_dart(self) -> crate::api::types::AgentWorkItem {
         self
     }
 }
@@ -1939,6 +1996,7 @@ impl SseEncode for crate::api::types::AgentConversationMessage {
         <String>::sse_encode(self.text, serializer);
         <String>::sse_encode(self.reasoning, serializer);
         <Vec<crate::api::types::AgentToolCall>>::sse_encode(self.tool_calls, serializer);
+        <Vec<crate::api::types::AgentWorkItem>>::sse_encode(self.work_items, serializer);
         <i64>::sse_encode(self.timestamp_ms, serializer);
     }
 }
@@ -2003,6 +2061,17 @@ impl SseEncode for crate::api::types::AgentUiEvent {
                 unimplemented!("");
             }
         }
+    }
+}
+
+impl SseEncode for crate::api::types::AgentWorkItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.text, serializer);
+        <String>::sse_encode(self.tool_name, serializer);
+        <String>::sse_encode(self.tool_status, serializer);
+        <String>::sse_encode(self.tool_detail, serializer);
     }
 }
 
@@ -2128,6 +2197,16 @@ impl SseEncode for Vec<crate::api::types::AgentToolCall> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::types::AgentToolCall>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::types::AgentWorkItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::types::AgentWorkItem>::sse_encode(item, serializer);
         }
     }
 }

@@ -9,6 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'types.dart';
 
+// These functions are ignored because they are not marked as `pub`: `agent_exec_error`
+
 Future<HostKeyProbe> probeHostKey({required String host, required int port}) =>
     RustLib.instance.api.crateApiSessionProbeHostKey(host: host, port: port);
 

@@ -1241,4 +1241,98 @@ void main() {
     await tester.pump();
     expect(gateway.sentInputs.last.data, <int>[27, 91, 90]);
   });
+
+  testWidgets('raw terminal renders PTY chunks before decoder close', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+    await pumpAgent(tester);
+    await pumpUntil(tester, () => gateway.attachedAttachmentIds.isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const ValueKey<String>('agent-tab-terminal')));
+    await tester.pump();
+
+    final view = tester.widget<TerminalView>(find.byType(TerminalView));
+    gateway.emitAgentEvent(
+      AgentEventView(
+        kind: AgentEventKind.rawPtyChunk,
+        rawBytes: utf8.encode('terminal ready 中文'),
+      ),
+    );
+    await tester.pump();
+    final lines = view.terminal.buffer.lines;
+    final rendered = <String>[
+      for (var index = 0; index < lines.length; index++)
+        lines[index].getText().trimRight(),
+    ].join('\n');
+    expect(rendered, contains('terminal ready 中文'));
+  });
+
+  testWidgets('work process preserves chronological thought and tool order', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+    gateway.conversationMessages = const <AgentConversationMessageView>[
+      AgentConversationMessageView(
+        id: 'm-order',
+        role: 'assistant',
+        text: '完成',
+        workItems: <AgentWorkItemView>[
+          AgentWorkItemView.thought(text: '先思考第一步'),
+          AgentWorkItemView.tool(
+            toolCall: AgentToolCallView(
+              name: 'shell',
+              status: 'completed',
+              detail: 'ls',
+            ),
+          ),
+          AgentWorkItemView.thought(text: '再思考第二步'),
+          AgentWorkItemView.tool(
+            toolCall: AgentToolCallView(
+              name: 'read',
+              status: 'completed',
+              detail: 'cat',
+            ),
+          ),
+        ],
+        toolCalls: <AgentToolCallView>[
+          AgentToolCallView(name: 'shell', status: 'completed', detail: 'ls'),
+          AgentToolCallView(name: 'read', status: 'completed', detail: 'cat'),
+        ],
+        timestampMs: 100,
+      ),
+    ];
+    await pumpAgent(
+      tester,
+      storedValues: <String, String>{
+        'latch.settings.v1': jsonEncode(<String, Object>{
+          'showAgentWorkProcess': true,
+          'collapseAgentWorkProcess': false,
+        }),
+      },
+    );
+    await pumpUntil(
+      tester,
+      () => find
+          .byKey(const ValueKey<String>('agent-work-list-m-order'))
+          .evaluate()
+          .isNotEmpty,
+    );
+
+    final thought0 = tester.getTopLeft(
+      find.byKey(const ValueKey<String>('agent-work-thought-m-order-0')),
+    );
+    final tool0 = tester.getTopLeft(
+      find.byKey(const ValueKey<String>('agent-work-tool-m-order-0')),
+    );
+    final thought1 = tester.getTopLeft(
+      find.byKey(const ValueKey<String>('agent-work-thought-m-order-1')),
+    );
+    final tool1 = tester.getTopLeft(
+      find.byKey(const ValueKey<String>('agent-work-tool-m-order-1')),
+    );
+    expect(thought0.dy, lessThan(tool0.dy));
+    expect(tool0.dy, lessThan(thought1.dy));
+    expect(thought1.dy, lessThan(tool1.dy));
+  });
 }

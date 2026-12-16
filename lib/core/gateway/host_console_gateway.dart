@@ -201,6 +201,44 @@ class AgentToolCallView {
   final String detail;
 }
 
+enum AgentWorkItemKind { thought, tool }
+
+class AgentWorkItemView {
+  const AgentWorkItemView.thought({required this.text})
+    : kind = AgentWorkItemKind.thought,
+      toolCall = null;
+
+  const AgentWorkItemView.tool({required this.toolCall})
+    : kind = AgentWorkItemKind.tool,
+      text = '';
+
+  factory AgentWorkItemView.fromBridge(frb_types.AgentWorkItem item) {
+    final kind = item.kind.trim().toLowerCase();
+    if (kind == 'tool') {
+      return AgentWorkItemView.tool(
+        toolCall: AgentToolCallView(
+          name: item.toolName,
+          status: item.toolStatus,
+          detail: item.toolDetail,
+        ),
+      );
+    }
+    return AgentWorkItemView.thought(text: item.text);
+  }
+
+  final AgentWorkItemKind kind;
+  final String text;
+  final AgentToolCallView? toolCall;
+}
+
+List<String> _splitReasoningThoughts(String reasoning) {
+  return reasoning
+      .split(RegExp(r'\n\s*\n'))
+      .map((item) => item.trim())
+      .where((item) => item.isNotEmpty)
+      .toList(growable: false);
+}
+
 class AgentConversationMessageView {
   const AgentConversationMessageView({
     required this.id,
@@ -208,6 +246,7 @@ class AgentConversationMessageView {
     required this.text,
     this.reasoning = '',
     required this.toolCalls,
+    this.workItems = const <AgentWorkItemView>[],
     required this.timestampMs,
   });
 
@@ -222,6 +261,9 @@ class AgentConversationMessageView {
       toolCalls: message.toolCalls
           .map(AgentToolCallView.fromBridge)
           .toList(growable: false),
+      workItems: message.workItems
+          .map(AgentWorkItemView.fromBridge)
+          .toList(growable: false),
       timestampMs: message.timestampMs.toInt(),
     );
   }
@@ -231,9 +273,21 @@ class AgentConversationMessageView {
   final String text;
   final String reasoning;
   final List<AgentToolCallView> toolCalls;
+  final List<AgentWorkItemView> workItems;
   final int timestampMs;
 
   bool get isUser => role == 'user';
+
+  List<AgentWorkItemView> get orderedWorkItems {
+    if (workItems.isNotEmpty) {
+      return workItems;
+    }
+    return <AgentWorkItemView>[
+      for (final thought in _splitReasoningThoughts(reasoning))
+        AgentWorkItemView.thought(text: thought),
+      for (final tool in toolCalls) AgentWorkItemView.tool(toolCall: tool),
+    ];
+  }
 }
 
 class AgentEnvironmentView {

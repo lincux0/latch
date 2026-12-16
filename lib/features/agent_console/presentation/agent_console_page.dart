@@ -2074,7 +2074,7 @@ class _WorkProcessSection extends StatelessWidget {
       (tool) => _toolStatusVisual(tool.status, colors).$2 == '运行中',
     );
     final toolCount = message.toolCalls.length;
-    final thoughts = _splitThoughts(message.reasoning);
+    final workItems = message.orderedWorkItems;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -2136,59 +2136,52 @@ class _WorkProcessSection extends StatelessWidget {
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                if (thoughts.isNotEmpty)
-                  Column(
-                    key: ValueKey<String>('agent-work-reasoning-${message.id}'),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      for (var index = 0; index < thoughts.length; index++)
-                        _ThinkingTile(
-                          key: ValueKey<String>(
-                            'agent-work-thought-${message.id}-$index',
-                          ),
-                          text: thoughts[index],
-                          detailKey: ValueKey<String>(
-                            'agent-work-thought-detail-${message.id}-$index',
-                          ),
-                        ),
-                    ],
-                  ),
-                if (message.toolCalls.isNotEmpty)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      for (
-                        var index = 0;
-                        index < message.toolCalls.length;
-                        index++
-                      )
-                        _ToolCallTile(
-                          key: ValueKey<String>(
-                            'agent-work-tool-${message.id}-$index',
-                          ),
-                          tool: message.toolCalls[index],
-                          detailKey: ValueKey<String>(
-                            'agent-work-tool-detail-${message.id}-$index',
-                          ),
-                        ),
-                    ],
-                  ),
-              ],
+              children: _buildWorkTiles(message.id, workItems),
             ),
           ),
         ],
       ],
     );
   }
-}
 
-List<String> _splitThoughts(String reasoning) {
-  return reasoning
-      .split(RegExp(r'\n\s*\n'))
-      .map((item) => item.trim())
-      .where((item) => item.isNotEmpty)
-      .toList(growable: false);
+  List<Widget> _buildWorkTiles(
+    String messageId,
+    List<AgentWorkItemView> items,
+  ) {
+    final tiles = <Widget>[];
+    var thoughtIndex = 0;
+    var toolIndex = 0;
+    for (final item in items) {
+      if (item.kind == AgentWorkItemKind.thought) {
+        final index = thoughtIndex++;
+        tiles.add(
+          _ThinkingTile(
+            key: ValueKey<String>('agent-work-thought-$messageId-$index'),
+            text: item.text,
+            detailKey: ValueKey<String>(
+              'agent-work-thought-detail-$messageId-$index',
+            ),
+          ),
+        );
+      } else {
+        final tool = item.toolCall;
+        if (tool == null) {
+          continue;
+        }
+        final index = toolIndex++;
+        tiles.add(
+          _ToolCallTile(
+            key: ValueKey<String>('agent-work-tool-$messageId-$index'),
+            tool: tool,
+            detailKey: ValueKey<String>(
+              'agent-work-tool-detail-$messageId-$index',
+            ),
+          ),
+        );
+      }
+    }
+    return tiles;
+  }
 }
 
 String _reasoningPreview(String raw) {

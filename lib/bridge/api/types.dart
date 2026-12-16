@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `zeroize`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `zeroize`
 
 class AgentConversationMessage {
   final String id;
@@ -17,6 +17,7 @@ class AgentConversationMessage {
   final String text;
   final String reasoning;
   final List<AgentToolCall> toolCalls;
+  final List<AgentWorkItem> workItems;
   final PlatformInt64 timestampMs;
 
   const AgentConversationMessage({
@@ -25,6 +26,7 @@ class AgentConversationMessage {
     required this.text,
     required this.reasoning,
     required this.toolCalls,
+    required this.workItems,
     required this.timestampMs,
   });
 
@@ -35,6 +37,7 @@ class AgentConversationMessage {
       text.hashCode ^
       reasoning.hashCode ^
       toolCalls.hashCode ^
+      workItems.hashCode ^
       timestampMs.hashCode;
 
   @override
@@ -47,6 +50,7 @@ class AgentConversationMessage {
           text == other.text &&
           reasoning == other.reasoning &&
           toolCalls == other.toolCalls &&
+          workItems == other.workItems &&
           timestampMs == other.timestampMs;
 }
 
@@ -149,6 +153,41 @@ sealed class AgentUiEvent with _$AgentUiEvent {
     required String summary,
     required String diff,
   }) = AgentUiEvent_OutputSummary;
+}
+
+class AgentWorkItem {
+  final String kind;
+  final String text;
+  final String toolName;
+  final String toolStatus;
+  final String toolDetail;
+
+  const AgentWorkItem({
+    required this.kind,
+    required this.text,
+    required this.toolName,
+    required this.toolStatus,
+    required this.toolDetail,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      text.hashCode ^
+      toolName.hashCode ^
+      toolStatus.hashCode ^
+      toolDetail.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AgentWorkItem &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          text == other.text &&
+          toolName == other.toolName &&
+          toolStatus == other.toolStatus &&
+          toolDetail == other.toolDetail;
 }
 
 class AuthPayload {

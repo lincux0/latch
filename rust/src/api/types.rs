@@ -86,12 +86,22 @@ pub struct AgentToolCall {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentWorkItem {
+    pub kind: String,
+    pub text: String,
+    pub tool_name: String,
+    pub tool_status: String,
+    pub tool_detail: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentConversationMessage {
     pub id: String,
     pub role: String,
     pub text: String,
     pub reasoning: String,
     pub tool_calls: Vec<AgentToolCall>,
+    pub work_items: Vec<AgentWorkItem>,
     pub timestamp_ms: i64,
 }
 

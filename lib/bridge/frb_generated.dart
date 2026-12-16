@@ -1074,15 +1074,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AgentConversationMessage dco_decode_agent_conversation_message(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return AgentConversationMessage(
       id: dco_decode_String(arr[0]),
       role: dco_decode_String(arr[1]),
       text: dco_decode_String(arr[2]),
       reasoning: dco_decode_String(arr[3]),
       toolCalls: dco_decode_list_agent_tool_call(arr[4]),
-      timestampMs: dco_decode_i_64(arr[5]),
+      workItems: dco_decode_list_agent_work_item(arr[5]),
+      timestampMs: dco_decode_i_64(arr[6]),
     );
   }
 
@@ -1152,6 +1153,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       default:
         throw Exception("unreachable");
     }
+  }
+
+  @protected
+  AgentWorkItem dco_decode_agent_work_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return AgentWorkItem(
+      kind: dco_decode_String(arr[0]),
+      text: dco_decode_String(arr[1]),
+      toolName: dco_decode_String(arr[2]),
+      toolStatus: dco_decode_String(arr[3]),
+      toolDetail: dco_decode_String(arr[4]),
+    );
   }
 
   @protected
@@ -1291,6 +1307,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<AgentToolCall> dco_decode_list_agent_tool_call(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_agent_tool_call).toList();
+  }
+
+  @protected
+  List<AgentWorkItem> dco_decode_list_agent_work_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_agent_work_item).toList();
   }
 
   @protected
@@ -1452,6 +1474,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_text = sse_decode_String(deserializer);
     var var_reasoning = sse_decode_String(deserializer);
     var var_toolCalls = sse_decode_list_agent_tool_call(deserializer);
+    var var_workItems = sse_decode_list_agent_work_item(deserializer);
     var var_timestampMs = sse_decode_i_64(deserializer);
     return AgentConversationMessage(
       id: var_id,
@@ -1459,6 +1482,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       text: var_text,
       reasoning: var_reasoning,
       toolCalls: var_toolCalls,
+      workItems: var_workItems,
       timestampMs: var_timestampMs,
     );
   }
@@ -1533,6 +1557,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       default:
         throw UnimplementedError('');
     }
+  }
+
+  @protected
+  AgentWorkItem sse_decode_agent_work_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_String(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    var var_toolName = sse_decode_String(deserializer);
+    var var_toolStatus = sse_decode_String(deserializer);
+    var var_toolDetail = sse_decode_String(deserializer);
+    return AgentWorkItem(
+      kind: var_kind,
+      text: var_text,
+      toolName: var_toolName,
+      toolStatus: var_toolStatus,
+      toolDetail: var_toolDetail,
+    );
   }
 
   @protected
@@ -1702,6 +1743,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <AgentToolCall>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_agent_tool_call(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<AgentWorkItem> sse_decode_list_agent_work_item(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <AgentWorkItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_agent_work_item(deserializer));
     }
     return ans_;
   }
@@ -1920,6 +1975,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.text, serializer);
     sse_encode_String(self.reasoning, serializer);
     sse_encode_list_agent_tool_call(self.toolCalls, serializer);
+    sse_encode_list_agent_work_item(self.workItems, serializer);
     sse_encode_i_64(self.timestampMs, serializer);
   }
 
@@ -1981,6 +2037,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(summary, serializer);
         sse_encode_String(diff, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_agent_work_item(
+    AgentWorkItem self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.kind, serializer);
+    sse_encode_String(self.text, serializer);
+    sse_encode_String(self.toolName, serializer);
+    sse_encode_String(self.toolStatus, serializer);
+    sse_encode_String(self.toolDetail, serializer);
   }
 
   @protected
@@ -2125,6 +2194,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_agent_tool_call(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_agent_work_item(
+    List<AgentWorkItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_agent_work_item(item, serializer);
     }
   }
 
