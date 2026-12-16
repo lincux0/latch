@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  APP_VERSION_NAME: "1.1.5"
+  APP_VERSION_NAME: "1.1.6"
 
 concurrency:
   group: android-ci-${{ github.ref }}
