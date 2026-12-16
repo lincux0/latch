@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="latchGrad" x1="149" y1="149" x2="363" y2="363" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <linearGradient id="promptGrad" x1="240" y1="152" x2="330" y2="288" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#0D9488" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(256 256) scale(1.1) translate(-256 -256)"
+     fill="none" stroke-width="46" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 149 149 V 315 A 48 48 0 0 0 197 363 H 363" stroke="url(#latchGrad)" />
+    <path d="M 240 152 L 330 220 L 240 288" stroke="url(#promptGrad)" />
+  </g>
+</svg>
