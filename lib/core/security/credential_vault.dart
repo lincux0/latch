@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'biometric_authenticator.dart';
@@ -51,23 +52,70 @@ class CredentialVault {
     this.requireBiometric = true,
   });
 
-  static const String _keyPrefix = 'latch.credential.v1.';
+  static const String _legacyKeyPrefix = 'latch.credential.v1.';
+  static const String _versionedKeyPrefix = 'latch.credential.v2.';
+  static const String _cleanupKey = 'latch.credential.cleanup.v1';
 
   final SecureKeyValueStore _storage;
   final BiometricAuthenticator _biometrics;
   final bool requireBiometric;
 
-  String _key(String hostId) => '$_keyPrefix$hostId';
+  static int _referenceSequence = 0;
 
-  Future<void> saveCredential(String hostId, HostCredential credential) {
-    return _storage.write(_key(hostId), jsonEncode(credential.toJson()));
+  String newReference() {
+    _referenceSequence++;
+    return '${DateTime.now().microsecondsSinceEpoch}-$_referenceSequence';
+  }
+
+  String _key(String hostId, String? reference) {
+    if (reference == null || reference.isEmpty) {
+      return '$_legacyKeyPrefix$hostId';
+    }
+    return '$_versionedKeyPrefix$hostId.$reference';
+  }
+
+  Future<void> saveCredential(
+    String hostId,
+    HostCredential credential, {
+    String? reference,
+  }) {
+    return _storage.write(
+      _key(hostId, reference),
+      jsonEncode(credential.toJson()),
+    );
+  }
+
+  Future<bool> hasLegacyCredential(String hostId) {
+    return _storage.containsKey('$_legacyKeyPrefix$hostId');
+  }
+
+  Future<bool> hasCredential(String hostId, {String? reference}) {
+    return _storage.containsKey(_key(hostId, reference));
+  }
+
+  Future<bool> copyLegacyCredentialToReference(
+    String hostId,
+    String reference,
+  ) async {
+    final legacyKey = _key(hostId, null);
+    final raw = await _storage.read(legacyKey);
+    if (raw == null) {
+      return false;
+    }
+    await _storage.write(_key(hostId, reference), raw);
+    return true;
+  }
+
+  Future<void> deleteLegacyCredential(String hostId) {
+    return _storage.delete(_key(hostId, null));
   }
 
   Future<HostCredential?> readCredential(
     String hostId, {
     String reason = '验证身份以读取主机凭证',
+    String? reference,
   }) async {
-    final key = _key(hostId);
+    final key = _key(hostId, reference);
     if (!await _storage.containsKey(key)) {
       return null;
     }
@@ -88,10 +136,11 @@ class CredentialVault {
   Future<Map<String, HostCredential>> readCredentials(
     Iterable<String> hostIds, {
     String reason = '验证身份以读取主机凭证',
+    Map<String, String?>? references,
   }) async {
     final existingKeys = <String, String>{};
     for (final hostId in hostIds) {
-      final key = _key(hostId);
+      final key = _key(hostId, references?[hostId]);
       if (await _storage.containsKey(key)) {
         existingKeys[hostId] = key;
       }
@@ -120,7 +169,63 @@ class CredentialVault {
     return credentials;
   }
 
-  Future<void> deleteCredential(String hostId) => _storage.delete(_key(hostId));
+  Future<void> deleteCredential(String hostId, {String? reference}) {
+    return _storage.delete(_key(hostId, reference));
+  }
+
+  Future<void> deleteCredentialBestEffort(
+    String hostId, {
+    String? reference,
+  }) async {
+    final key = _key(hostId, reference);
+    try {
+      await _storage.delete(key);
+    } catch (_) {
+      await _queuePendingDeletion(key);
+    }
+  }
+
+  Future<void> _queuePendingDeletion(String key) async {
+    final pending = await _readPendingDeletions();
+    if (!pending.contains(key)) {
+      pending.add(key);
+    }
+    await _storage.write(_cleanupKey, jsonEncode(pending));
+  }
+
+  Future<List<String>> _readPendingDeletions() async {
+    final raw = await _storage.read(_cleanupKey);
+    if (raw == null || raw.isEmpty) {
+      return <String>[];
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List<dynamic>) {
+        return decoded.whereType<String>().toList();
+      }
+    } catch (_) {}
+    return <String>[];
+  }
+
+  Future<void> retryPendingDeletions() async {
+    final pending = await _readPendingDeletions();
+    if (pending.isEmpty) {
+      return;
+    }
+    final remaining = <String>[];
+    for (final key in pending) {
+      try {
+        await _storage.delete(key);
+      } catch (_) {
+        remaining.add(key);
+      }
+    }
+    if (remaining.isEmpty) {
+      await _storage.delete(_cleanupKey);
+    } else {
+      await _storage.write(_cleanupKey, jsonEncode(remaining));
+    }
+  }
 
   Future<bool> biometricsAvailable() => _biometrics.isAvailable();
 }

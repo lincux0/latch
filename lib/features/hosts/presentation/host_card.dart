@@ -19,6 +19,7 @@ class HostCard extends ConsumerWidget {
     required this.onOpen,
     required this.onEdit,
     required this.onDelete,
+    this.busy = false,
   });
 
   final HostProfile host;
@@ -28,6 +29,7 @@ class HostCard extends ConsumerWidget {
   final VoidCallback onOpen;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final bool busy;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

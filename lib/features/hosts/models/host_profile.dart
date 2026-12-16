@@ -9,6 +9,7 @@ class HostProfile {
     required this.username,
     this.osTag = 'Linux',
     this.knownFingerprint,
+    this.credentialRef,
   });
 
   final String id;
@@ -18,6 +19,7 @@ class HostProfile {
   final String username;
   final String osTag;
   final String? knownFingerprint;
+  final String? credentialRef;
 
   String get endpoint => '$host:$port';
 
@@ -28,6 +30,7 @@ class HostProfile {
     String? username,
     String? osTag,
     Object? knownFingerprint = _unset,
+    Object? credentialRef = _unset,
   }) {
     return HostProfile(
       id: id,
@@ -39,18 +42,22 @@ class HostProfile {
       knownFingerprint: identical(knownFingerprint, _unset)
           ? this.knownFingerprint
           : knownFingerprint as String?,
+      credentialRef: identical(credentialRef, _unset)
+          ? this.credentialRef
+          : credentialRef as String?,
     );
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'name': name,
-        'host': host,
-        'port': port,
-        'username': username,
-        'osTag': osTag,
-        'knownFingerprint': knownFingerprint,
-      };
+    'id': id,
+    'name': name,
+    'host': host,
+    'port': port,
+    'username': username,
+    'osTag': osTag,
+    'knownFingerprint': knownFingerprint,
+    'credentialRef': credentialRef,
+  };
 
   factory HostProfile.fromJson(Map<String, dynamic> json) {
     return HostProfile(
@@ -61,6 +68,7 @@ class HostProfile {
       username: json['username'] as String,
       osTag: json['osTag'] as String? ?? 'Linux',
       knownFingerprint: json['knownFingerprint'] as String?,
+      credentialRef: json['credentialRef'] as String?,
     );
   }
 }

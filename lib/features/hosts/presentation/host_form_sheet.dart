@@ -79,6 +79,7 @@ class _HostFormSheetState extends State<HostFormSheet> {
           ? 'Linux'
           : _osTagController.text.trim(),
       knownFingerprint: endpointChanged ? null : existing?.knownFingerprint,
+      credentialRef: existing?.credentialRef,
     );
     final secret = _secretController.text;
     HostCredential? credential;

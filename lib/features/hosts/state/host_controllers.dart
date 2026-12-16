@@ -23,9 +23,86 @@ final hostListProvider =
     );
 
 class HostListController extends AsyncNotifier<List<HostProfile>> {
+  Future<void> _mutationTail = Future<void>.value();
+
   @override
-  Future<List<HostProfile>> build() {
-    return ref.read(hostRepositoryProvider).loadHosts();
+  Future<List<HostProfile>> build() async {
+    final vault = ref.read(credentialVaultProvider);
+    try {
+      await vault.retryPendingDeletions();
+    } catch (_) {
+      // Cleanup is best-effort; credential access remains keyed by profile ref.
+    }
+    final hosts = await ref.read(hostRepositoryProvider).loadHosts();
+    return _migrateLegacyCredentials(hosts);
+  }
+
+  Future<List<HostProfile>> _migrateLegacyCredentials(
+    List<HostProfile> hosts,
+  ) async {
+    final vault = ref.read(credentialVaultProvider);
+    final legacyIds = <String>[];
+    for (final host in hosts) {
+      if (host.credentialRef != null) {
+        continue;
+      }
+      try {
+        if (await vault.hasLegacyCredential(host.id)) {
+          legacyIds.add(host.id);
+        }
+      } catch (_) {
+        return hosts;
+      }
+    }
+    if (legacyIds.isEmpty) {
+      return hosts;
+    }
+    final repository = ref.read(hostRepositoryProvider);
+    final updated = [...hosts];
+    final prepared = <({String hostId, String reference})>[];
+    try {
+      await repository.backupCurrentHostsForMigration();
+      for (final hostId in legacyIds) {
+        final reference = vault.newReference();
+        if (!await vault.copyLegacyCredentialToReference(hostId, reference)) {
+          continue;
+        }
+        prepared.add((hostId: hostId, reference: reference));
+        final index = updated.indexWhere((host) => host.id == hostId);
+        if (index >= 0) {
+          updated[index] = updated[index].copyWith(credentialRef: reference);
+        }
+      }
+      if (prepared.isEmpty) {
+        return hosts;
+      }
+      await repository.saveHosts(updated);
+    } catch (_) {
+      for (final item in prepared) {
+        try {
+          await vault.deleteCredential(item.hostId, reference: item.reference);
+        } catch (_) {}
+      }
+      return hosts;
+    }
+    for (final item in prepared) {
+      try {
+        await vault.deleteLegacyCredential(item.hostId);
+      } catch (_) {}
+    }
+    return updated;
+  }
+
+  Future<T> _enqueue<T>(Future<T> Function() operation) {
+    final completer = Completer<T>();
+    _mutationTail = _mutationTail.then((_) async {
+      try {
+        completer.complete(await operation());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
   }
 
   List<HostProfile> _loadedHosts() {
@@ -39,58 +116,143 @@ class HostListController extends AsyncNotifier<List<HostProfile>> {
   Future<void> saveHost({
     required HostProfile profile,
     HostCredential? credential,
-  }) async {
-    final loadedHosts = _loadedHosts();
-    final repository = ref.read(hostRepositoryProvider);
-    if (credential != null) {
-      await ref
-          .read(credentialVaultProvider)
-          .saveCredential(profile.id, credential);
-    }
-    final hosts = [...loadedHosts];
-    final index = hosts.indexWhere((host) => host.id == profile.id);
-    if (index >= 0) {
-      hosts[index] = profile;
-    } else {
-      hosts.add(profile);
-    }
-    await repository.saveHosts(hosts);
-    if (ref.mounted) {
-      state = AsyncData(hosts);
-    }
+  }) {
+    return _enqueue(() async {
+      if (!ref.mounted) {
+        throw StateError('主机控制器已释放');
+      }
+      final hosts = [..._loadedHosts()];
+      final repository = ref.read(hostRepositoryProvider);
+      final vault = ref.read(credentialVaultProvider);
+      final index = hosts.indexWhere((host) => host.id == profile.id);
+      final existing = index >= 0 ? hosts[index] : null;
+      var nextProfile = profile;
+      if (existing != null) {
+        final endpointChanged =
+            existing.host != profile.host || existing.port != profile.port;
+        if (!endpointChanged &&
+            profile.knownFingerprint == null &&
+            existing.knownFingerprint != null) {
+          nextProfile = nextProfile.copyWith(
+            knownFingerprint: existing.knownFingerprint,
+          );
+        } else if (endpointChanged &&
+            profile.knownFingerprint == existing.knownFingerprint) {
+          nextProfile = nextProfile.copyWith(knownFingerprint: null);
+        }
+      }
+      String? newReference;
+      if (credential != null) {
+        newReference = vault.newReference();
+        await vault.saveCredential(
+          profile.id,
+          credential,
+          reference: newReference,
+        );
+        nextProfile = nextProfile.copyWith(credentialRef: newReference);
+      } else if (existing != null) {
+        nextProfile = nextProfile.copyWith(
+          credentialRef: existing.credentialRef,
+        );
+      }
+      if (index >= 0) {
+        hosts[index] = nextProfile;
+      } else {
+        hosts.add(nextProfile);
+      }
+      try {
+        await repository.saveHosts(hosts);
+      } catch (error) {
+        if (newReference != null) {
+          try {
+            await vault.deleteCredential(profile.id, reference: newReference);
+          } catch (_) {
+            try {
+              await vault.deleteCredentialBestEffort(
+                profile.id,
+                reference: newReference,
+              );
+            } catch (_) {}
+          }
+        }
+        rethrow;
+      }
+      if (ref.mounted) {
+        state = AsyncData(hosts);
+      }
+      if (newReference != null && existing != null) {
+        try {
+          await vault.deleteCredentialBestEffort(
+            profile.id,
+            reference: existing.credentialRef,
+          );
+        } catch (_) {
+          // The new host list is already committed; orphan cleanup can retry later.
+        }
+      }
+    });
   }
 
-  Future<void> deleteHost(String hostId) async {
-    final loadedHosts = _loadedHosts();
-    await ref.read(credentialVaultProvider).deleteCredential(hostId);
-    final hosts = loadedHosts
-        .where((host) => host.id != hostId)
-        .toList(growable: false);
-    await ref.read(hostRepositoryProvider).saveHosts(hosts);
-    if (ref.mounted) {
-      state = AsyncData(hosts);
-    }
+  Future<void> deleteHost(String hostId) {
+    return _enqueue(() async {
+      if (!ref.mounted) {
+        throw StateError('主机控制器已释放');
+      }
+      final loadedHosts = _loadedHosts();
+      final existing = loadedHosts.cast<HostProfile?>().firstWhere(
+        (host) => host?.id == hostId,
+        orElse: () => null,
+      );
+      if (existing == null) {
+        return;
+      }
+      final hosts = loadedHosts
+          .where((host) => host.id != hostId)
+          .toList(growable: false);
+      await ref.read(hostRepositoryProvider).saveHosts(hosts);
+      if (ref.mounted) {
+        state = AsyncData(hosts);
+      }
+      final vault = ref.read(credentialVaultProvider);
+      try {
+        await vault.deleteCredentialBestEffort(
+          hostId,
+          reference: existing.credentialRef,
+        );
+        if (existing.credentialRef != null) {
+          await vault.deleteCredentialBestEffort(hostId);
+        }
+      } catch (_) {
+        // Host removal is already committed; queued cleanup retries next load.
+      }
+    });
   }
 
   Future<bool> trustFingerprint(
     String hostId,
     String fingerprint, {
     String? expectedEndpoint,
-  }) async {
-    final hosts = [..._loadedHosts()];
-    final index = hosts.indexWhere((host) => host.id == hostId);
-    if (index < 0) {
-      return false;
-    }
-    if (expectedEndpoint != null && hosts[index].endpoint != expectedEndpoint) {
-      return false;
-    }
-    hosts[index] = hosts[index].copyWith(knownFingerprint: fingerprint);
-    await ref.read(hostRepositoryProvider).saveHosts(hosts);
-    if (ref.mounted) {
-      state = AsyncData(hosts);
-    }
-    return true;
+  }) {
+    return _enqueue(() async {
+      if (!ref.mounted) {
+        return false;
+      }
+      final hosts = [..._loadedHosts()];
+      final index = hosts.indexWhere((host) => host.id == hostId);
+      if (index < 0) {
+        return false;
+      }
+      if (expectedEndpoint != null &&
+          hosts[index].endpoint != expectedEndpoint) {
+        return false;
+      }
+      hosts[index] = hosts[index].copyWith(knownFingerprint: fingerprint);
+      await ref.read(hostRepositoryProvider).saveHosts(hosts);
+      if (ref.mounted) {
+        state = AsyncData(hosts);
+      }
+      return true;
+    });
   }
 }
 
@@ -284,10 +446,23 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
     return (host.copyWith(knownFingerprint: fingerprint), null);
   }
 
+  HostProfile _resolveStoredHost(HostProfile host) {
+    final stored = ref.read(hostListProvider).value;
+    if (stored != null) {
+      for (final candidate in stored) {
+        if (candidate.id == host.id) {
+          return candidate;
+        }
+      }
+    }
+    return host;
+  }
+
   Future<HostConnectionResult> connect(
-    HostProfile host, {
+    HostProfile hostProfile, {
     HostKeyConfirmation? confirmHostKey,
   }) async {
+    final host = _resolveStoredHost(hostProfile);
     final existing = runtimeFor(host.id);
     if (existing.status.phase == HostConnectionPhase.connecting ||
         existing.status.phase == HostConnectionPhase.reconnecting) {
@@ -327,7 +502,11 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
     try {
       credential = await ref
           .read(credentialVaultProvider)
-          .readCredential(host.id, reason: '验证身份以连接 ${host.name}');
+          .readCredential(
+            host.id,
+            reason: '验证身份以连接 ${host.name}',
+            reference: host.credentialRef,
+          );
     } catch (error) {
       if (!_isCurrent(host.id, generation)) {
         return _cancelledResult();
@@ -349,9 +528,10 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
   }
 
   Future<HostBulkConnectResult> connectAll(
-    List<HostProfile> hosts, {
+    List<HostProfile> hostProfiles, {
     HostKeyConfirmation? confirmHostKey,
   }) async {
+    final hosts = hostProfiles.map(_resolveStoredHost).toList(growable: false);
     final pending = <HostProfile>[];
     var alreadyConnected = 0;
     for (final host in hosts) {
@@ -424,6 +604,10 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
           .readCredentials(
             prepared.map((item) => item.host.id),
             reason: '验证身份以连接全部 VPS',
+            references: <String, String?>{
+              for (final item in prepared)
+                item.host.id: item.host.credentialRef,
+            },
           );
     } catch (error) {
       for (final item in prepared) {

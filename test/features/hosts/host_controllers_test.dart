@@ -69,9 +69,10 @@ void main() {
       await controller.saveHost(profile: host, credential: credential);
       expect(container.read(hostListProvider).value!.single.name, '东京生产');
 
+      final savedHost = container.read(hostListProvider).value!.single;
       final savedCredential = await container
           .read(credentialVaultProvider)
-          .readCredential(host.id);
+          .readCredential(host.id, reference: savedHost.credentialRef);
       expect(savedCredential?.secret, 'super-secret');
       expect(biometrics.authenticateCalls, 1);
 

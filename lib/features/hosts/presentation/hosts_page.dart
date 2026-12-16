@@ -29,6 +29,7 @@ class HostsPage extends ConsumerStatefulWidget {
 class _HostsPageState extends ConsumerState<HostsPage> {
   bool _connectingAll = false;
   bool _autoConnectStarted = false;
+  final Set<String> _busyHostIds = <String>{};
 
   @override
   void initState() {
@@ -209,6 +210,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
             return HostCard(
               host: host,
               runtime: runtime,
+              busy: _busyHostIds.contains(host.id),
               onConnect: () => _quickConnect(host, runtime),
               onDisconnect: () =>
                   ref.read(hostConnectionProvider.notifier).disconnect(host.id),
@@ -235,7 +237,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
 
   Future<void> _connectAll({bool automatic = false}) async {
     final hosts = ref.read(hostListProvider).value ?? const <HostProfile>[];
-    if (hosts.isEmpty || _connectingAll) {
+    if (hosts.isEmpty || _connectingAll || _busyHostIds.isNotEmpty) {
       return;
     }
     setState(() => _connectingAll = true);
@@ -275,6 +277,9 @@ class _HostsPageState extends ConsumerState<HostsPage> {
   }
 
   Future<void> _openForm({HostProfile? host}) async {
+    if (host != null && _busyHostIds.contains(host.id)) {
+      return;
+    }
     final submission = await AppBottomSheet.show<HostFormSubmission>(
       context: context,
       title: host == null ? '添加主机' : '编辑主机',
@@ -284,31 +289,39 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     if (submission == null || !mounted) {
       return;
     }
-    if (host != null && _connectionChanged(host, submission)) {
+    final hostId = submission.profile.id;
+    setState(() => _busyHostIds.add(hostId));
+    try {
+      if (host != null && _connectionChanged(host, submission)) {
+        try {
+          await ref
+              .read(hostConnectionProvider.notifier)
+              .disconnect(host.id, requireClosed: true);
+        } catch (error) {
+          if (mounted) {
+            _showError('关闭旧连接失败，未保存修改：$error');
+          }
+          return;
+        }
+        if (!mounted) {
+          return;
+        }
+      }
       try {
         await ref
-            .read(hostConnectionProvider.notifier)
-            .disconnect(host.id, requireClosed: true);
+            .read(hostListProvider.notifier)
+            .saveHost(
+              profile: submission.profile,
+              credential: submission.credential,
+            );
       } catch (error) {
         if (mounted) {
-          _showError('关闭旧连接失败，未保存修改：$error');
+          _showError('保存主机失败：$error');
         }
-        return;
       }
-      if (!mounted) {
-        return;
-      }
-    }
-    try {
-      await ref
-          .read(hostListProvider.notifier)
-          .saveHost(
-            profile: submission.profile,
-            credential: submission.credential,
-          );
-    } catch (error) {
+    } finally {
       if (mounted) {
-        _showError('保存主机失败：$error');
+        setState(() => _busyHostIds.remove(hostId));
       }
     }
   }
@@ -338,6 +351,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     if (confirmed != true || !mounted) {
       return;
     }
+    setState(() => _busyHostIds.add(host.id));
     try {
       await ref.read(hostConnectionProvider.notifier).removeHost(host.id);
       await ref.read(hostListProvider.notifier).deleteHost(host.id);
@@ -345,10 +359,17 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       if (mounted) {
         _showError('删除主机失败：$error');
       }
+    } finally {
+      if (mounted) {
+        setState(() => _busyHostIds.remove(host.id));
+      }
     }
   }
 
   Future<void> _quickConnect(HostProfile host, HostRuntime runtime) async {
+    if (_busyHostIds.contains(host.id)) {
+      return;
+    }
     final controller = ref.read(hostConnectionProvider.notifier);
     if (runtime.status.phase == HostConnectionPhase.connected) {
       await controller.disconnect(host.id);

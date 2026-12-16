@@ -17,6 +17,7 @@ class HostRepository {
 
   static const String _hostsKey = 'latch.hosts.v1';
   static const String recoveryKey = 'latch.hosts.v1.recovery';
+  static const String migrationBackupKey = 'latch.hosts.v1.migration-backup';
 
   final SecureKeyValueStore _storage;
 
@@ -63,6 +64,13 @@ class HostRepository {
       hosts.map((host) => host.toJson()).toList(growable: false),
     );
     return _storage.write(_hostsKey, encoded);
+  }
+
+  Future<void> backupCurrentHostsForMigration() async {
+    final raw = await _storage.read(_hostsKey);
+    if (raw != null) {
+      await _storage.write(migrationBackupKey, raw);
+    }
   }
 
   Future<void> saveFingerprint(String hostId, String fingerprint) async {

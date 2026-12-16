@@ -263,7 +263,7 @@ void main() {
     final saved = await CredentialVault(
       store,
       biometrics,
-    ).readCredential(hosts.single.id);
+    ).readCredential(hosts.single.id, reference: hosts.single.credentialRef);
     expect(saved?.secret, 'super-secret');
   });
 
