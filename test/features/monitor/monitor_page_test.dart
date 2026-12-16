@@ -168,8 +168,13 @@ void main() {
       tester
           .getSize(find.byKey(const ValueKey<String>('metric-card-cpu')))
           .height,
-      lessThanOrEqualTo(176),
+      144,
     );
+    final networkBottom = tester
+        .getRect(find.byKey(const ValueKey<String>('metric-card-network')))
+        .bottom;
+    final servicesTop = tester.getRect(find.text('关键服务')).top;
+    expect(servicesTop - networkBottom, lessThan(24));
   });
 
   testWidgets('service pills wrap up to two rows and hide overflow', (

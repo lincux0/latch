@@ -268,12 +268,14 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
         const SizedBox(height: AppSpacing.sm),
         GridView(
           shrinkWrap: true,
+          primary: false,
+          padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
             mainAxisSpacing: AppSpacing.sm,
             crossAxisSpacing: AppSpacing.sm,
-            mainAxisExtent: 174,
+            mainAxisExtent: 144,
           ),
           children: <Widget>[
             _MetricCard(
@@ -344,7 +346,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.xxs),
         Row(
           children: <Widget>[
             Text(
@@ -452,7 +454,7 @@ class _MetricCard extends StatelessWidget {
     final colors = context.latchColors;
     final text = context.latchText;
     return SurfaceCard(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(10),
       onTap: onTap,
       semanticLabel: '$title $value，点击查看详情',
       child: Column(
@@ -460,7 +462,7 @@ class _MetricCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(icon, size: 17, color: colors.textSecondary),
+              Icon(icon, size: 16, color: colors.textSecondary),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -475,7 +477,7 @@ class _MetricCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -487,7 +489,7 @@ class _MetricCard extends StatelessWidget {
                 value,
                 key: ValueKey<String>(value),
                 style: AppTextStyles.mono(
-                  size: 25,
+                  size: 24,
                   weight: FontWeight.w700,
                   color: colors.textPrimary,
                   height: 1.05,
@@ -495,7 +497,7 @@ class _MetricCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 1),
           Text(
             subtitle,
             maxLines: subtitleMaxLines,
@@ -506,7 +508,7 @@ class _MetricCard extends StatelessWidget {
               height: 1.35,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Expanded(
             child: MetricSparkline(
               values: values,
