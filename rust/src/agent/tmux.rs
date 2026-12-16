@@ -1,3 +1,5 @@
+use sha2::{Digest, Sha256};
+
 use crate::api::types::{
     AgentConversationMessage, AgentEnvironment, AgentSessionInfo, AgentToolCall, TmuxSessionInfo,
 };
@@ -73,7 +75,7 @@ pub fn build_list_agent_sessions_command(source: &str, limit: u32) -> String {
 printf '@@LATCH_OPENCODE@@\n'
 OPENCODE_OUT=""
 if command -v python3 >/dev/null 2>&1; then
-  OPENCODE_OUT=$(timeout 20 python3 - __SOURCE__ __LIMIT__ 2>/dev/null <<'LATCH_PY'
+  OPENCODE_OUT=$(timeout 20 python3 - __SOURCE__ __LIMIT__ <<'LATCH_PY'
 import datetime
 import json
 import os
@@ -88,6 +90,7 @@ source = sys.argv[1]
 limit = int(sys.argv[2])
 home = os.path.expanduser("~")
 sessions = []
+errors = []
 
 
 def add(sid, title, directory, updated, src):
@@ -160,7 +163,8 @@ def iter_lines(path, max_lines=None):
                     if max_lines is not None and idx >= max_lines:
                         break
                     yield line
-        except Exception:
+        except Exception as exc:
+            errors.append("read %s: %s" % (path, exc))
             return
 
 
@@ -204,8 +208,8 @@ if source == "opencode":
                 )
                 for sid, title, directory, updated in cur.execute(query, (limit,)):
                     add(sid, title, directory, updated, "opencode")
-        except Exception:
-            pass
+        except Exception as exc:
+            errors.append("opencode: %s" % exc)
 elif source == "claude":
     base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
     projects = os.path.join(base, "projects")
@@ -216,7 +220,8 @@ elif source == "claude":
                 continue
             try:
                 names = os.listdir(pdir)
-            except Exception:
+            except Exception as exc:
+                errors.append("claude list %s: %s" % (pdir, exc))
                 continue
             for name in names:
                 if not name.endswith(".jsonl"):
@@ -293,7 +298,9 @@ elif source == "codex":
                     codex_titles[sid] = name.strip()
     base = os.path.join(codex_home, "sessions")
     if os.path.isdir(base):
-        for root, dirs, files in os.walk(base):
+        for root, dirs, files in os.walk(
+            base, onerror=lambda exc: errors.append("codex walk: %s" % exc)
+        ):
             for name in files:
                 if not name.startswith("rollout-"):
                     continue
@@ -382,13 +389,21 @@ elif source == "antigravity":
                 except Exception:
                     pass
                 add(cid, title or preview, directory, parse_iso_ms(modified), "antigravity")
-        except Exception:
-            pass
+        except Exception as exc:
+            errors.append("antigravity: %s" % exc)
 
+if errors:
+    sys.stderr.write("; ".join(errors) + "\n")
+    sys.exit(2)
 sessions.sort(key=lambda item: item["updated"], reverse=True)
 json.dump(sessions[:limit], sys.stdout, ensure_ascii=False)
 LATCH_PY
 )
+  PYTHON_STATUS=$?
+  if [ "$PYTHON_STATUS" -ne 0 ]; then
+    printf '@@LATCH_ERROR@@agent session probe failed (python exit %s)\n' "$PYTHON_STATUS" >&2
+    exit "$PYTHON_STATUS"
+  fi
 fi
 DB=""
 for candidate in "${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db" "$HOME/.local/share/opencode/opencode.db" "$HOME/.opencode/opencode.db"; do
@@ -398,15 +413,37 @@ for candidate in "${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db" "$H
   fi
 done
 if [ -z "$OPENCODE_OUT" ] && [ "__SOURCE__" = "opencode" ] && command -v sqlite3 >/dev/null 2>&1 && [ -n "$DB" ]; then
-  TABLE=$(timeout 5 sqlite3 -readonly "$DB" "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('session_v2','session') ORDER BY CASE name WHEN 'session_v2' THEN 0 ELSE 1 END LIMIT 1;" 2>/dev/null || true)
+  TABLE=$(timeout 5 sqlite3 -readonly "$DB" "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('session_v2','session') ORDER BY CASE name WHEN 'session_v2' THEN 0 ELSE 1 END LIMIT 1;" 2>/dev/null)
+  TABLE_STATUS=$?
+  if [ "$TABLE_STATUS" -ne 0 ]; then
+    printf '@@LATCH_ERROR@@sqlite fallback probe failed (exit %s)\n' "$TABLE_STATUS" >&2
+    exit "$TABLE_STATUS"
+  fi
   if [ "$TABLE" = "session_v2" ] || [ "$TABLE" = "session" ]; then
-    OPENCODE_OUT=$(timeout 8 sqlite3 -readonly -json "$DB" "SELECT id, COALESCE(NULLIF(title,''), id) AS title, COALESCE(directory,'') AS directory, time_updated AS updated, 'opencode' AS source FROM $TABLE WHERE parent_id IS NULL ORDER BY time_updated DESC LIMIT __LIMIT__" 2>/dev/null || true)
+    OPENCODE_OUT=$(timeout 8 sqlite3 -readonly -json "$DB" "SELECT id, COALESCE(NULLIF(title,''), id) AS title, COALESCE(directory,'') AS directory, time_updated AS updated, 'opencode' AS source FROM $TABLE WHERE parent_id IS NULL ORDER BY time_updated DESC LIMIT __LIMIT__" 2>/dev/null)
+    QUERY_STATUS=$?
+    if [ "$QUERY_STATUS" -ne 0 ]; then
+      printf '@@LATCH_ERROR@@sqlite session query failed (exit %s)\n' "$QUERY_STATUS" >&2
+      exit "$QUERY_STATUS"
+    fi
   fi
 fi
 if [ -z "$OPENCODE_OUT" ] && [ "__SOURCE__" = "opencode" ] && command -v opencode >/dev/null 2>&1; then
-  OPENCODE_OUT=$(timeout 8 opencode session list --format json --max-count __LIMIT__ 2>/dev/null || true)
-  [ -z "$OPENCODE_OUT" ] && OPENCODE_OUT=$(timeout 8 opencode session list --max-count __LIMIT__ 2>/dev/null || true)
-  [ -z "$OPENCODE_OUT" ] && OPENCODE_OUT=$(timeout 8 opencode session list 2>/dev/null || true)
+  FALLBACK_OK=false
+  OPENCODE_OUT=$(timeout 8 opencode session list --format json --max-count __LIMIT__ 2>/dev/null) && FALLBACK_OK=true
+  if [ -z "$OPENCODE_OUT" ]; then
+    OPENCODE_OUT=$(timeout 8 opencode session list --max-count __LIMIT__ 2>/dev/null) && FALLBACK_OK=true
+  fi
+  if [ -z "$OPENCODE_OUT" ]; then
+    OPENCODE_OUT=$(timeout 8 opencode session list 2>/dev/null) && FALLBACK_OK=true
+  fi
+  if [ "$FALLBACK_OK" != "true" ]; then
+    printf '@@LATCH_ERROR@@opencode session list failed\n' >&2
+    exit 1
+  fi
+fi
+if [ -z "$OPENCODE_OUT" ]; then
+  OPENCODE_OUT="[]"
 fi
 printf '%s\n' "$OPENCODE_OUT"
 printf '@@LATCH_OPENCODE_END@@\n'
@@ -428,8 +465,12 @@ pub fn build_load_conversation_command(source: &str, session_id: &str, limit: u3
     let body = r##"cd "$HOME" 2>/dev/null || true
 printf '@@LATCH_CONVERSATION@@\n'
 CONVERSATION_OUT=""
+if ! command -v python3 >/dev/null 2>&1; then
+  printf '@@LATCH_ERROR@@python3 is required for agent conversation loading\n' >&2
+  exit 2
+fi
 if command -v python3 >/dev/null 2>&1; then
-  CONVERSATION_OUT=$(timeout 18 python3 - __SOURCE__ __SESSION_ID__ __LIMIT__ 2>/dev/null <<'LATCH_PY'
+  CONVERSATION_OUT=$(timeout 18 python3 - __SOURCE__ __SESSION_ID__ __LIMIT__ <<'LATCH_PY'
 import datetime
 import json
 import os
@@ -445,6 +486,7 @@ sid = sys.argv[2]
 limit = int(sys.argv[3])
 home = os.path.expanduser("~")
 messages = []
+errors = []
 
 
 def parse_json(raw):
@@ -551,7 +593,8 @@ def iter_lines(path, max_lines=None):
                     if max_lines is not None and idx >= max_lines:
                         break
                     yield line
-        except Exception:
+        except Exception as exc:
+            errors.append("read %s: %s" % (path, exc))
             return
 
 
@@ -596,6 +639,7 @@ def parse_opencode():
             db = candidate
             break
     if not db:
+        errors.append("opencode database not found")
         return []
     result = []
     try:
@@ -684,7 +728,8 @@ def parse_opencode():
                         "tools": tools,
                         "time": timestamp,
                     })
-    except Exception:
+    except Exception as exc:
+        errors.append("opencode query: %s" % exc)
         return result
     return result
 
@@ -699,6 +744,7 @@ def parse_claude():
                 transcript = os.path.join(root, sid + ".jsonl")
                 break
     if not transcript:
+        errors.append("claude transcript not found for session")
         return []
     result = []
     pending_tools = {}
@@ -832,6 +878,7 @@ def parse_codex():
                 if transcript:
                     break
     if not transcript:
+        errors.append("codex transcript not found for session")
         return []
     result = []
     counter = [0]
@@ -955,6 +1002,7 @@ def parse_antigravity():
         if transcript:
             break
     if not transcript:
+        errors.append("antigravity transcript not found for session")
         return []
     steps = {}
     fallback = 0
@@ -1028,9 +1076,17 @@ elif source == "antigravity":
     messages = parse_antigravity()
 else:
     messages = parse_opencode()
+if errors:
+    sys.stderr.write("; ".join(errors) + "\n")
+    sys.exit(2)
 json.dump(finalize(messages), sys.stdout, ensure_ascii=False)
 LATCH_PY
 )
+  PYTHON_STATUS=$?
+  if [ "$PYTHON_STATUS" -ne 0 ]; then
+    printf '@@LATCH_ERROR@@agent conversation load failed (python exit %s)\n' "$PYTHON_STATUS" >&2
+    exit "$PYTHON_STATUS"
+  fi
 fi
 printf '%s\n' "$CONVERSATION_OUT"
 printf '@@LATCH_CONVERSATION_END@@\n'
@@ -1070,26 +1126,24 @@ struct OpenCodeToolJson {
     detail: String,
 }
 
-pub fn parse_agent_conversation(output: &str, limit: u32) -> Vec<AgentConversationMessage> {
+pub fn parse_agent_conversation(
+    output: &str,
+    limit: u32,
+) -> anyhow::Result<Vec<AgentConversationMessage>> {
     let limit = limit.clamp(1, 200) as usize;
-    let Some(start) = output.find(CONVERSATION_START) else {
-        return Vec::new();
-    };
+    let start = output
+        .find(CONVERSATION_START)
+        .ok_or_else(|| anyhow::anyhow!("missing conversation start marker"))?;
     let rest = &output[start + CONVERSATION_START.len()..];
-    let Some(end) = rest.find(CONVERSATION_END) else {
-        return Vec::new();
-    };
+    let end = rest
+        .find(CONVERSATION_END)
+        .ok_or_else(|| anyhow::anyhow!("incomplete conversation output: missing end marker"))?;
     let body = rest[..end].trim();
     if body.is_empty() {
-        return Vec::new();
+        anyhow::bail!("empty conversation output");
     }
-    let json_text = match (body.find('['), body.rfind(']')) {
-        (Some(left), Some(right)) if right > left => &body[left..=right],
-        _ => body,
-    };
-    let Ok(parsed) = serde_json::from_str::<Vec<OpenCodeConversationJson>>(json_text) else {
-        return Vec::new();
-    };
+    let parsed = serde_json::from_str::<Vec<OpenCodeConversationJson>>(body)
+        .map_err(|error| anyhow::anyhow!("invalid conversation JSON: {error}"))?;
     let mut messages: Vec<AgentConversationMessage> = Vec::new();
     for item in parsed {
         let id = item.id.trim();
@@ -1159,7 +1213,7 @@ pub fn parse_agent_conversation(output: &str, limit: u32) -> Vec<AgentConversati
         let skip = messages.len() - limit;
         messages.drain(0..skip);
     }
-    messages
+    Ok(messages)
 }
 
 #[derive(serde::Deserialize)]
@@ -1176,26 +1230,23 @@ struct OpenCodeSessionJson {
     source: String,
 }
 
-pub fn parse_agent_sessions(output: &str, limit: u32) -> Vec<AgentSessionInfo> {
+pub fn parse_agent_sessions(output: &str, limit: u32) -> anyhow::Result<Vec<AgentSessionInfo>> {
     let limit = limit.clamp(1, 500) as usize;
-    let Some(start) = output.find(OPENCODE_START) else {
-        return Vec::new();
-    };
+    let start = output
+        .find(OPENCODE_START)
+        .ok_or_else(|| anyhow::anyhow!("missing agent session start marker"))?;
     let rest = &output[start + OPENCODE_START.len()..];
-    let Some(end) = rest.find(OPENCODE_END) else {
-        return Vec::new();
-    };
+    let end = rest
+        .find(OPENCODE_END)
+        .ok_or_else(|| anyhow::anyhow!("incomplete agent session output: missing end marker"))?;
     let body = rest[..end].trim();
     if body.is_empty() {
-        return Vec::new();
+        anyhow::bail!("empty agent session output");
     }
-
-    let mut sessions = Vec::new();
-    let json_text = match (body.find('['), body.rfind(']')) {
-        (Some(left), Some(right)) if right > left => &body[left..=right],
-        _ => body,
-    };
-    if let Ok(parsed) = serde_json::from_str::<Vec<OpenCodeSessionJson>>(json_text) {
+    if body.starts_with('[') || body.starts_with('{') {
+        let parsed = serde_json::from_str::<Vec<OpenCodeSessionJson>>(body)
+            .map_err(|error| anyhow::anyhow!("invalid agent session JSON: {error}"))?;
+        let mut sessions = Vec::new();
         for item in parsed {
             let id = item.id.trim();
             if id.is_empty() {
@@ -1216,9 +1267,10 @@ pub fn parse_agent_sessions(output: &str, limit: u32) -> Vec<AgentSessionInfo> {
         }
         sort_agent_sessions(&mut sessions);
         sessions.truncate(limit);
-        return sessions;
+        return Ok(sessions);
     }
 
+    let mut sessions = Vec::new();
     for line in body.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
         let Some(id) = fields.first().map(|value| value.trim()) else {
@@ -1240,9 +1292,12 @@ pub fn parse_agent_sessions(output: &str, limit: u32) -> Vec<AgentSessionInfo> {
             source: "opencode".to_owned(),
         });
     }
+    if sessions.is_empty() {
+        anyhow::bail!("unrecognized agent session output");
+    }
     sort_agent_sessions(&mut sessions);
     sessions.truncate(limit);
-    sessions
+    Ok(sessions)
 }
 
 fn sort_agent_sessions(sessions: &mut [AgentSessionInfo]) {
@@ -1263,24 +1318,14 @@ fn timestamp_value(value: Option<&serde_json::Value>) -> i64 {
 }
 
 pub fn agent_tmux_session_name(source: &str, session_id: &str) -> String {
-    let cleaned: String = session_id
-        .chars()
-        .filter(|character| character.is_ascii_alphanumeric() || *character == '_' || *character == '-')
-        .collect();
-    let suffix: String = cleaned
-        .chars()
-        .rev()
-        .take(12)
-        .collect::<String>()
-        .chars()
-        .rev()
-        .collect();
-    let prefix = agent_tmux_prefix(source);
-    if suffix.is_empty() {
-        format!("{prefix}session")
-    } else {
-        format!("{prefix}{suffix}")
-    }
+    let normalized_source = normalize_agent_source(source);
+    let mut hasher = Sha256::new();
+    hasher.update(normalized_source.as_bytes());
+    hasher.update([0]);
+    hasher.update(session_id.as_bytes());
+    let digest = hasher.finalize();
+    let hash: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("{}{}", agent_tmux_prefix(normalized_source), &hash[..24])
 }
 
 pub fn build_ensure_agent_session_command(source: &str, session_id: &str, directory: &str) -> String {
@@ -1310,11 +1355,24 @@ pub fn build_ensure_agent_session_command(source: &str, session_id: &str, direct
         ),
     };
     let launch_arg = shell_quote(&launch);
+    let source_arg = shell_quote(source);
+    let session_arg = shell_quote(session_id);
     format!(
         "{AGENT_PATH_PRELUDE}\n\
          {directory_set}\n\
          [ -d \"$AGENT_DIR\" ] || AGENT_DIR=\"$HOME\"\n\
-         tmux has-session -t {tmux_name} 2>/dev/null || tmux new-session -d -s {tmux_name} -c \"$AGENT_DIR\" {launch_arg}"
+         if tmux has-session -t {tmux_name} 2>/dev/null; then\n\
+           STORED_SOURCE=$(tmux show-options -t {tmux_name} -qv @latch_source 2>/dev/null || true)\n\
+           STORED_SESSION=$(tmux show-options -t {tmux_name} -qv @latch_session_id 2>/dev/null || true)\n\
+           if [ \"$STORED_SOURCE\" != {source_arg} ] || [ \"$STORED_SESSION\" != {session_arg} ]; then\n\
+             echo '@@LATCH_TMUX_CONFLICT@@ existing tmux session source/session metadata mismatch' >&2\n\
+             exit 3\n\
+           fi\n\
+         else\n\
+           tmux new-session -d -s {tmux_name} -c \"$AGENT_DIR\" {launch_arg} || exit 4\n\
+           tmux set-option -t {tmux_name} @latch_source {source_arg} || exit 4\n\
+           tmux set-option -t {tmux_name} @latch_session_id {session_arg} || {{ tmux kill-session -t {tmux_name} 2>/dev/null || true; exit 4; }}\n\
+         fi"
     )
 }
 
@@ -1429,6 +1487,8 @@ mod tests {
         assert!(opencode.contains("opencode session list --format json --max-count 200"));
         assert!(opencode.contains("__SOURCE__") == false);
         assert!(opencode.contains("'opencode'"));
+        assert!(opencode.contains("@@LATCH_ERROR@@"));
+        assert!(!opencode.contains("2>/dev/null <<'LATCH_PY'"));
 
         let claude = build_list_agent_sessions_command("claude", 200);
         assert!(claude.contains(".claude"));
@@ -1461,9 +1521,11 @@ mod tests {
         assert!(command.contains(r"'ses_abc'\''; rm -rf /'"));
         assert!(!command.contains("__SESSION_ID__"));
         assert!(!command.contains("__LIMIT__"));
+        assert!(command.contains("@@LATCH_ERROR@@"));
+        assert!(!command.contains("2>/dev/null <<'LATCH_PY'"));
 
         let output = "@@LATCH_CONVERSATION@@\n[{\"id\":\"m1\",\"role\":\"user\",\"text\":\"你好\",\"tools\":[],\"time\":100},{\"id\":\"m2\",\"role\":\"assistant\",\"text\":\"## 结果\\n完成\",\"reasoning\":\"先检查\",\"tools\":[{\"name\":\"shell\",\"status\":\"completed\",\"detail\":\"ls -la\"}],\"time\":200},{\"id\":\"m3\",\"role\":\"system\",\"text\":\"skip\"}]\n@@LATCH_CONVERSATION_END@@";
-        let messages = parse_agent_conversation(output, 20);
+        let messages = parse_agent_conversation(output, 20).unwrap();
         assert_eq!(messages.len(), 2);
         assert_eq!(messages[0].role, "user");
         assert_eq!(messages[0].text, "你好");
@@ -1475,7 +1537,7 @@ mod tests {
         assert_eq!(messages[1].tool_calls[0].name, "shell");
         assert_eq!(messages[1].tool_calls[0].status, "completed");
         assert_eq!(messages[1].tool_calls[0].detail, "ls -la");
-        assert_eq!(parse_agent_conversation("no markers", 20).len(), 0);
+        assert!(parse_agent_conversation("no markers", 20).is_err());
 
         for source in ["claude", "codex", "antigravity"] {
             let command = build_load_conversation_command(source, "session-id", 30);
@@ -1493,7 +1555,7 @@ mod tests {
 {\"id\":\"a3\",\"role\":\"assistant\",\"text\":\"summary-one\",\"reasoning\":\"r3\",\"tools\":[{\"name\":\"shell3\",\"status\":\"completed\",\"detail\":\"pwd\"}],\"time\":130},\
 {\"id\":\"a4\",\"role\":\"assistant\",\"text\":\"\",\"reasoning\":\"r4\",\"tools\":[{\"name\":\"shell4\",\"status\":\"completed\",\"detail\":\"tail\"}],\"time\":140},\
 {\"id\":\"a5\",\"role\":\"assistant\",\"text\":\"summary-two\",\"reasoning\":\"r5\",\"tools\":[],\"time\":150}]\n@@LATCH_CONVERSATION_END@@";
-        let messages = parse_agent_conversation(output, 20);
+        let messages = parse_agent_conversation(output, 20).unwrap();
         assert_eq!(messages.len(), 3);
         assert_eq!(messages[0].role, "user");
         let first = &messages[1];
@@ -1514,7 +1576,7 @@ mod tests {
     #[test]
     fn parses_agent_sessions_json_and_tsv() {
         let json = "@@LATCH_OPENCODE@@\n[{\"id\":\"ses_abc\",\"title\":\"修复登录\",\"directory\":\"/srv/app\",\"updated\":123456,\"source\":\"opencode\"},{\"id\":\"uuid-1\",\"title\":\"Claude 任务\",\"directory\":\"/srv/web\",\"updated\":223456,\"source\":\"claude\"},{\"id\":\"codex-uuid\",\"title\":\"Codex 任务\",\"directory\":\"/srv/api\",\"updated\":323456,\"source\":\"codex\"},{\"id\":\"agy-uuid\",\"title\":\"Antigravity 任务\",\"directory\":\"/srv/agent\",\"updated\":423456,\"source\":\"antigravity\"}]\n@@LATCH_OPENCODE_END@@\n";
-        let sessions = parse_agent_sessions(json, 20);
+        let sessions = parse_agent_sessions(json, 20).unwrap();
         assert_eq!(sessions.len(), 4);
         assert_eq!(sessions[0].id, "agy-uuid");
         assert_eq!(sessions[0].source, "antigravity");
@@ -1524,19 +1586,34 @@ mod tests {
         assert_eq!(sessions[3].directory, "/srv/app");
 
         let tsv = "@@LATCH_OPENCODE@@\nses_def\t重构监控\t10:56\n@@LATCH_OPENCODE_END@@";
-        let sessions = parse_agent_sessions(tsv, 20);
+        let sessions = parse_agent_sessions(tsv, 20).unwrap();
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].id, "ses_def");
         assert_eq!(sessions[0].title, "重构监控");
         assert_eq!(sessions[0].source, "opencode");
-        assert!(parse_agent_sessions("no marker", 20).is_empty());
+        assert!(parse_agent_sessions("no marker", 20).is_err());
     }
 
     #[test]
-    fn agent_launch_commands_quote_and_restore_each_cli() {
+    fn agent_tmux_names_are_stable_unique_and_metadata_checked() {
         let name = agent_tmux_session_name("opencode", "ses_abc'; rm -rf /");
         assert!(name.starts_with("latch-oc-"));
         assert!(!name.contains(' '));
+
+        let same_suffix_a = agent_tmux_session_name("opencode", "project-a-abcdef123456");
+        let same_suffix_b = agent_tmux_session_name("opencode", "project-b-abcdef123456");
+        assert_ne!(same_suffix_a, same_suffix_b);
+
+        let sanitized_a = agent_tmux_session_name("opencode", "a/b:c?d");
+        let sanitized_b = agent_tmux_session_name("opencode", "abcd");
+        assert_ne!(sanitized_a, sanitized_b);
+
+        let empty = agent_tmux_session_name("opencode", "");
+        assert!(empty.starts_with("latch-oc-"));
+        assert_ne!(empty, "latch-oc-session");
+        assert_eq!(empty, agent_tmux_session_name("opencode", ""));
+        assert_ne!(empty, agent_tmux_session_name("claude", ""));
+        assert_eq!(agent_tmux_session_name("claude-code", "id"), agent_tmux_session_name("claude", "id"));
 
         let opencode = build_ensure_agent_session_command("opencode", "ses_abc", "/srv/my app");
         assert!(opencode.contains("new-session -d -s 'latch-oc-"));
@@ -1545,6 +1622,10 @@ mod tests {
         assert!(opencode.contains("exec opencode -s"));
         assert!(opencode.contains("$HOME/.opencode/bin"));
         assert!(opencode.contains("$HOME/.local/bin"));
+        assert!(opencode.contains("@latch_source"));
+        assert!(opencode.contains("@latch_session_id"));
+        assert!(opencode.contains("exit 3"));
+        assert!(opencode.contains("@@LATCH_TMUX_CONFLICT@@"));
 
         let claude = build_ensure_agent_session_command("claude", "uuid-1", "");
         assert!(claude.contains("new-session -d -s 'latch-cc-"));
@@ -1564,9 +1645,25 @@ mod tests {
     }
 
     #[test]
+    fn agent_parsers_reject_missing_markers_truncation_and_bad_json() {
+        assert!(parse_agent_sessions("@@LATCH_OPENCODE@@\n[]\n", 20).is_err());
+        assert!(parse_agent_sessions("@@LATCH_OPENCODE@@\n[{\"id\":", 20).is_err());
+        assert!(parse_agent_sessions("@@LATCH_OPENCODE@@\nnot-json\n@@LATCH_OPENCODE_END@@", 20).is_err());
+        assert!(parse_agent_sessions("@@LATCH_OPENCODE@@\n[]\n@@LATCH_OPENCODE_END@@", 20)
+            .unwrap()
+            .is_empty());
+
+        assert!(parse_agent_conversation("@@LATCH_CONVERSATION@@\n[]\n", 20).is_err());
+        assert!(parse_agent_conversation("@@LATCH_CONVERSATION@@\n[]\n@@LATCH_CONVERSATION_END@@", 20)
+            .unwrap()
+            .is_empty());
+        assert!(parse_agent_conversation("@@LATCH_CONVERSATION@@\n[{bad]\n@@LATCH_CONVERSATION_END@@", 20).is_err());
+    }
+
+    #[test]
     fn agent_sessions_sort_by_updated_desc_and_limit() {
         let json = "@@LATCH_OPENCODE@@\n[{\"id\":\"ses_old\",\"title\":\"旧会话\",\"updated\":100},{\"id\":\"ses_new\",\"title\":\"新会话\",\"updated\":300},{\"id\":\"ses_mid\",\"title\":\"中间\",\"updated\":200}]\n@@LATCH_OPENCODE_END@@";
-        let sessions = parse_agent_sessions(json, 2);
+        let sessions = parse_agent_sessions(json, 2).unwrap();
         assert_eq!(sessions.len(), 2);
         assert_eq!(sessions[0].id, "ses_new");
         assert_eq!(sessions[1].id, "ses_mid");

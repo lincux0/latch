@@ -452,8 +452,8 @@ impl SessionActor {
                     return;
                 }
                 match result {
-                    Ok(output) => {
-                        if let Ok(sample) = parse_sample(&output.stdout) {
+                    Ok(output) => match parse_sample(&output.stdout) {
+                        Ok(sample) => {
                             let metrics = self
                                 .monitor
                                 .as_mut()
@@ -477,8 +477,12 @@ impl SessionActor {
                                 }
                             }
                         }
-                    }
+                        Err(error) => {
+                            self.broadcast_monitor_error(format!("monitor parse failed: {error}"));
+                        }
+                    },
                     Err(error) => {
+                        self.broadcast_monitor_error(error.clone());
                         if closed {
                             self.mark_lost(&format!("monitor exec failed: {error}"));
                             self.retry_at =
@@ -486,6 +490,25 @@ impl SessionActor {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    fn broadcast_monitor_error(&mut self, error: String) {
+        if let Some(monitor) = self.monitor.as_mut() {
+            monitor
+                .sinks
+                .retain(|sink| sink.sink.add_error(error.clone()).is_ok());
+        }
+        let empty = self
+            .monitor
+            .as_ref()
+            .map(|monitor| monitor.sinks.is_empty())
+            .unwrap_or(false);
+        if empty {
+            self.monitor = None;
+            if let Some(task) = self.monitor_task.take() {
+                task.abort();
             }
         }
     }

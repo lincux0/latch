@@ -162,6 +162,15 @@ pub async fn ensure_tmux_session(
         }))
 }
 
+fn agent_exec_error(label: &str, output: &CommandBlockResult) -> anyhow::Error {
+    let detail = output.stderr.trim();
+    if detail.is_empty() {
+        anyhow::anyhow!("{label} failed (exit {})", output.exit_code)
+    } else {
+        anyhow::anyhow!("{label} failed (exit {}): {detail}", output.exit_code)
+    }
+}
+
 pub async fn list_agent_sessions(
     host_id: String,
     source: String,
@@ -170,9 +179,22 @@ pub async fn list_agent_sessions(
     let handle = crate::ssh::global_registry()
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
-    let command = crate::agent::build_list_agent_sessions_command(&source, limit);
-    let output = handle.exec(command, 40).await?;
-    Ok(crate::agent::parse_agent_sessions(&output.stdout, limit))
+    let mut effective_limit = limit.clamp(1, 500);
+    loop {
+        let command = crate::agent::build_list_agent_sessions_command(&source, effective_limit);
+        let output = handle.exec(command, 40).await?;
+        if output.exit_code != 0 {
+            return Err(agent_exec_error("agent session probe", &output));
+        }
+        if output.truncated {
+            if effective_limit > 1 {
+                effective_limit = (effective_limit / 2).max(1);
+                continue;
+            }
+            anyhow::bail!("agent session probe output exceeded 512 KiB even at limit 1");
+        }
+        return crate::agent::parse_agent_sessions(&output.stdout, effective_limit);
+    }
 }
 
 pub async fn load_agent_conversation(
@@ -184,9 +206,26 @@ pub async fn load_agent_conversation(
     let handle = crate::ssh::global_registry()
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
-    let command = crate::agent::build_load_conversation_command(&source, &session_id, limit);
-    let output = handle.exec(command, 30).await?;
-    Ok(crate::agent::parse_agent_conversation(&output.stdout, limit))
+    let mut effective_limit = limit.clamp(1, 200);
+    loop {
+        let command = crate::agent::build_load_conversation_command(
+            &source,
+            &session_id,
+            effective_limit,
+        );
+        let output = handle.exec(command, 30).await?;
+        if output.exit_code != 0 {
+            return Err(agent_exec_error("agent conversation load", &output));
+        }
+        if output.truncated {
+            if effective_limit > 1 {
+                effective_limit = (effective_limit / 2).max(1);
+                continue;
+            }
+            anyhow::bail!("agent conversation output exceeded 512 KiB even at limit 1");
+        }
+        return crate::agent::parse_agent_conversation(&output.stdout, effective_limit);
+    }
 }
 
 pub async fn ensure_agent_tmux_session(
