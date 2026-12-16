@@ -106,9 +106,31 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
             ),
             child: Row(
               children: <Widget>[
-                Text('快捷动作', style: text.titleMedium),
+                Text(
+                  '快捷动作',
+                  style: text.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(width: AppSpacing.xs),
-                Text('Action Deck', style: text.bodySmall),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceRaised,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                  child: Text(
+                    'Action Deck',
+                    style: text.bodySmall?.copyWith(
+                      fontSize: 10.5,
+                      color: colors.textMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -130,19 +152,36 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Icon(action.icon, size: 20, color: colors.accent),
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: colors.surfaceRaised,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            action.icon,
+                            size: 18,
+                            color: colors.accent,
+                          ),
+                        ),
                         const Spacer(),
                         Text(
                           action.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: text.titleMedium?.copyWith(fontSize: 14),
+                          style: text.titleMedium?.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         Text(
                           action.subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: text.bodySmall,
+                          style: text.bodySmall?.copyWith(
+                            color: colors.textMuted,
+                          ),
                         ),
                       ],
                     ),
@@ -177,19 +216,21 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                   },
                 ),
         ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
+        SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(
+            AppSpacing.sm,
             AppSpacing.xs,
-            AppSpacing.md,
+            AppSpacing.sm,
             AppSpacing.xs,
           ),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            border: Border(top: BorderSide(color: colors.border)),
-          ),
-          child: SafeArea(
-            top: false,
+          child: Container(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              boxShadow: AppShadows.floating(context),
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: <Widget>[
@@ -341,11 +382,14 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
             decoration: BoxDecoration(
               color: colors.codeBackground,
               borderRadius: BorderRadius.circular(AppRadii.control),
-              border: Border.all(color: colors.border),
             ),
             child: Text(
               command,
-              style: AppTextStyles.mono(size: 12.5, color: colors.textPrimary),
+              style: AppTextStyles.mono(
+                size: 12.5,
+                color: colors.textPrimary,
+                height: 1.45,
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -462,7 +506,7 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.sm,
-                  AppSpacing.xs,
+                  10,
                   AppSpacing.xs,
                   AppSpacing.sm,
                 ),
@@ -551,6 +595,10 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                         ),
                         decoration: const InputDecoration(
                           isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: 9,
+                          ),
                           hintText: '搜索输出…',
                           prefixIcon: Icon(Icons.search_rounded, size: 17),
                         ),
@@ -565,7 +613,6 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                         decoration: BoxDecoration(
                           color: colors.codeBackground,
                           borderRadius: BorderRadius.circular(AppRadii.control),
-                          border: Border.all(color: colors.border),
                         ),
                         child: Scrollbar(
                           controller: _outputScrollController,
@@ -711,22 +758,24 @@ class _ActionFormSheetState extends State<_ActionFormSheet> {
         if (serviceOptions.isNotEmpty) ...<Widget>[
           Text(
             widget.action.type == _ActionType.restartService ? '目标服务' : '服务名称',
-            style: text.bodySmall,
+            style: text.bodySmall?.copyWith(
+              color: colors.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             decoration: BoxDecoration(
-              color: colors.codeBackground,
+              color: colors.surfaceRaised,
               borderRadius: BorderRadius.circular(AppRadii.control),
-              border: Border.all(color: colors.border),
             ),
             child: DropdownButtonHideUnderline(
               child: DropdownButton<String>(
                 key: const ValueKey<String>('action-service-dropdown'),
                 value: _service,
                 isExpanded: true,
-                dropdownColor: colors.surfaceRaised,
+                dropdownColor: colors.floatingSurface,
                 items: serviceOptions
                     .map(
                       (service) => DropdownMenuItem<String>(
@@ -754,7 +803,13 @@ class _ActionFormSheetState extends State<_ActionFormSheet> {
         if (widget.action.type == _ActionType.serviceLogs) ...<Widget>[
           Row(
             children: <Widget>[
-              Text('日志行数', style: text.bodySmall),
+              Text(
+                '日志行数',
+                style: text.bodySmall?.copyWith(
+                  color: colors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               const Spacer(),
               Text(
                 '${_lines.round()} 行',
@@ -772,7 +827,13 @@ class _ActionFormSheetState extends State<_ActionFormSheet> {
           ),
         ],
         if (widget.action.type == _ActionType.diskUsage) ...<Widget>[
-          Text('目标目录', style: text.bodySmall),
+          Text(
+            '目标目录',
+            style: text.bodySmall?.copyWith(
+              color: colors.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           const SizedBox(height: AppSpacing.xs),
           Wrap(
             spacing: AppSpacing.xs,
@@ -791,18 +852,27 @@ class _ActionFormSheetState extends State<_ActionFormSheet> {
         if (widget.action.type == _ActionType.listeningPorts)
           Text('读取当前监听中的 TCP / UDP 端口与进程信息。', style: text.bodyMedium),
         const SizedBox(height: AppSpacing.sm),
-        Text('将执行', style: text.bodySmall),
+        Text(
+          '将执行',
+          style: text.bodySmall?.copyWith(
+            color: colors.textSecondary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         const SizedBox(height: AppSpacing.xs),
         Container(
           padding: const EdgeInsets.all(AppSpacing.sm),
           decoration: BoxDecoration(
             color: colors.codeBackground,
             borderRadius: BorderRadius.circular(AppRadii.control),
-            border: Border.all(color: colors.border),
           ),
           child: Text(
             _buildCommand(),
-            style: AppTextStyles.mono(size: 12, color: colors.textPrimary),
+            style: AppTextStyles.mono(
+              size: 12,
+              color: colors.textPrimary,
+              height: 1.45,
+            ),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -840,9 +910,8 @@ class _HighRiskConfirmSheetState extends ConsumerState<_HighRiskConfirmSheet> {
         Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
-            color: colors.danger.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(AppRadii.card),
-            border: Border.all(color: colors.danger.withValues(alpha: 0.45)),
+            color: colors.danger.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(20),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -869,7 +938,6 @@ class _HighRiskConfirmSheetState extends ConsumerState<_HighRiskConfirmSheet> {
                 decoration: BoxDecoration(
                   color: colors.codeBackground,
                   borderRadius: BorderRadius.circular(AppRadii.control),
-                  border: Border.all(color: colors.border),
                 ),
                 child: Text(
                   widget.command,
@@ -888,6 +956,10 @@ class _HighRiskConfirmSheetState extends ConsumerState<_HighRiskConfirmSheet> {
         OutlinedButton.icon(
           key: const ValueKey<String>('high-risk-biometric-button'),
           onPressed: _authenticating ? null : _confirmWithBiometrics,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: colors.danger.withValues(alpha: 0.08),
+            foregroundColor: colors.danger,
+          ),
           icon: _authenticating
               ? SizedBox(
                   width: 16,
@@ -979,11 +1051,8 @@ class _SlideToConfirmState extends State<SlideToConfirm> {
             child: Container(
               height: 54,
               decoration: BoxDecoration(
-                color: colors.danger.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(AppRadii.control),
-                border: Border.all(
-                  color: colors.danger.withValues(alpha: 0.45),
-                ),
+                color: colors.danger.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Stack(
                 alignment: Alignment.centerLeft,
@@ -1007,7 +1076,7 @@ class _SlideToConfirmState extends State<SlideToConfirm> {
                       height: thumbSize,
                       decoration: BoxDecoration(
                         color: colors.danger,
-                        borderRadius: BorderRadius.circular(AppRadii.control),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                       child: Icon(
                         Icons.double_arrow_rounded,
