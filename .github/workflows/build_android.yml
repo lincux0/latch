@@ -22,6 +22,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Verify APK ABI gate script
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          required = ["libflutter.so", "libapp.so", "liblatch_core.so", "libdartjni.so"]
+          with zipfile.ZipFile("/tmp/latch-complete-abi.apk", "w") as z:
+              for name in required:
+                  z.writestr(f"lib/arm64-v8a/{name}", b"native")
+          with zipfile.ZipFile("/tmp/latch-mixed-abi.apk", "w") as z:
+              for name in required:
+                  z.writestr(f"lib/arm64-v8a/{name}", b"native")
+              z.writestr("lib/x86_64/libdartjni.so", b"native")
+          with zipfile.ZipFile("/tmp/latch-incomplete-abi.apk", "w") as z:
+              for name in required[:-1]:
+                  z.writestr(f"lib/arm64-v8a/{name}", b"native")
+          PY
+          ./tool/verify_apk_native_libs.sh /tmp/latch-complete-abi.apk arm64-v8a
+          if ./tool/verify_apk_native_libs.sh /tmp/latch-mixed-abi.apk arm64-v8a >/dev/null 2>&1; then
+            echo "mixed ABI fixture unexpectedly passed" >&2
+            exit 1
+          fi
+          if ./tool/verify_apk_native_libs.sh /tmp/latch-incomplete-abi.apk arm64-v8a >/dev/null 2>&1; then
+            echo "incomplete ABI fixture unexpectedly passed" >&2
+            exit 1
+          fi
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
@@ -135,12 +161,21 @@ jobs:
           LATCH_RELEASE_KEY_ALIAS: ${{ secrets.LATCH_RELEASE_KEY_ALIAS }}
           LATCH_RELEASE_KEY_PASSWORD: ${{ secrets.LATCH_RELEASE_KEY_PASSWORD }}
           LATCH_RELEASE_STORE_TYPE: ${{ secrets.LATCH_RELEASE_STORE_TYPE }}
+          LATCH_INTERNAL_KEYSTORE_BASE64: ${{ secrets.LATCH_INTERNAL_KEYSTORE_BASE64 }}
+          LATCH_INTERNAL_STORE_PASSWORD: ${{ secrets.LATCH_INTERNAL_STORE_PASSWORD }}
+          LATCH_INTERNAL_KEY_ALIAS: ${{ secrets.LATCH_INTERNAL_KEY_ALIAS }}
+          LATCH_INTERNAL_KEY_PASSWORD: ${{ secrets.LATCH_INTERNAL_KEY_PASSWORD }}
+          LATCH_INTERNAL_STORE_TYPE: ${{ secrets.LATCH_INTERNAL_STORE_TYPE }}
         run: |
           is_release_ref=false
           if [ "$EVENT_NAME" != "pull_request" ] && { [ "$REF_NAME" = "refs/heads/master" ] || [ "$REF_NAME" = "refs/heads/main" ]; }; then
             is_release_ref=true
           fi
-          if [ "$is_release_ref" = "true" ] && [ -n "$LATCH_RELEASE_KEYSTORE_BASE64" ] && [ -n "$LATCH_RELEASE_STORE_PASSWORD" ] && [ -n "$LATCH_RELEASE_KEY_ALIAS" ] && [ -n "$LATCH_RELEASE_KEY_PASSWORD" ]; then
+          if [ "$is_release_ref" = "true" ]; then
+            if [ -z "$LATCH_RELEASE_KEYSTORE_BASE64" ] || [ -z "$LATCH_RELEASE_STORE_PASSWORD" ] || [ -z "$LATCH_RELEASE_KEY_ALIAS" ] || [ -z "$LATCH_RELEASE_KEY_PASSWORD" ]; then
+              echo "Production signing secrets are not configured; refusing to build a release from ${REF_NAME}." >&2
+              exit 1
+            fi
             KEYSTORE_PATH="$RUNNER_TEMP/latch-release.keystore"
             printf '%s' "$LATCH_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
             chmod 600 "$KEYSTORE_PATH"
@@ -154,11 +189,37 @@ jobs:
             echo "channel=production" >> "$GITHUB_OUTPUT"
             echo "release=true" >> "$GITHUB_OUTPUT"
           else
+            if [ -n "$LATCH_INTERNAL_KEYSTORE_BASE64" ] && [ -n "$LATCH_INTERNAL_STORE_PASSWORD" ] && [ -n "$LATCH_INTERNAL_KEY_ALIAS" ] && [ -n "$LATCH_INTERNAL_KEY_PASSWORD" ]; then
+              INTERNAL_KEYSTORE_PATH="$RUNNER_TEMP/latch-internal.keystore"
+              printf '%s' "$LATCH_INTERNAL_KEYSTORE_BASE64" | base64 --decode > "$INTERNAL_KEYSTORE_PATH"
+              chmod 600 "$INTERNAL_KEYSTORE_PATH"
+              {
+                echo "LATCH_INTERNAL_KEYSTORE=$INTERNAL_KEYSTORE_PATH"
+                echo "LATCH_INTERNAL_STORE_PASSWORD=$LATCH_INTERNAL_STORE_PASSWORD"
+                echo "LATCH_INTERNAL_KEY_ALIAS=$LATCH_INTERNAL_KEY_ALIAS"
+                echo "LATCH_INTERNAL_KEY_PASSWORD=$LATCH_INTERNAL_KEY_PASSWORD"
+                echo "LATCH_INTERNAL_STORE_TYPE=$LATCH_INTERNAL_STORE_TYPE"
+              } >> "$GITHUB_ENV"
+            elif [ "$EVENT_NAME" = "pull_request" ]; then
+              EPHEMERAL_PASSWORD=$(openssl rand -base64 32 | tr -d '\n')
+              EPHEMERAL_KEYSTORE="$RUNNER_TEMP/latch-ephemeral-pr.keystore"
+              openssl req -x509 -newkey rsa:2048 -sha256 -days 2 -nodes                 -subj "/CN=Latch PR Ephemeral"                 -keyout "$RUNNER_TEMP/latch-pr-key.pem" -out "$RUNNER_TEMP/latch-pr-cert.pem" >/dev/null 2>&1
+              openssl pkcs12 -export -name latch-internal                 -inkey "$RUNNER_TEMP/latch-pr-key.pem" -in "$RUNNER_TEMP/latch-pr-cert.pem"                 -out "$EPHEMERAL_KEYSTORE" -passout "pass:$EPHEMERAL_PASSWORD" >/dev/null 2>&1
+              rm -f "$RUNNER_TEMP/latch-pr-key.pem" "$RUNNER_TEMP/latch-pr-cert.pem"
+              chmod 600 "$EPHEMERAL_KEYSTORE"
+              {
+                echo "LATCH_INTERNAL_KEYSTORE=$EPHEMERAL_KEYSTORE"
+                echo "LATCH_INTERNAL_STORE_PASSWORD=$EPHEMERAL_PASSWORD"
+                echo "LATCH_INTERNAL_KEY_ALIAS=latch-internal"
+                echo "LATCH_INTERNAL_KEY_PASSWORD=$EPHEMERAL_PASSWORD"
+                echo "LATCH_INTERNAL_STORE_TYPE=PKCS12"
+              } >> "$GITHUB_ENV"
+            else
+              echo "Internal signing secrets are not configured; refusing internal build." >&2
+              exit 1
+            fi
             echo "channel=internal" >> "$GITHUB_OUTPUT"
             echo "release=false" >> "$GITHUB_OUTPUT"
-            if [ "$is_release_ref" = "true" ]; then
-              echo "::warning::Production signing secrets are not configured; building internal-signed APK and skipping GitHub Release."
-            fi
           fi
 
       - name: Build Android arm64 APK
@@ -179,17 +240,7 @@ jobs:
           VERSION_NAME="${{ steps.version.outputs.name }}"
           VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           test -f "$APK"
-          LIB_LIST="$(unzip -Z1 "$APK" 'lib/*/liblatch_core.so')"
-          if [ "$LIB_LIST" != "lib/arm64-v8a/liblatch_core.so" ]; then
-            echo "Unexpected Rust native libraries in APK:"
-            echo "$LIB_LIST"
-            exit 1
-          fi
-          for LIB in lib/arm64-v8a/liblatch_core.so lib/arm64-v8a/libflutter.so lib/arm64-v8a/libapp.so; do
-            OUT="/tmp/$(basename "$LIB")"
-            unzip -p "$APK" "$LIB" > "$OUT"
-            test -s "$OUT"
-          done
+          ./tool/verify_apk_native_libs.sh "$APK" arm64-v8a
           AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt 2>/dev/null | sort -V | tail -n 1)
           if [ -z "$AAPT" ]; then
             echo "aapt not found under $ANDROID_HOME/build-tools" >&2
@@ -205,6 +256,7 @@ jobs:
           echo "$BADGING" | grep -q "name='${EXPECTED_PACKAGE}'"
           echo "$BADGING" | grep -q "versionCode='${VERSION_CODE}'"
           echo "$BADGING" | grep -q "versionName='${VERSION_NAME}'"
+          echo "$BADGING" | grep -q "native-code: 'arm64-v8a'"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7

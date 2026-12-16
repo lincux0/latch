@@ -6,11 +6,22 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Internal test builds use a separate application id and the fixed CI debug
-// keystore. Production releases require a private keystore injected from the
-// protected release environment and fail closed when it is missing.
+// Internal test builds use a separate application id and an internal keystore
+// injected from protected CI secrets. Production releases require the separate
+// production keystore; neither signing key is stored in the repository.
 val internalBuild = System.getenv("LATCH_INTERNAL_BUILD") == "true"
-val ciDebugKeystore = file("ci-debug.p12")
+val internalKeystorePath = System.getenv("LATCH_INTERNAL_KEYSTORE").orEmpty().trim()
+val internalStorePassword = System.getenv("LATCH_INTERNAL_STORE_PASSWORD").orEmpty()
+val internalKeyAlias = System.getenv("LATCH_INTERNAL_KEY_ALIAS").orEmpty()
+val internalKeyPassword = System.getenv("LATCH_INTERNAL_KEY_PASSWORD").orEmpty()
+val internalStoreType = System.getenv("LATCH_INTERNAL_STORE_TYPE").orEmpty().trim()
+val internalKeystoreFile =
+    if (internalKeystorePath.isNotEmpty()) file(internalKeystorePath) else null
+val hasInternalSigning =
+    internalKeystorePath.isNotEmpty() &&
+        internalStorePassword.isNotEmpty() &&
+        internalKeyAlias.isNotEmpty() &&
+        internalKeyPassword.isNotEmpty()
 val releaseKeystorePath = System.getenv("LATCH_RELEASE_KEYSTORE").orEmpty().trim()
 val releaseStorePassword = System.getenv("LATCH_RELEASE_STORE_PASSWORD").orEmpty()
 val releaseKeyAlias = System.getenv("LATCH_RELEASE_KEY_ALIAS").orEmpty()
@@ -35,12 +46,19 @@ android {
     }
 
     signingConfigs {
-        create("ciDebug") {
-            storeFile = ciDebugKeystore
-            storePassword = "android"
-            keyAlias = "latch-ci"
-            keyPassword = "android"
-            storeType = "PKCS12"
+        create("internal") {
+            if (hasInternalSigning) {
+                storeFile = file(internalKeystorePath)
+                storePassword = internalStorePassword
+                keyAlias = internalKeyAlias
+                keyPassword = internalKeyPassword
+                storeType = if (internalStoreType.isNotEmpty()) internalStoreType else "PKCS12"
+            } else {
+                storeFile = file("internal-release-signing-not-configured.keystore")
+                storePassword = ""
+                keyAlias = ""
+                keyPassword = ""
+            }
         }
         create("production") {
             if (hasReleaseSigning) {
@@ -68,6 +86,9 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
@@ -79,10 +100,24 @@ android {
     buildTypes {
         release {
             signingConfig = if (internalBuild) {
-                signingConfigs.getByName("ciDebug")
+                signingConfigs.getByName("internal")
             } else {
                 signingConfigs.getByName("production")
             }
+        }
+    }
+
+    packaging {
+        jniLibs {
+            excludes += listOf(
+                "lib/armeabi/**",
+                "lib/armeabi-v7a/**",
+                "lib/x86/**",
+                "lib/x86_64/**",
+                "lib/mips/**",
+                "lib/mips64/**",
+                "lib/riscv64/**",
+            )
         }
     }
 }
@@ -96,8 +131,12 @@ tasks.matching { task ->
 }.configureEach {
     doFirst {
         if (internalBuild) {
-            if (!ciDebugKeystore.exists()) {
-                throw GradleException("Internal release requires android/app/ci-debug.p12")
+            if (!hasInternalSigning || internalKeystoreFile?.exists() != true) {
+                throw GradleException(
+                    "Internal release requires LATCH_INTERNAL_KEYSTORE, " +
+                        "LATCH_INTERNAL_STORE_PASSWORD, LATCH_INTERNAL_KEY_ALIAS and " +
+                        "LATCH_INTERNAL_KEY_PASSWORD; inject the keystore from protected CI secrets",
+                )
             }
         } else if (!hasReleaseSigning || releaseKeystoreFile?.exists() != true) {
             throw GradleException(
