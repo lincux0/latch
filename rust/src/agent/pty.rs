@@ -1,7 +1,8 @@
 use std::time::Duration;
 
+use anyhow::{anyhow, Result};
 use russh::{Channel, ChannelId, ChannelMsg};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
 
@@ -18,10 +19,12 @@ pub enum AgentPtyCommand {
     Input {
         data: Vec<u8>,
         use_bracketed_paste: bool,
+        result: oneshot::Sender<Result<()>>,
     },
     Resize {
         cols: u16,
         rows: u16,
+        result: oneshot::Sender<Result<()>>,
     },
     Close,
 }
@@ -31,15 +34,15 @@ pub fn spawn_agent_pty<S>(
     cols: u16,
     rows: u16,
     event_sink: StreamSink<AgentUiEvent>,
-) -> mpsc::Sender<AgentPtyCommand>
+) -> (mpsc::Sender<AgentPtyCommand>, JoinHandle<()>)
 where
     S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static,
 {
     let (control_tx, control_rx) = mpsc::channel(32);
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         run_pty_task(channel, cols, rows, event_sink, control_rx).await;
     });
-    control_tx
+    (control_tx, task)
 }
 
 // Two chunk slots plus two batch slots bound queued output; when both are
@@ -101,28 +104,40 @@ async fn run_pty_task<S>(
             }
             command = control_rx.recv() => {
                 match command {
-                    Some(AgentPtyCommand::Input { data, use_bracketed_paste }) => {
+                    Some(AgentPtyCommand::Input { data, use_bracketed_paste, result }) => {
                         let payload = if use_bracketed_paste {
                             encode_bracketed_paste(&data)
                         } else {
                             data
                         };
-                        if write_half.data_bytes(payload).await.is_err() {
-                            aborted = true;
-                            break;
+                        match write_half.data_bytes(payload).await {
+                            Ok(()) => {
+                                let _ = result.send(Ok(()));
+                            }
+                            Err(error) => {
+                                let _ = result.send(Err(anyhow!(
+                                    "failed to write agent PTY input: {error:?}"
+                                )));
+                                aborted = true;
+                                break;
+                            }
                         }
                     }
-                    Some(AgentPtyCommand::Resize { cols, rows }) => {
+                    Some(AgentPtyCommand::Resize { cols, rows, result }) => {
                         let cols = clamp_virtual_width(cols);
                         let rows = clamp_rows(rows);
                         analyzer.resize(cols, rows);
-                        if write_half
-                            .window_change(cols as u32, rows as u32, 0, 0)
-                            .await
-                            .is_err()
-                        {
-                            aborted = true;
-                            break;
+                        match write_half.window_change(cols as u32, rows as u32, 0, 0).await {
+                            Ok(()) => {
+                                let _ = result.send(Ok(()));
+                            }
+                            Err(error) => {
+                                let _ = result.send(Err(anyhow!(
+                                    "failed to resize agent PTY: {error:?}"
+                                )));
+                                aborted = true;
+                                break;
+                            }
                         }
                     }
                     Some(AgentPtyCommand::Close) | None => break,

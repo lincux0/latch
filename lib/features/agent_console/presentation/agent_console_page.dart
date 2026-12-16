@@ -58,6 +58,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   String? _agentSessionsError;
   String? _conversationError;
   bool _attaching = false;
+  String? _sendInFlightAttachmentId;
   String? _error;
   AgentPromptView? _prompt;
 
@@ -112,6 +113,11 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       _activeAgentSession != null &&
       !_attaching &&
       !_waitingForReattach;
+
+  bool get _hasPendingSend =>
+      _attachmentId != null && _sendInFlightAttachmentId == _attachmentId;
+
+  bool get _canSubmitInput => _canSendInput && !_hasPendingSend;
 
   bool _isCurrent(int generation) =>
       mounted && generation == _selectionGeneration;
@@ -502,6 +508,30 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     }
   }
 
+  Future<void> _retryAttachCurrentSession() async {
+    final session = _activeAgentSession;
+    if (session == null || _attaching) {
+      return;
+    }
+    final generation = _selectionGeneration;
+    setState(() {
+      _attaching = true;
+      _attached = false;
+      _waitingForReattach = false;
+      _error = null;
+      _prompt = null;
+    });
+    await _invalidateAttachment();
+    if (!_isCurrent(generation)) {
+      return;
+    }
+    await _attachSession(
+      session,
+      generation: generation,
+      resetConversation: false,
+    );
+  }
+
   Future<void> _reattachWaitingSession() async {
     if (!mounted ||
         !_waitingForReattach ||
@@ -729,13 +759,36 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                         color: colors.danger.withValues(alpha: 0.10),
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      child: Text(
-                        _error!,
-                        maxLines: compact ? 1 : 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.latchText.bodySmall?.copyWith(
-                          color: colors.danger,
-                        ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              _error!,
+                              maxLines: compact ? 1 : 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.latchText.bodySmall?.copyWith(
+                                color: colors.danger,
+                              ),
+                            ),
+                          ),
+                          if (_activeAgentSession != null && !_attaching)
+                            TextButton(
+                              key: const ValueKey<String>(
+                                'agent-retry-attach-button',
+                              ),
+                              onPressed: _retryAttachCurrentSession,
+                              style: TextButton.styleFrom(
+                                foregroundColor: colors.danger,
+                                minimumSize: const Size(44, 32),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text('重试附着'),
+                            ),
+                        ],
                       ),
                     ),
                   Expanded(
@@ -1311,7 +1364,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             const SizedBox(width: 6),
             FilledButton(
               key: const ValueKey<String>('agent-approve-button'),
-              onPressed: _canSendInput ? () => _respondPrompt('approve') : null,
+              onPressed: _canSubmitInput
+                  ? () => _respondPrompt('approve')
+                  : null,
               style: FilledButton.styleFrom(
                 backgroundColor: colors.success,
                 foregroundColor: colors.background,
@@ -1323,7 +1378,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             const SizedBox(width: 4),
             OutlinedButton(
               key: const ValueKey<String>('agent-reject-button'),
-              onPressed: _canSendInput ? () => _respondPrompt('reject') : null,
+              onPressed: _canSubmitInput
+                  ? () => _respondPrompt('reject')
+                  : null,
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(48, 36),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1404,7 +1461,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               Expanded(
                 child: FilledButton(
                   key: const ValueKey<String>('agent-approve-button'),
-                  onPressed: _canSendInput
+                  onPressed: _canSubmitInput
                       ? () => _respondPrompt('approve')
                       : null,
                   style: FilledButton.styleFrom(
@@ -1420,7 +1477,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               Expanded(
                 child: OutlinedButton(
                   key: const ValueKey<String>('agent-reject-button'),
-                  onPressed: _canSendInput
+                  onPressed: _canSubmitInput
                       ? () => _respondPrompt('reject')
                       : null,
                   style: OutlinedButton.styleFrom(
@@ -1434,7 +1491,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               Expanded(
                 child: OutlinedButton(
                   key: const ValueKey<String>('agent-terminate-button'),
-                  onPressed: _canSendInput
+                  onPressed: _canSubmitInput
                       ? () => _respondPrompt('terminate')
                       : null,
                   style: OutlinedButton.styleFrom(
@@ -1472,7 +1529,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         controller: _inputController,
         hintText: '输入指令或消息…',
         enabled: _canSendInput,
-        sendEnabled: hasText && _canSendInput,
+        sendEnabled: hasText && _canSubmitInput,
         minLines: 1,
         maxLines: 5,
         keyboardType: TextInputType.multiline,
@@ -1490,10 +1547,15 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   Future<void> _sendUserInput() async {
     final attachmentId = _attachmentId;
     final text = _inputController.text;
-    if (!_canSendInput || attachmentId == null || text.trim().isEmpty) {
+    if (!_canSendInput ||
+        _hasPendingSend ||
+        attachmentId == null ||
+        text.trim().isEmpty) {
       return;
     }
+    final generation = _selectionGeneration;
     final gateway = ref.read(hostConsoleGatewayProvider);
+    setState(() => _sendInFlightAttachmentId = attachmentId);
     try {
       await gateway.sendAgentInput(
         widget.host.id,
@@ -1501,7 +1563,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         utf8.encode(text),
         useBracketedPaste: true,
       );
-      if (!mounted || _attachmentId != attachmentId) {
+      if (!mounted ||
+          generation != _selectionGeneration ||
+          _attachmentId != attachmentId) {
         return;
       }
       final current = _inputController.text;
@@ -1518,23 +1582,31 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         _scheduleConversationRefresh(delay: const Duration(milliseconds: 600));
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted &&
+          generation == _selectionGeneration &&
+          _attachmentId == attachmentId) {
         _showError('发送失败：$error');
+      }
+    } finally {
+      if (mounted && _sendInFlightAttachmentId == attachmentId) {
+        setState(() => _sendInFlightAttachmentId = null);
       }
     }
   }
 
   Future<void> _respondPrompt(String action) async {
     final attachmentId = _attachmentId;
-    if (!_canSendInput || attachmentId == null) {
+    if (!_canSendInput || _hasPendingSend || attachmentId == null) {
       return;
     }
+    final generation = _selectionGeneration;
     final gateway = ref.read(hostConsoleGatewayProvider);
     final bytes = switch (action) {
       'approve' => utf8.encode('y\r'),
       'reject' => utf8.encode('n\r'),
       _ => <int>[0x03],
     };
+    setState(() => _sendInFlightAttachmentId = attachmentId);
     try {
       await gateway.sendAgentInput(
         widget.host.id,
@@ -1542,12 +1614,20 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
         bytes,
         useBracketedPaste: false,
       );
-      if (mounted && _attachmentId == attachmentId) {
+      if (mounted &&
+          generation == _selectionGeneration &&
+          _attachmentId == attachmentId) {
         setState(() => _prompt = null);
       }
     } catch (error) {
-      if (mounted && _attachmentId == attachmentId) {
+      if (mounted &&
+          generation == _selectionGeneration &&
+          _attachmentId == attachmentId) {
         _showError('审批发送失败：$error');
+      }
+    } finally {
+      if (mounted && _sendInFlightAttachmentId == attachmentId) {
+        setState(() => _sendInFlightAttachmentId = null);
       }
     }
   }

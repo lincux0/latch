@@ -1040,6 +1040,164 @@ void main() {
     },
   );
 
+  testWidgets(
+    'send and approval disable duplicate submits and preserve state on failure',
+    (tester) async {
+      gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+      await pumpAgent(tester);
+      await pumpUntil(tester, () => gateway.attachedAttachmentIds.isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 100));
+      final inputFinder = find.byKey(
+        const ValueKey<String>('agent-input-field'),
+      );
+      final sendFinder = find.byKey(
+        const ValueKey<String>('agent-send-button'),
+      );
+
+      final gate = Completer<void>();
+      gateway.sendGate = gate;
+      gateway.sendError = StateError('write failed');
+      await tester.enterText(inputFinder, 'first');
+      await tester.pump();
+      await tester.tap(sendFinder);
+      await tester.pump();
+      expect(tester.widget<FilledButton>(sendFinder).onPressed, isNull);
+      await tester.enterText(inputFinder, 'first edited');
+      await tester.pump();
+      await tester.tap(sendFinder);
+      await tester.pump();
+      expect(gateway.sentInputs, hasLength(1));
+      gate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        tester.widget<TextField>(inputFinder).controller!.text,
+        'first edited',
+      );
+      expect(tester.widget<FilledButton>(sendFinder).onPressed, isNotNull);
+
+      gateway.sendGate = null;
+      gateway.sendError = null;
+      gateway.emitAgentEvent(
+        const AgentEventView(
+          kind: AgentEventKind.promptDetected,
+          promptType: 'confirm',
+          summary: 'Allow tool?',
+        ),
+      );
+      await tester.pump();
+      final approvalGate = Completer<void>();
+      gateway.sendGate = approvalGate;
+      gateway.sendError = StateError('approval write failed');
+      final approveFinder = find.byKey(
+        const ValueKey<String>('agent-approve-button'),
+      );
+      await tester.tap(approveFinder);
+      await tester.pump();
+      expect(tester.widget<FilledButton>(approveFinder).onPressed, isNull);
+      await tester.tap(approveFinder);
+      await tester.pump();
+      expect(gateway.sentInputs, hasLength(2));
+      approvalGate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        find.byKey(const ValueKey<String>('agent-approval-bar')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('审批发送失败'), findsOneWidget);
+      expect(gateway.sentInputs, hasLength(2));
+
+      gateway.sendGate = null;
+      gateway.sendError = null;
+      await tester.tap(approveFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(gateway.sentInputs, hasLength(3));
+      expect(
+        find.byKey(const ValueKey<String>('agent-approval-bar')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('stale send ack does not clear the next session draft', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[
+      opencodeSession,
+      claudeSession,
+    ];
+    await pumpAgent(tester);
+    await pumpUntil(tester, () => gateway.attachedAttachmentIds.isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 100));
+    final firstAttachment = gateway.attachedAttachmentIds.single;
+    final inputFinder = find.byKey(const ValueKey<String>('agent-input-field'));
+    final gate = Completer<void>();
+    gateway.sendGate = gate;
+    await tester.enterText(inputFinder, 'old session draft');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey<String>('agent-send-button')));
+    await tester.pump();
+    expect(gateway.sentInputs, hasLength(1));
+
+    gateway.sendGate = null;
+    await tester.tap(find.byKey(const ValueKey<String>('agent-selector')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey<String>('agent-option-claude')));
+    await pumpUntil(
+      tester,
+      () =>
+          gateway.attachedAttachmentIds.length == 2 &&
+          gateway.attachedAttachmentIds.last != firstAttachment,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.enterText(inputFinder, 'new session draft');
+    await tester.pump();
+
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      tester.widget<TextField>(inputFinder).controller!.text,
+      'new session draft',
+    );
+    expect(gateway.sentInputs, hasLength(1));
+  });
+
+  testWidgets('attach failure exposes retry attach shortcut', (tester) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+    gateway.ensureAgentSessionError = StateError(
+      'agent attach timed out after 15s',
+    );
+    await pumpAgent(tester);
+    await pumpUntil(
+      tester,
+      () => find.textContaining('agent attach timed out').evaluate().isNotEmpty,
+    );
+    final retryFinder = find.byKey(
+      const ValueKey<String>('agent-retry-attach-button'),
+    );
+    expect(retryFinder, findsOneWidget);
+
+    gateway.ensureAgentSessionError = null;
+    await tester.tap(retryFinder);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await pumpUntil(tester, () => gateway.attachedAttachmentIds.isNotEmpty);
+    expect(gateway.attachedAttachmentIds, hasLength(1));
+    expect(find.textContaining('agent attach timed out'), findsNothing);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey<String>('agent-input-field')),
+          )
+          .enabled,
+      isTrue,
+    );
+  });
+
   testWidgets('conversation refresh failure keeps messages and exposes retry', (
     tester,
   ) async {

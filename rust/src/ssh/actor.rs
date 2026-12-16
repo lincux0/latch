@@ -10,7 +10,7 @@ use russh::client::{
 use russh::keys::{
     decode_secret_key, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate,
 };
-use russh::{Disconnect, MethodKind};
+use russh::{Channel, Disconnect, MethodKind};
 use tokio::sync::{mpsc, oneshot, watch, Semaphore};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout};
@@ -37,8 +37,9 @@ const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
 const MONITOR_EXEC_TIMEOUT: Duration = Duration::from_secs(5);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 const MAX_CONCURRENT_EXEC_TASKS: usize = 4;
+const AGENT_ATTACH_TIMEOUT: Duration = Duration::from_secs(15);
+const AGENT_INPUT_TIMEOUT: Duration = Duration::from_secs(15);
 
-#[derive(Debug)]
 enum BackendEvent {
     Disconnected {
         generation: u64,
@@ -49,6 +50,46 @@ enum BackendEvent {
         result: std::result::Result<CommandBlockResult, String>,
         closed: bool,
     },
+    AgentAttachFinished {
+        generation: u64,
+        request_id: u64,
+        attachment_id: String,
+        result: std::result::Result<AgentAttachment, String>,
+    },
+}
+
+impl std::fmt::Debug for BackendEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            BackendEvent::Disconnected { generation, reason } => f
+                .debug_struct("Disconnected")
+                .field("generation", generation)
+                .field("reason", reason)
+                .finish(),
+            BackendEvent::MonitorFinished {
+                generation,
+                result,
+                closed,
+            } => f
+                .debug_struct("MonitorFinished")
+                .field("generation", generation)
+                .field("result", result)
+                .field("closed", closed)
+                .finish(),
+            BackendEvent::AgentAttachFinished {
+                generation,
+                request_id,
+                attachment_id,
+                result,
+            } => f
+                .debug_struct("AgentAttachFinished")
+                .field("generation", generation)
+                .field("request_id", request_id)
+                .field("attachment_id", attachment_id)
+                .field("result", &result.as_ref().map(|_| "ok").map_err(|e| e))
+                .finish(),
+        }
+    }
 }
 
 struct ClientHandler {
@@ -168,6 +209,26 @@ pub(crate) enum SessionCommand {
 struct AgentAttachment {
     id: String,
     control: mpsc::Sender<AgentPtyCommand>,
+    task: JoinHandle<()>,
+}
+
+impl AgentAttachment {
+    fn close_gracefully(self) {
+        let _ = self.control.try_send(AgentPtyCommand::Close);
+    }
+
+    fn abort(self) {
+        let _ = self.control.try_send(AgentPtyCommand::Close);
+        self.task.abort();
+    }
+}
+
+struct PendingAgentAttach {
+    request_id: u64,
+    attachment_id: String,
+    generation: u64,
+    reply: Option<oneshot::Sender<Result<()>>>,
+    task: JoinHandle<()>,
 }
 
 struct SessionActor {
@@ -180,6 +241,9 @@ struct SessionActor {
     handle: Option<Arc<Handle<ClientHandler>>>,
     exec_semaphore: Arc<Semaphore>,
     exec_tasks: Vec<JoinHandle<()>>,
+    agent_tasks: Vec<JoinHandle<()>>,
+    pending_attach: Option<PendingAgentAttach>,
+    next_agent_request_id: u64,
     monitor_task: Option<JoinHandle<()>>,
     shutdown_requested: bool,
     #[cfg(test)]
@@ -211,6 +275,9 @@ impl SessionActor {
             handle: None,
             exec_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_EXEC_TASKS)),
             exec_tasks: Vec::new(),
+            agent_tasks: Vec::new(),
+            pending_attach: None,
+            next_agent_request_id: 0,
             monitor_task: None,
             shutdown_requested: false,
             #[cfg(test)]
@@ -230,6 +297,7 @@ impl SessionActor {
     async fn run(mut self) {
         loop {
             self.exec_tasks.retain(|task| !task.is_finished());
+            self.agent_tasks.retain(|task| !task.is_finished());
             let retry_deadline = self.retry_at.unwrap_or_else(far_future);
             let monitor_deadline = self
                 .monitor
@@ -383,10 +451,7 @@ impl SessionActor {
                 event_sink,
                 reply,
             } => {
-                let result = self
-                    .attach_agent(attachment_id, session_name, cols, rows, event_sink)
-                    .await;
-                let _ = reply.send(result);
+                self.spawn_attach_agent(attachment_id, session_name, cols, rows, event_sink, reply);
             }
             SessionCommand::DetachAgent {
                 attachment_id,
@@ -401,10 +466,7 @@ impl SessionActor {
                 use_bracketed_paste,
                 reply,
             } => {
-                let result = self
-                    .send_agent_input(&attachment_id, data, use_bracketed_paste)
-                    .await;
-                let _ = reply.send(result);
+                self.spawn_send_agent_input(attachment_id, data, use_bracketed_paste, reply);
             }
             SessionCommand::ResizeAgent {
                 attachment_id,
@@ -412,8 +474,7 @@ impl SessionActor {
                 rows,
                 reply,
             } => {
-                let result = self.resize_agent(&attachment_id, cols, rows).await;
-                let _ = reply.send(result);
+                self.spawn_resize_agent(attachment_id, cols, rows, reply);
             }
             SessionCommand::Fingerprint { reply } => {
                 let _ = reply.send(self.fingerprint.clone());
@@ -487,6 +548,59 @@ impl SessionActor {
                             self.mark_lost(&format!("monitor exec failed: {error}"));
                             self.retry_at =
                                 Some(Instant::now() + self.policy.delay_for_attempt(1));
+                        }
+                    }
+                }
+            }
+            BackendEvent::AgentAttachFinished {
+                generation,
+                request_id,
+                attachment_id,
+                result,
+            } => {
+                if generation != self.generation {
+                    if let Ok(attachment) = result {
+                        attachment.abort();
+                    }
+                    return;
+                }
+                let matches = self
+                    .pending_attach
+                    .as_ref()
+                    .map(|pending| {
+                        pending.request_id == request_id
+                            && pending.attachment_id == attachment_id
+                            && pending.generation == generation
+                    })
+                    .unwrap_or(false);
+                if !matches {
+                    if let Ok(attachment) = result {
+                        attachment.abort();
+                    }
+                    return;
+                }
+                let pending = self.pending_attach.take().expect("pending attach checked");
+                match result {
+                    Ok(attachment) => {
+                        if attachment.id != pending.attachment_id {
+                            attachment.abort();
+                            if let Some(reply) = pending.reply {
+                                let _ = reply.send(Err(anyhow!(
+                                    "agent attachment result did not match request"
+                                )));
+                            }
+                            return;
+                        }
+                        if let Some(old) = self.agent.replace(attachment) {
+                            old.abort();
+                        }
+                        if let Some(reply) = pending.reply {
+                            let _ = reply.send(Ok(()));
+                        }
+                    }
+                    Err(error) => {
+                        if let Some(reply) = pending.reply {
+                            let _ = reply.send(Err(anyhow!(error)));
                         }
                     }
                 }
@@ -699,65 +813,106 @@ impl SessionActor {
         self.monitor.is_some() && matches!(self.fsm.state(), ConnectionState::Connected)
     }
 
-    async fn attach_agent(
+    fn current_agent_control(&self, attachment_id: &str) -> Result<mpsc::Sender<AgentPtyCommand>> {
+        let agent = self
+            .agent
+            .as_ref()
+            .ok_or_else(|| anyhow!("agent PTY is not attached"))?;
+        if agent.id != attachment_id {
+            bail!("agent attachment is no longer current");
+        }
+        Ok(agent.control.clone())
+    }
+
+    fn spawn_attach_agent(
         &mut self,
         attachment_id: String,
         session_name: String,
         cols: u16,
         rows: u16,
         event_sink: StreamSink<AgentUiEvent>,
-    ) -> Result<()> {
+        reply: oneshot::Sender<Result<()>>,
+    ) {
         if attachment_id.trim().is_empty() {
-            bail!("agent attachment id is empty");
+            let _ = reply.send(Err(anyhow!("agent attachment id is empty")));
+            return;
         }
         if !matches!(self.fsm.state(), ConnectionState::Connected) {
-            bail!("host is not connected");
+            let _ = reply.send(Err(anyhow!("host is not connected")));
+            return;
         }
-        let handle = self
-            .handle
-            .as_ref()
-            .ok_or_else(|| anyhow!("SSH handle is not available"))?;
-        let cols = clamp_virtual_width(cols);
-        let rows = clamp_rows(rows);
-        let channel = handle
-            .channel_open_session()
-            .await
-            .map_err(|error| anyhow!("failed to open PTY channel: {error:?}"))?;
-
-        if let Err(error) = channel
-            .request_pty(
-                true,
-                "xterm-256color",
-                cols as u32,
-                rows as u32,
-                0,
-                0,
-                &[],
+        let Some(handle) = self.handle.clone() else {
+            let _ = reply.send(Err(anyhow!("SSH handle is not available")));
+            return;
+        };
+        if let Some(pending) = self.pending_attach.take() {
+            pending.task.abort();
+            if let Some(old_reply) = pending.reply {
+                let _ = old_reply.send(Err(anyhow!("agent attach superseded by newer request")));
+            }
+        }
+        self.next_agent_request_id = self.next_agent_request_id.wrapping_add(1);
+        let request_id = self.next_agent_request_id;
+        let generation = self.generation;
+        let event_tx = self.event_tx.clone();
+        let task_attachment_id = attachment_id.clone();
+        let worker_attachment_id = attachment_id.clone();
+        let task = tokio::spawn(async move {
+            let outcome: std::result::Result<AgentAttachment, String> = match timeout(
+                AGENT_ATTACH_TIMEOUT,
+                open_agent_channel(handle.as_ref(), session_name, cols, rows),
             )
             .await
-        {
-            let _ = channel.close().await;
-            bail!("failed to request PTY: {error:?}");
-        }
-
-        let command = build_attach_command(&session_name);
-        if let Err(error) = channel.exec(true, command.as_bytes().to_vec()).await {
-            let _ = channel.close().await;
-            bail!("failed to attach tmux: {error:?}");
-        }
-
-        let control = spawn_agent_pty(channel, cols, rows, event_sink);
-        if let Some(old) = self.agent.take() {
-            let _ = old.control.try_send(AgentPtyCommand::Close);
-        }
-        self.agent = Some(AgentAttachment {
-            id: attachment_id,
-            control,
+            {
+                Ok(Ok(channel)) => {
+                    let (control, task) = spawn_agent_pty(
+                        channel,
+                        clamp_virtual_width(cols),
+                        clamp_rows(rows),
+                        event_sink,
+                    );
+                    Ok(AgentAttachment {
+                        id: worker_attachment_id,
+                        control,
+                        task,
+                    })
+                }
+                Ok(Err(error)) => Err(format!("{error:#}")),
+                Err(_) => Err(format!(
+                    "agent attach timed out after {}s",
+                    AGENT_ATTACH_TIMEOUT.as_secs()
+                )),
+            };
+            let _ = event_tx.send(BackendEvent::AgentAttachFinished {
+                generation,
+                request_id,
+                attachment_id: task_attachment_id,
+                result: outcome,
+            });
         });
-        Ok(())
+        self.pending_attach = Some(PendingAgentAttach {
+            request_id,
+            attachment_id,
+            generation,
+            reply: Some(reply),
+            task,
+        });
     }
 
     fn detach_agent(&mut self, attachment_id: &str) -> Result<()> {
+        let pending_matches = self
+            .pending_attach
+            .as_ref()
+            .map(|pending| pending.attachment_id == attachment_id)
+            .unwrap_or(false);
+        if pending_matches {
+            if let Some(pending) = self.pending_attach.take() {
+                pending.task.abort();
+                if let Some(reply) = pending.reply {
+                    let _ = reply.send(Err(anyhow!("agent attach cancelled")));
+                }
+            }
+        }
         if self
             .agent
             .as_ref()
@@ -765,56 +920,102 @@ impl SessionActor {
             .unwrap_or(false)
         {
             if let Some(old) = self.agent.take() {
-                let _ = old.control.try_send(AgentPtyCommand::Close);
+                old.close_gracefully();
             }
         }
         Ok(())
     }
 
-    async fn send_agent_input(
+    fn spawn_send_agent_input(
         &mut self,
-        attachment_id: &str,
+        attachment_id: String,
         data: Vec<u8>,
         use_bracketed_paste: bool,
-    ) -> Result<()> {
-        let agent = self
-            .agent
-            .as_ref()
-            .ok_or_else(|| anyhow!("agent PTY is not attached"))?;
-        if agent.id != attachment_id {
-            bail!("agent attachment is no longer current");
-        }
-        agent
-            .control
-            .send(AgentPtyCommand::Input {
-                data,
-                use_bracketed_paste,
-            })
-            .await
-            .map_err(|_| anyhow!("agent PTY task stopped"))
+        reply: oneshot::Sender<Result<()>>,
+    ) {
+        let control = match self.current_agent_control(&attachment_id) {
+            Ok(control) => control,
+            Err(error) => {
+                let _ = reply.send(Err(error));
+                return;
+            }
+        };
+        let task = tokio::spawn(async move {
+            let result = async {
+                let (ack_tx, ack_rx) = oneshot::channel();
+                let exchange = async {
+                    control
+                        .send(AgentPtyCommand::Input {
+                            data,
+                            use_bracketed_paste,
+                            result: ack_tx,
+                        })
+                        .await
+                        .map_err(|_| anyhow!("agent PTY task stopped"))?;
+                    match ack_rx.await {
+                        Ok(result) => result,
+                        Err(_) => Err(anyhow!("agent PTY task stopped")),
+                    }
+                };
+                timeout(AGENT_INPUT_TIMEOUT, exchange)
+                    .await
+                    .map_err(|_| {
+                        anyhow!(
+                            "agent input timed out after {}s",
+                            AGENT_INPUT_TIMEOUT.as_secs()
+                        )
+                    })?
+            }
+            .await;
+            let _ = reply.send(result);
+        });
+        self.agent_tasks.push(task);
     }
 
-    async fn resize_agent(
+    fn spawn_resize_agent(
         &mut self,
-        attachment_id: &str,
+        attachment_id: String,
         cols: u16,
         rows: u16,
-    ) -> Result<()> {
-        let agent = self
-            .agent
-            .as_ref()
-            .ok_or_else(|| anyhow!("agent PTY is not attached"))?;
-        if agent.id != attachment_id {
-            bail!("agent attachment is no longer current");
-        }
-        agent
-            .control
-            .send(AgentPtyCommand::Resize {
-                cols: clamp_virtual_width(cols),
-                rows: clamp_rows(rows),
-            })
-            .await
-            .map_err(|_| anyhow!("agent PTY task stopped"))
+        reply: oneshot::Sender<Result<()>>,
+    ) {
+        let control = match self.current_agent_control(&attachment_id) {
+            Ok(control) => control,
+            Err(error) => {
+                let _ = reply.send(Err(error));
+                return;
+            }
+        };
+        let task = tokio::spawn(async move {
+            let result = async {
+                let (ack_tx, ack_rx) = oneshot::channel();
+                let exchange = async {
+                    control
+                        .send(AgentPtyCommand::Resize {
+                            cols: clamp_virtual_width(cols),
+                            rows: clamp_rows(rows),
+                            result: ack_tx,
+                        })
+                        .await
+                        .map_err(|_| anyhow!("agent PTY task stopped"))?;
+                    match ack_rx.await {
+                        Ok(result) => result,
+                        Err(_) => Err(anyhow!("agent PTY task stopped")),
+                    }
+                };
+                timeout(AGENT_INPUT_TIMEOUT, exchange)
+                    .await
+                    .map_err(|_| {
+                        anyhow!(
+                            "agent resize timed out after {}s",
+                            AGENT_INPUT_TIMEOUT.as_secs()
+                        )
+                    })?
+            }
+            .await;
+            let _ = reply.send(result);
+        });
+        self.agent_tasks.push(task);
     }
 
     fn poll_monitor(&mut self) {
@@ -862,6 +1063,18 @@ impl SessionActor {
     fn abort_background_tasks(&mut self) {
         for task in self.exec_tasks.drain(..) {
             task.abort();
+        }
+        for task in self.agent_tasks.drain(..) {
+            task.abort();
+        }
+        if let Some(pending) = self.pending_attach.take() {
+            pending.task.abort();
+            if let Some(reply) = pending.reply {
+                let _ = reply.send(Err(anyhow!("connection closed during agent attach")));
+            }
+        }
+        if let Some(agent) = self.agent.take() {
+            agent.abort();
         }
         if let Some(task) = self.monitor_task.take() {
             task.abort();
@@ -928,6 +1141,41 @@ impl SessionActor {
         self.state_sinks
             .retain(|sink| sink.add(state.clone()).is_ok());
     }
+}
+
+async fn open_agent_channel(
+    handle: &Handle<ClientHandler>,
+    session_name: String,
+    cols: u16,
+    rows: u16,
+) -> Result<Channel<russh::client::Msg>> {
+    let cols = clamp_virtual_width(cols);
+    let rows = clamp_rows(rows);
+    let channel = handle
+        .channel_open_session()
+        .await
+        .map_err(|error| anyhow!("failed to open PTY channel: {error:?}"))?;
+    if let Err(error) = channel
+        .request_pty(
+            true,
+            "xterm-256color",
+            cols as u32,
+            rows as u32,
+            0,
+            0,
+            &[],
+        )
+        .await
+    {
+        let _ = channel.close().await;
+        bail!("failed to request PTY: {error:?}");
+    }
+    let command = build_attach_command(&session_name);
+    if let Err(error) = channel.exec(true, command.as_bytes().to_vec()).await {
+        let _ = channel.close().await;
+        bail!("failed to attach tmux: {error:?}");
+    }
+    Ok(channel)
 }
 
 async fn establish_connection(
@@ -1502,7 +1750,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn actor_responsive_while_exec_pending_and_disconnect_aborts_it() {
+    async fn actor_responsive_while_exec_and_input_ack_pending() {
         let (tx, rx) = mpsc::channel(8);
         let (event_tx, event_rx) = mpsc::unbounded_channel();
         let mut actor = SessionActor::new(rx, event_tx, event_rx);
@@ -1512,6 +1760,7 @@ mod tests {
         actor.agent = Some(AgentAttachment {
             id: "attach-1".to_owned(),
             control: agent_tx,
+            task: tokio::spawn(async {}),
         });
         let actor_task = tokio::spawn(actor.run());
 
@@ -1533,16 +1782,49 @@ mod tests {
         })
         .await
         .unwrap();
+        let command = timeout(Duration::from_millis(500), agent_rx.recv())
+            .await
+            .expect("actor blocked before forwarding input")
+            .expect("agent command channel closed");
+        let AgentPtyCommand::Input { data, result, .. } = command else {
+            panic!("expected input command");
+        };
+        assert_eq!(data, b"hi");
+        result.send(Ok(())).unwrap();
         let input_result = timeout(Duration::from_millis(500), input_response)
             .await
             .expect("actor blocked by pending exec")
             .unwrap();
         assert!(input_result.is_ok());
-        assert!(matches!(
-            agent_rx.recv().await,
-            Some(AgentPtyCommand::Input { data, .. }) if data == b"hi"
-        ));
         assert!(exec_response.try_recv().is_err());
+
+        let (pending_reply, pending_response) = oneshot::channel();
+        tx.send(SessionCommand::SendAgentInput {
+            attachment_id: "attach-1".to_owned(),
+            data: b"waiting".to_vec(),
+            use_bracketed_paste: false,
+            reply: pending_reply,
+        })
+        .await
+        .unwrap();
+        let pending_command = timeout(Duration::from_millis(500), agent_rx.recv())
+            .await
+            .expect("input was not forwarded")
+            .expect("agent command channel closed");
+        let AgentPtyCommand::Input { result: pending_ack, .. } = pending_command else {
+            panic!("expected input command");
+        };
+
+        let (fingerprint_reply, fingerprint_response) = oneshot::channel();
+        tx.send(SessionCommand::Fingerprint {
+            reply: fingerprint_reply,
+        })
+        .await
+        .unwrap();
+        timeout(Duration::from_millis(500), fingerprint_response)
+            .await
+            .expect("actor blocked while waiting for PTY write ack")
+            .unwrap();
 
         let (disconnect_reply, disconnect_response) = oneshot::channel();
         tx.send(SessionCommand::Disconnect {
@@ -1559,9 +1841,82 @@ mod tests {
             .await
             .expect("pending exec task was not aborted");
         assert!(exec_closed.is_err());
+        let pending_closed = timeout(Duration::from_millis(500), pending_response)
+            .await
+            .expect("pending input task was not aborted");
+        assert!(pending_closed.is_err());
+        drop(pending_ack);
 
         drop(tx);
         actor_task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn send_agent_input_propagates_pty_write_failure() {
+        let (tx, rx) = mpsc::channel(8);
+        let (event_tx, event_rx) = mpsc::unbounded_channel();
+        let mut actor = SessionActor::new(rx, event_tx, event_rx);
+        actor.fsm.on_connected();
+        let (agent_tx, mut agent_rx) = mpsc::channel(8);
+        actor.agent = Some(AgentAttachment {
+            id: "attach-1".to_owned(),
+            control: agent_tx,
+            task: tokio::spawn(async {}),
+        });
+        let actor_task = tokio::spawn(actor.run());
+
+        let (input_reply, input_response) = oneshot::channel();
+        tx.send(SessionCommand::SendAgentInput {
+            attachment_id: "attach-1".to_owned(),
+            data: b"hi".to_vec(),
+            use_bracketed_paste: false,
+            reply: input_reply,
+        })
+        .await
+        .unwrap();
+        let command = timeout(Duration::from_millis(500), agent_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let AgentPtyCommand::Input { result, .. } = command else {
+            panic!("expected input command");
+        };
+        result.send(Err(anyhow!("pty write rejected"))).unwrap();
+        let response = timeout(Duration::from_millis(500), input_response)
+            .await
+            .unwrap()
+            .unwrap();
+        let error = response.expect_err("write failure must reach caller");
+        assert!(error.to_string().contains("pty write rejected"));
+
+        drop(tx);
+        actor_task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn detach_cancels_pending_agent_attach() {
+        let (tx, rx) = mpsc::channel(4);
+        let (event_tx, event_rx) = mpsc::unbounded_channel();
+        let mut actor = SessionActor::new(rx, event_tx, event_rx);
+        drop(tx);
+        let (reply, response) = oneshot::channel();
+        actor.pending_attach = Some(PendingAgentAttach {
+            request_id: 7,
+            attachment_id: "attach-pending".to_owned(),
+            generation: 1,
+            reply: Some(reply),
+            task: tokio::spawn(async {
+                std::future::pending::<()>().await;
+            }),
+        });
+
+        actor.detach_agent("attach-pending").unwrap();
+        let result = timeout(Duration::from_millis(500), response)
+            .await
+            .expect("pending attach was not cancelled")
+            .unwrap();
+        assert!(result.is_err());
+        assert!(actor.pending_attach.is_none());
     }
 
     #[test]
