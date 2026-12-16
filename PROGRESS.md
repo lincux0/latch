@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 16`（图标/监控/命令台/Agent 体验优化已完成并发布 `v1.1.8`，APK 版本与签名验收通过）
+- **当前所处阶段**：`Step 17`（1.1.9 图标/监控/液态玻璃/输入区/自动连接优化已完成并发布，APK 版本与签名验收通过）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -283,6 +283,19 @@
 
 ---
 
+## Step 17：1.1.9 视觉与体验优化发布
+
+- [x] **应用内透明图标**：新增 `assets/branding/app_icon_mark.svg`（仅保留 L 锁扣与终端提示符，核心图形约占画布 56% 并居中，四角透明），用无头 Chromium 渲染为 512×512 RGBA `assets/branding/app_icon.png`；首页图标 38→34、关于页 88→76，边距更大；Android/iOS 启动器图标保持原完整背景图标（`3fcb867`）。
+- [x] **开启应用自动连接**：`AppSettings` 新增持久化 `autoConnect`（默认关闭）；`AppSettingsController` 暴露 `loaded` Future，主机页启动完成后在开关开启时自动执行 `connectAll` 一次（仍逐个确认未知指纹并一次生物识别读取全部凭证），未开启时保持原手动连接。`HostsPage` 新增加载态测试与设置项测试（`b7a1c95`）。
+- [x] **监控图断线修复与卡片收紧**：Sparkline 断线阈值从固定 `sampleInterval * 2.5` 改为 `max(sampleInterval * 4, 3s)` 并以不超过基线的相邻间隔中位数自适应放大（避免 0.5/3 秒采样下 SSH 探测耗时与网络抖动误判断线），保留真正长空档断线；四张指标卡改 `mainAxisExtent: 174`、内边距 12、间距收紧；运行时间/最后采样改为 `Flexible` 内容宽度动态占位并同行紧凑展示（`071a790`）。
+- [x] **底部导航与液态玻璃**：导航栏高度 64→72（页面与主题同步）；新增 `LiquidGlass`（可开关的 `BackdropFilter` 实时模糊 + 半透明渐变 + 高光描边）应用于底部导航、命令台/Agent 输入条与 Agent 快捷键栏；设置页新增“液态玻璃效果”开关（默认开启）持久化，关闭后无模糊纯色表面（`fd3139a`、`b7a1c95`）。
+- [x] **输入区统一与 Agent 键盘稳定性**：新增 `ConsoleInputBar` 供命令台与 Agent 共用，改为大圆角液态玻璃输入条 + 内嵌 44×44 圆形发送按钮（无双重白卡/独立方形按钮）；Agent 输入坞移除紧凑模式下的外边距/内边距/高度差异，键盘弹起（即使触发紧凑顶栏）时外侧留白比例与输入区整体排版与收起时一致（`fd3139a`）。
+- [x] **版本配置**：`pubspec.yaml` 更新为 `1.1.9+1021`，`AppInfo.version` fallback 同步为 `1.1.9`；Commit `41dff7e`。
+- [x] **本地验证**：`flutter analyze` 无问题；Flutter `flutter test` 119 passed；Rust `cargo test --locked` 79 passed；`cargo check --locked` 通过；`git diff --check` 干净；图标校验 512×512 RGBA 四角透明。未执行本地 `flutter build apk`/Gradle，未涉及 Rust/FFI 变更。
+- [x] **发布验收**：Run `49766141080`（run #21，commit `41dff7e`）全绿；自动发布 GitHub Release `v1.1.9`。下载 APK 验证 SHA-256 `d4b63761441b572615287e6c4c59918ab622a8398349786ec3e4f4db157d3d49` 与 `app-release.apk.sha256` 及 GitHub asset digest 一致；manifest 为 versionName `1.1.9` / versionCode `1021` / 包名 `com.latch.latch`；APK v2 签名证书 SHA-256 `34:71:C2:26:84:1E:61:0C:98:6D:2D:7D:1C:6D:F8:2C:0C:F7:C4:24:9A:AB:7C:E0:B6:49:FC:BD:60:5E:00:1C` 与生产证书一致；含透明应用内图标（SHA-256 `942ffefb501c535f6bd4d4828421ae6e12ec9b1ca3dc53202b957e0468075cd6`）与 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -325,6 +338,10 @@
 | Step 16 | `agent` / `api` | `AgentConversationMessage` 增加 `work_items: Vec<AgentWorkItem>`；Python 解析脚本按源数据顺序输出 work，Flutter 按 work 顺序渲染 | 保留“思考/工具”真实时间顺序，避免旧模型先列全部思考后列全部工具 |
 | Step 16 | `agent_console` | PTY 增量 UTF-8 解码改为保留 0–3 字节尾部并即时输出完整字符 | 修复 Dart `Utf8Decoder.startChunkedConversion` 缓冲到 close 导致原始终端空白 |
 | Step 16 | `monitor` / `command_deck` / 图标 | 监控摘要同行、状态图去 X 轴文字；命令台仅最新输出展开、搜索按钮化、快捷动作去图标；全平台图标由新 SVG 生成 | 按用户视觉与交互要求统一界面、减少噪点并统一品牌图标 |
+| Step 17 | `settings` / `hosts` | 新增持久化 `autoConnect`；设置加载完成后主机页按开关自动执行一次 `connectAll` | 支持应用启动自动连接全部主机，同时保留 TOFU 与生物识别门禁 |
+| Step 17 | `monitor` / `widgets` | Sparkline 自适应断线阈值（至少 4× 采样间隔/3s，结合中位数）；指标卡固定高度 174；摘要文本 `Flexible` 动态宽度 | 避免采样抖动被误判成长空档断线，并收紧卡片与摘要占位 |
+| Step 17 | `widgets` / `workspace` / `agent_console` / `command_deck` | 新增 `LiquidGlass` 与 `ConsoleInputBar`；底部导航高度 72 并接入液态玻璃开关；输入条统一为圆角玻璃条+圆形发送按钮；Agent 输入坞键盘态不再套紧凑变体 | 满足液态玻璃开关、统一输入框样式与键盘展开时布局一致要求 |
+| Step 17 | 品牌图标 | 应用内图标改用 `app_icon_mark.svg` 生成的透明加边距 PNG（512×512 RGBA），首页/关于展示尺寸缩小；启动器图标保持完整底板 | 去除应用内图标背景并增大留白边距 |
 
 ---
 
