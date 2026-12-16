@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 12`（已完成，特性分支 `feat/ui-polish-flclash` 已通过云端 CI，待真机验收后合并发布 `v1.1.4`；最新 Release 仍为 `v1.1.3`）
+- **当前所处阶段**：`Step 13`（已完成，`feat/ui-polish-flclash` 已合并至 `master`，最新发布 `v1.1.5`）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -194,7 +194,7 @@
 
 ---
 
-## Step 12：FlClash 风格零回归 UI 重构（1.1.4 待发布）
+## Step 12：FlClash 风格零回归 UI 重构（v1.1.4 特性构建，已合并 master）
 
 **目标目录**：`UI_SPEC.md`、`lib/core/theme/`、`lib/widgets/`、`lib/features/{workspace,hosts,monitor,command_deck,agent_console}/presentation/`、`.github/workflows/`、`lib/core/app_info.dart`
 
@@ -208,6 +208,24 @@
 - [x] **本地验证**：`flutter analyze` 无问题；`flutter test` 66 passed（各页面专项测试及全量测试）；未修改 `rust/`、`lib/bridge/`、`android/`、`ios/`、`rust_builder/`。
 - [x] **云端构建**：推送 `feat/ui-polish-flclash` 并触发 Run `49685232165`（run #14）全绿（test 2m4s / build-android 8m26s）；特性分支 Release 步骤按规则跳过，未合并 `master`。
 - [x] **Artifact 验收**：下载 `latch-android-arm64-release`，APK SHA-256 `6d1cef7dbf5c5f2f2542f545695a96353c6ecfeb55c2523d07e7bf6a837f5767`；解析 manifest 得 versionName `1.1.4` / versionCode `1014` / minSdk 24 / targetSdk 36；包含 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`、`assets/flutter_assets/assets/branding/app_icon.png` 及 `INTERNET`/`USE_BIOMETRIC` 权限；v2 签名证书 SHA-256 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F` 与固定 keystore 一致。
+- [x] **合并**：`feat/ui-polish-flclash` 已快进合并到 `master`（commit `4e39fb4`），随后在 `master` 上完成 Step 13 并发布 `v1.1.5`。
+
+---
+
+## Step 13：Agent 交互精修、持续监控与 1.1.5 发布
+
+**目标目录**：`rust/src/agent/`、`lib/features/agent_console/`、`lib/features/monitor/`、`lib/features/workspace/`、`lib/widgets/`、`.github/workflows/`、`lib/core/app_info.dart`
+
+- [x] **Agent 下拉阴影**：`PopupMenuButton` 关闭 elevation/shadowColor/surfaceTintColor，去除下拉菜单左右上角虚影；Commit `45c8068`。
+- [x] **持续监控与动态 X 轴**：控制台 `IndexedStack` 中监控页保持 `isActive: true`（命令台/Agent 页切换不停止采样）；`MetricSparkline` 按已有采样点数量动态计算 X 轴上限与底部时间刻度分度（0–4 档，间隔随采样周期换算）；Commit `2a87954`。
+- [x] **Agent 分段切换**：移除“辅助视图/原始终端”外层底色容器与边框，未选中透明、选中项使用主色填充；Commit `45c8068`。
+- [x] **Agent 输入坞**：移除输入框内的清空与粘贴按钮，仅保留输入框与发送按钮；保留键盘安全区、多行输入、回车/发送语义与 Bracketed Paste；Commit `45c8068`。
+- [x] **Agent 会话分块**：Rust 解析脚本按每个 assistant step 输出，公共解析层按“连续工具/思考步骤 + 后续文本摘要”分组，下一轮工具调用开始新块；覆盖 OpenCode/Claude/Codex/Antigravity；Commit `1f47128`。
+- [x] **Agent 工作过程列表**：展开后思考与工具调用分开逐条列出、无分隔线、点击逐条展开；思考默认单行摘要预览、展开用 Markdown 可读渲染，工具调用展示图标井/状态色/详情代码块；Commit `45c8068`。
+- [x] **版本配置**：`APP_VERSION_NAME` 与 `AppInfo.version` fallback 更新为 `1.1.5`；Commit `d764729`。
+- [x] **本地验证**：`flutter analyze` 无问题；Rust 68 passed；Flutter 68 passed；真实 OpenCode 数据库与 Claude/Codex/Antigravity 临时夹具验证分块输出。
+- [x] **云端构建与发布**：Run `49693769376`（run #15）全绿（test 2m1s / build-android 9m7s），自动发布 GitHub Release `v1.1.5`（commit `d764729`，versionCode 1015）。
+- [x] **Release 验收**：下载 `app-release.apk`，SHA-256 `883ed14012d065f40b87b764331d6a25c50f67dffdbae5b5a7383e893e8656b6`；manifest 为 versionName `1.1.5` / versionCode `1015` / minSdk 24 / targetSdk 36；包含 `lib/arm64-v8a/liblatch_core.so`、`libapp.so`、`libflutter.so`、`assets/flutter_assets/assets/branding/app_icon.png` 与 `INTERNET`/`USE_BIOMETRIC` 权限；v2 签名证书 SHA-256 `27:11:CC:52:84:11:28:B1:70:0A:FD:E0:3C:BA:F7:FD:12:89:4D:13:D9:36:1F:79:FF:79:25:FE:95:08:40:0F` 与固定 keystore 一致。
 
 ---
 
@@ -240,6 +258,7 @@
 | Step 11 | `settings` / `hosts` / `monitor` / `agent` | 新增关于页与 AppInfo/图标资源；首页 AppBar 改图标；卡片左右边距一致；服务胶囊最多 2 行隐藏溢出；OpenCode 连续工具调用按轮合并 | 1.1.3 界面与信息整理 |
 | Step 12 | `theme` / `widgets` / 四个核心页面 | 洁净室引入 FlClash 风格填充层级、无描边卡片、浮动 Dock/输入坞与大圆角体系，保留原品牌锚点色值与测试固定色值；四个核心页面逐页换肤并保留全部 Key 与业务逻辑 | 提升视觉质感与排版一致性，同时保证零回归 |
 | Step 12 | CI / release | 经用户确认将 `APP_VERSION_NAME` 更新为 `1.1.4`（同步 `AppInfo` fallback）；特性分支只产 Artifact 不发布 Release | 保证云端构建版本与关于页一致，待真机验收后合并发布 |
+| Step 13 | `agent` / `monitor` / UI | Agent 下拉无阴影、分段切换去外框与底色、输入坞精简；监控跨 Tab 持续采样并动态调整 X 轴时间分度；工作过程按轮次分块并支持逐条展开 | 按真机反馈精修交互与可读性，发布 1.1.5 |
 
 ---
 

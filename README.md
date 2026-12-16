@@ -11,11 +11,12 @@
 - **双轨 Agent 输出**：`vt100` 无头终端解析提取摘要/Diff 与审批提示（自动过滤 tmux 状态栏），同时以 24ms / 32KB 节流批次向 `xterm` 输出原始字节。
 - **OpenCode 会话接入**：除 tmux 会话外，优先只读查询目标主机 `opencode.db`（兼容 `session_v2`/`session` 表），汇总所有项目的顶层会话，并在 Agent 页以可搜索列表展示、点击后在 tmux 中恢复附着；缺少 python3/sqlite3 时回退到 `opencode session list`。
 - **关键服务探测**：检测 systemd、Docker 以及 xray、sing-box（systemd unit、运行进程或二进制安装均可识别）、nginx、caddy、SSH、fail2ban、MariaDB/MySQL、Redis、Hysteria、mihomo 等常用服务；未检测到的服务不显示；服务胶囊自动换行（最多 2 行），超出部分隐藏。
+- **持续监控与动态时间轴**：主机控制台打开期间，无论停留在监控、命令台还是 Agent 页，监控采样持续运行；四个指标 Sparkline 根据已有采样点数动态调整 X 轴范围与底部时间分度。
 - **可调采样与偏好设置**：设置页支持 0.5–3.0 秒监控采样间隔、“回车键发送命令”、“快捷动作”、“变更命令无需确认”以及 Agent“显示工作过程 / 默认折叠工作过程”开关（持久化到安全存储），并承载外观主题切换与“关于”子页面（应用图标、版本号、开发者 zavier）；命令台使用普通键盘联想，命令输出默认展开、限高滚动，无输出时不显示输出框。
 - **品牌图标**：首页顶部以透明背景应用图标替代“Latch”标题与说明文字，关于页同步展示图标；版本号由 CI `--dart-define=APP_VERSION` 注入。
 - **统一视觉体系**：洁净室提炼 FlClash 的分层填充、弱边框、大圆角与紧凑字阶（规范见 `UI_SPEC.md`）；重写全局 Material 3 主题与共享组件，主机列表/监控仪表盘/安全命令台/Agent 控制台统一为无描边填充卡片、浮动胶囊 Dock 与输入坞，保留全部既有 `Key`、交互与风控逻辑。
 - **单次生物识别连接全部**：首页右上角“连接全部 VPS”按钮一次验证即可并发连接所有未连接主机，首次连接仍逐个进行 TOFU 指纹确认。
-- **多 Agent 对话式页面**：支持 **OpenCode、Claude Code、Codex、Antigravity** 四种 CLI Agent；顶部下拉切换 Agent、显示当前会话标题（点击标题打开该 Agent 会话列表），进入页面默认恢复上次查看的会话与 Agent。会话内容整理为用户/助手 Markdown 对话（标题、列表、引用、圆角高亮行内代码、代码块），推理与工具调用归入可展开/折叠的“工作过程”，随终端输出自动刷新。
+- **多 Agent 对话式页面**：支持 **OpenCode、Claude Code、Codex、Antigravity** 四种 CLI Agent；顶部下拉切换 Agent、显示当前会话标题（点击标题打开该 Agent 会话列表），进入页面默认恢复上次查看的会话与 Agent。会话内容整理为用户/助手 Markdown 对话（标题、列表、引用、圆角高亮行内代码、代码块）；按“连续工具调用轮次 + 后续摘要”分块展示；展开“工作过程”后思考与工具调用分开逐条列出（无分隔、点击展开详情，思考以可读 Markdown 呈现、工具以图标/状态/代码详情呈现），随终端输出自动刷新。
 - **允许截屏**：Android `MainActivity` 显式清除 `FLAG_SECURE`，整个 App 内不限制截屏与录屏。
 
 ## 技术栈
@@ -162,8 +163,8 @@ Cargokit 会在 Gradle 构建阶段自动调用 Cargo 编译 `rust/` 并打包 `
 
 每次完整 CI 成功（非 Pull Request，且分支为 `master`/`main`）后，工作流自动执行：
 
-- 版本规则：`versionName` 取工作流环境变量 `APP_VERSION_NAME`（当前 `1.1.4`），`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增，保障覆盖安装）；后续发布新版本时更新 `APP_VERSION_NAME`（同时通过 `--dart-define=APP_VERSION` 注入关于页显示）
-- Tag：`v${APP_VERSION_NAME}`（当前 `v1.1.4`；重跑或重复推送同一版本时覆盖更新资产）
+- 版本规则：`versionName` 取工作流环境变量 `APP_VERSION_NAME`（当前 `1.1.5`），`versionCode = 1000 + <github.run_number>`（每次 CI 严格递增，保障覆盖安装）；后续发布新版本时更新 `APP_VERSION_NAME`（同时通过 `--dart-define=APP_VERSION` 注入关于页显示）
+- Tag：`v${APP_VERSION_NAME}`（当前 `v1.1.5`；重跑或重复推送同一版本时覆盖更新资产）
 - Release 标题：`Latch Android arm64 · v${APP_VERSION_NAME}`
 - 资产：`app-release.apk`、`app-release.apk.sha256`
 - 说明：包含触发 commit SHA、版本号、versionCode 与对应 Actions Run 链接
@@ -178,8 +179,8 @@ Pull Request 构建只运行测试与打包，不发布 Release。
 3. 当前 release APK 使用固定调试签名，便于内测覆盖安装；上架应用商店前请在 `android/app/build.gradle.kts` 配置私有正式 release keystore。
 4. 历史版本 `v1.0.0-build.4` ~ `v1.0.0-build.7` 为随机 debug 签名，需卸载一次后安装 `v1.0.8`；之后同一固定签名 + 递增 versionCode 可直接覆盖安装。
 5. 云端构建已实测通过（Run `49506825127`），产物包含 `arm64-v8a` 的 `liblatch_core.so` / `libapp.so` / `libflutter.so`。
-6. `v1.1.4`（特性分支 Run `49685232165`，run #14，versionCode 1014）APK SHA-256 `6d1cef7dbf5c5f2f2542f545695a96353c6ecfeb55c2523d07e7bf6a837f5767`，固定签名证书 SHA-256 与 `v1.0.8` 一致；该构建为特性分支 Artifact（未自动发布 Release），待真机验收合并 `master` 后发布正式 `v1.1.4`。
-7. 历史 `v1.1.3`（Run `49565080061`，versionCode 1013）APK SHA-256 `c94b902b7e7a87e6562864bc2fa6e19425047798da17b9a4e1d398284645eec6`；`v1.1.2`（Run `49554307515`）APK SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8`；`v1.1.1`（Run `49544270039`）APK SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1`；`v1.1.0`（Run `49535782703`）APK SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a`。
+6. 最新 `v1.1.5`（Run `49693769376`，run #15，versionCode 1015）APK SHA-256 `883ed14012d065f40b87b764331d6a25c50f67dffdbae5b5a7383e893e8656b6`，已在 GitHub Releases 发布，固定签名证书 SHA-256 与 `v1.0.8` 一致，可直接覆盖安装。
+7. 历史 `v1.1.4`（特性分支 Artifact Run `49685232165`，versionCode 1014）APK SHA-256 `6d1cef7dbf5c5f2f2542f545695a96353c6ecfeb55c2523d07e7bf6a837f5767`；`v1.1.3`（Run `49565080061`，versionCode 1013）APK SHA-256 `c94b902b7e7a87e6562864bc2fa6e19425047798da17b9a4e1d398284645eec6`；`v1.1.2`（Run `49554307515`）APK SHA-256 `e81816d87a969f8a941d0161f318c4942543cf3c774accce7aff3a04fa065ee8`；`v1.1.1`（Run `49544270039`）APK SHA-256 `acefdf048a8fbf8ef402dea89cbe3ee4970bcc056d3b4788b80326b20438d6f1`；`v1.1.0`（Run `49535782703`）APK SHA-256 `63263a744d42a9992bf3a03fa32daa1fca5cb6b32f690c5293f5d7f4a103331a`。
 
 ## 安全边界与已知限制
 
