@@ -11,11 +11,32 @@ class MetricSparkline extends StatelessWidget {
     required this.values,
     required this.color,
     this.maxY,
+    this.sampleIntervalSeconds = 1,
   });
 
   final List<double> values;
   final Color color;
   final double? maxY;
+  final double sampleIntervalSeconds;
+
+  static double xAxisMaxFor(int pointCount) =>
+      pointCount > 1 ? (pointCount - 1).toDouble() : 1;
+
+  static int xAxisDivisionsFor(int pointCount) {
+    if (pointCount < 2) {
+      return 0;
+    }
+    if (pointCount <= 3) {
+      return 1;
+    }
+    if (pointCount <= 6) {
+      return 2;
+    }
+    if (pointCount <= 12) {
+      return 3;
+    }
+    return 4;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +59,9 @@ class MetricSparkline extends StatelessWidget {
     final lastIndex = (spots.length - 1).toDouble();
     final highest = values.reduce(math.max);
     final top = maxY ?? math.max(1.0, highest * 1.2);
-    final right = math.max(1.0, lastIndex);
+    final right = xAxisMaxFor(values.length);
+    final divisions = xAxisDivisionsFor(values.length);
+    final interval = divisions > 0 ? right / divisions : null;
 
     return LineChart(
       LineChartData(
@@ -48,7 +71,48 @@ class MetricSparkline extends StatelessWidget {
         maxY: top,
         clipData: const FlClipData.all(),
         gridData: const FlGridData(show: false),
-        titlesData: const FlTitlesData(show: false),
+        titlesData: FlTitlesData(
+          show: true,
+          topTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          leftTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          rightTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: divisions > 0,
+              reservedSize: divisions > 0 ? 15 : 0,
+              interval: interval,
+              minIncluded: true,
+              maxIncluded: true,
+              getTitlesWidget: (value, meta) {
+                if (value < 0 || value > right + 0.001) {
+                  return const SizedBox.shrink();
+                }
+                final secondsAgo =
+                    ((right - value).clamp(0, right) * sampleIntervalSeconds)
+                        .round();
+                return SideTitleWidget(
+                  meta: meta,
+                  space: 3,
+                  child: Text(
+                    secondsAgo == 0 ? '0s' : '-${secondsAgo}s',
+                    style: TextStyle(
+                      fontSize: 8.5,
+                      height: 1,
+                      color: colors.textMuted,
+                      fontFeatures: AppTextStyles.tabular,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
         borderData: FlBorderData(show: false),
         lineTouchData: const LineTouchData(enabled: false),
         lineBarsData: <LineChartBarData>[

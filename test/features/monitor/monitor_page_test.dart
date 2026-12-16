@@ -1,3 +1,4 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/core/gateway/gateway_providers.dart';
@@ -204,5 +205,32 @@ void main() {
   testWidgets('inactive monitor page does not subscribe', (tester) async {
     await pumpMonitor(tester, isActive: false);
     expect(gateway.metricsHasListener, isFalse);
+  });
+
+  testWidgets('sparkline x-axis divisions adapt to existing sample count', (
+    tester,
+  ) async {
+    await pumpMonitor(tester);
+    gateway.emitMetrics(metrics);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    var chart = tester.widgetList<LineChart>(find.byType(LineChart)).first;
+    expect(chart.data.maxX, 1);
+    expect(chart.data.titlesData.bottomTitles.sideTitles.showTitles, isFalse);
+
+    for (var i = 0; i < 4; i++) {
+      gateway.emitMetrics(metrics);
+    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    chart = tester.widgetList<LineChart>(find.byType(LineChart)).first;
+    expect(chart.data.maxX, 4);
+    final sideTitles = chart.data.titlesData.bottomTitles.sideTitles;
+    expect(sideTitles.showTitles, isTrue);
+    expect(sideTitles.interval, closeTo(2, 0.001));
+    expect(find.text('0s'), findsWidgets);
+    expect(find.text('-12s'), findsWidgets);
   });
 }

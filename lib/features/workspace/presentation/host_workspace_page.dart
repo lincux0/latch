@@ -113,7 +113,7 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
       body: IndexedStack(
         index: _index,
         children: <Widget>[
-          MonitorPage(host: widget.host, isActive: _index == 0),
+          MonitorPage(host: widget.host, isActive: true),
           CommandDeckPage(
             host: widget.host,
             onHandoffToAgent: _handoffToAgent,

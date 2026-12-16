@@ -79,7 +79,7 @@ void main() {
     await tester.tap(find.text('命令台'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
-    expect(gateway.metricsHasListener, isFalse);
+    expect(gateway.metricsHasListener, isTrue);
 
     await tester.enterText(
       find.byKey(const ValueKey<String>('command-input-field')),
@@ -104,5 +104,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('工作台会话'), findsOneWidget);
+    expect(gateway.metricsHasListener, isTrue);
   });
 }

@@ -150,6 +150,11 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
         }
       },
     );
+    final sampleIntervalSeconds =
+        ref.watch(
+          appSettingsProvider.select((settings) => settings.sampleIntervalMs),
+        ) /
+        1000;
     final runtime = ref.watch(hostConnectionProvider)[widget.host.id];
     final online =
         runtime?.status.phase == HostConnectionPhase.connected ||
@@ -246,7 +251,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: AppSpacing.sm,
           crossAxisSpacing: AppSpacing.sm,
-          childAspectRatio: 1.05,
+          childAspectRatio: 0.95,
           children: <Widget>[
             _MetricCard(
               key: const ValueKey<String>('metric-card-cpu'),
@@ -261,6 +266,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                   : 'Load ${latest.loadAvg1m.toStringAsFixed(2)} · 1m',
               values: cpuSeries,
               maxY: 100,
+              sampleIntervalSeconds: sampleIntervalSeconds,
               onTap: () => _openDetails('CPU 与 Top 进程'),
             ),
             _MetricCard(
@@ -277,6 +283,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
               subtitleMaxLines: 2,
               values: memSeries,
               maxY: 100,
+              sampleIntervalSeconds: sampleIntervalSeconds,
               onTap: () => _openDetails('内存与 Top 进程'),
             ),
             _MetricCard(
@@ -290,6 +297,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
               subtitle: '根分区 /',
               values: diskSeries,
               maxY: 100,
+              sampleIntervalSeconds: sampleIntervalSeconds,
               onTap: () => _openDetails('磁盘与监听端口'),
             ),
             _MetricCard(
@@ -304,6 +312,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                   ? '等待采样'
                   : '↓ ${_formatRate(latest.netRxKbps)}  ↑ ${_formatRate(latest.netTxKbps)}',
               values: netSeries,
+              sampleIntervalSeconds: sampleIntervalSeconds,
               onTap: () => _openDetails('网络与监听端口'),
             ),
           ],
@@ -387,6 +396,7 @@ class _MetricCard extends StatelessWidget {
     required this.value,
     required this.subtitle,
     required this.values,
+    required this.sampleIntervalSeconds,
     required this.onTap,
     this.maxY,
     this.subtitleMaxLines = 1,
@@ -398,6 +408,7 @@ class _MetricCard extends StatelessWidget {
   final String value;
   final String subtitle;
   final List<double> values;
+  final double sampleIntervalSeconds;
   final double? maxY;
   final VoidCallback onTap;
   final int subtitleMaxLines;
@@ -463,7 +474,12 @@ class _MetricCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: MetricSparkline(values: values, color: color, maxY: maxY),
+            child: MetricSparkline(
+              values: values,
+              color: color,
+              maxY: maxY,
+              sampleIntervalSeconds: sampleIntervalSeconds,
+            ),
           ),
         ],
       ),
