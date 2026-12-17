@@ -1648,12 +1648,13 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       return;
     }
     final generation = _selectionGeneration;
+    final prompt = _prompt;
     final gateway = ref.read(hostConsoleGatewayProvider);
-    final bytes = switch (action) {
-      'approve' => utf8.encode('y\r'),
-      'reject' => utf8.encode('n\r'),
-      _ => <int>[0x03],
-    };
+    final bytes = agentPromptResponseBytes(
+      action,
+      promptType: prompt?.promptType,
+      summary: prompt?.summary,
+    );
     setState(() => _sendInFlightAttachmentId = attachmentId);
     try {
       await gateway.sendAgentInput(
@@ -1688,6 +1689,30 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
+}
+
+List<int> agentPromptResponseBytes(
+  String action, {
+  String? promptType,
+  String? summary,
+}) {
+  if (action != 'approve' && action != 'reject') {
+    return const <int>[0x03];
+  }
+  final lowerSummary = (summary ?? '').toLowerCase();
+  final hasNumberedMenu =
+      RegExp(r'(?:^|\s|❯|>)1\.').hasMatch(lowerSummary) &&
+      RegExp(r'(?:^|\s|❯|>)2\.').hasMatch(lowerSummary);
+  if (promptType == 'selection' ||
+      (promptType == 'permission_confirm' && hasNumberedMenu)) {
+    return utf8.encode(action == 'approve' ? '1\r' : '2\r');
+  }
+  final isEnterConfirm =
+      lowerSummary.contains('press enter') || lowerSummary.contains('[enter]');
+  if (promptType == 'confirm' && isEnterConfirm) {
+    return action == 'approve' ? utf8.encode('\r') : const <int>[0x1b];
+  }
+  return utf8.encode(action == 'approve' ? 'y\r' : 'n\r');
 }
 
 class _AgentSessionSheet extends StatefulWidget {

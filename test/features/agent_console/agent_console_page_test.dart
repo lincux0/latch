@@ -656,6 +656,53 @@ void main() {
     );
   });
 
+  test('agentPromptResponseBytes matches promptType and menu cues', () {
+    expect(
+      agentPromptResponseBytes(
+        'approve',
+        promptType: 'permission_confirm',
+        summary: 'Do you want to proceed?\n❯ 1. Yes\n2. No',
+      ),
+      utf8.encode('1\r'),
+    );
+    expect(
+      agentPromptResponseBytes(
+        'reject',
+        promptType: 'selection',
+        summary: '1. Yes\n2. No',
+      ),
+      utf8.encode('2\r'),
+    );
+    expect(
+      agentPromptResponseBytes(
+        'approve',
+        promptType: 'confirm',
+        summary: 'Press Enter to continue',
+      ),
+      utf8.encode('\r'),
+    );
+    expect(
+      agentPromptResponseBytes(
+        'reject',
+        promptType: 'confirm',
+        summary: 'Press Enter to continue',
+      ),
+      const <int>[0x1b],
+    );
+    expect(
+      agentPromptResponseBytes(
+        'reject',
+        promptType: 'yes_no',
+        summary: 'Continue? [y/N]',
+      ),
+      utf8.encode('n\r'),
+    );
+    expect(
+      agentPromptResponseBytes('abort', promptType: 'selection'),
+      const <int>[0x03],
+    );
+  });
+
   testWidgets(
     'input dock sends multiline UTF-8 via bracketed paste and clears',
     (tester) async {
