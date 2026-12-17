@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 22`（F-Droid 方案 A 提交前准备完成：版本/工具链固定、未签名构建通道、Fastlane 中英文元数据、可复现配方草案；尚未提交 fdroiddata MR）
+- **当前所处阶段**：`Step 23`（1.2.2 UI 细节修复与液态玻璃修复已发布；F-Droid 提交前准备随 `v1.2.2` 一并进入主线并完成标签发布，尚未提交 fdroiddata MR）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -358,6 +358,14 @@
 - [x] **可复现配方与维护说明**：新增 `tool/fdroid/build_apk.sh`、`tool/fdroid/com.latch.latch.yml` 与 `tool/fdroid/README.md`；配方 `Binaries` 指向 GitHub Release `app-release.apk`，`AllowedAPKSigningKeys` 固定生产证书，预构建固定 Flutter/Rust 工具链，构建路径 `/home/runner/work/latch/latch` 与 GitHub Actions 工作区保持一致；草案当前按 `1.2.1/1032` 字段生成，实际提交 MR 前需切换到包含本次支持的下一正式发布 tag。
 - [x] **验证与测试**：新增 `test/core/fdroid_metadata_test.dart` 与 `app_info_test` build number 校验；`flutter pub get --enforce-lockfile`、`flutter analyze --no-pub` 无问题；Flutter `flutter test --no-pub` 133 passed；Rust `cargo test --manifest-path rust/Cargo.toml --locked` 83 passed、`cargo check` 通过；workflow/配方 YAML 解析、`bash -n` 脚本检查、fdroiddata `remove_signing_keys` 模拟与 `git diff --check` 通过。未执行本地 Gradle/APK 构建（遵循低配环境红线）；实际 fdroiddata buildserver Docker 构建与可复现比对需在提交 MR 前通过 fdroiddata fork CI 完成。
 
+## Step 23：UI 细节修复、液态玻璃修复与 v1.2.2 发布
+
+- [x] **主机入口与纯图标**：移除首页右下角“添加主机”FAB，在设置页顶部新增“添加主机”入口并复用主机表单，空状态保留首次添加引导；主机首页右上角设置/连接全部按钮与卡片更多菜单去除背景底色，改为纯图标。
+- [x] **关于页与导航修复**：关于页新增 GitHub 地址 `https://github.com/lincux0/latch`；`EmptyState` 移除外层灰色光环；`NavigationBar` 叠加层设为透明以消除切换灰影；选中胶囊改为按完整页签宽度对齐，监控/命令台/Agent 三页签图标与文字居中。
+- [x] **液态玻璃修复**：`LiquidGlass` 默认模糊提高到 26，亮色渐变透明度降为 0.58/0.34、暗色降为 0.50/0.26，并增强高光描边；补充透明度与实时模糊测试。
+- [x] **本地验证**：`flutter pub get --enforce-lockfile`、`flutter analyze --no-pub` 无问题；Flutter `flutter test --no-pub` 136 passed（新增设置添加主机、单层空状态与液态玻璃透明度测试）；Rust `cargo test --locked` 83 passed、`cargo check` 通过；YAML/Bash/`git diff --check` 通过。未执行本地 Gradle/APK 构建。
+- [x] **v1.2.2 正式发布**：`pubspec.yaml` 升级为 `1.2.2+1033`、`AppInfo` fallback 同步为 `1.2.2`（Commit `18b810c`）；F-Droid 配方与 Fastlane `1033` 更新日志同步到 `v1.2.2` 并随发布提交进入 tag；推送 `master` 触发 CI Run `49978735442`（#33）全绿，`Configure signing channel` 选择 `production`，`aapt` 核对 `com.latch.latch` / versionCode `1033` / versionName `1.2.2`，Android 16 / API 36 模拟器烟雾测试通过（PID `2337` 存活 20 秒、首页可见、无致命日志）；自动创建 Release `v1.2.2`（APK SHA-256 `4872f00d99246691850e428cb5008036ef0017ae850c6fa5b4268b4e97e88b9f`），下载校验通过；Tag `v1.2.2` 指向 `18b810c`，包含 F-Droid 准备提交 `76daa9c`、`0aaba47` 与 UI 提交 `56e9d46`。
+
 ---
 
 ## 关键设计决策与 FFI 变更记录
@@ -424,6 +432,8 @@
 | Step 21 | 发布 / 版本 | `pubspec.yaml` 升级为 `1.2.1+1032`、`AppInfo` fallback 同步为 `1.2.1`；`master` 推送触发 Run `49957988662`（#32）自动发布 `v1.2.1`（versionCode `1032`） | 发布包含官网与工作台 UI 更新的正式版本并校验下载资产与生产签名 |
 | Step 22 | F-Droid / 版本 / CI | `pubspec.yaml` 成为 versionName+versionCode 唯一来源；固定 Rust 1.100.0/Flutter 3.50.3/NDK 28.2.13676358 与 `SOURCE_DATE_EPOCH`；Cargokit 支持 `LATCH_RUST_TOOLCHAIN` | 保证 GitHub CI、F-Droid 配方与本地测试使用同一工具链和版本号，为可复现构建打基础 |
 | Step 22 | F-Droid / 构建 / 元数据 | Gradle 增加 `LATCH_FDROID_BUILD=true` 未签名构建通道（保留正式发布签名门禁）；新增 Fastlane 中英文元数据、`tool/fdroid/build_apk.sh`、配方草案与一致性测试 | 采用可复现构建 + 上游生产签名方案，避免现有用户切换 F-Droid 时因签名不同而卸载重装 |
+| Step 23 | `hosts` / `settings` / `about` / 导航 | 移除首页 FAB 并将首页右上角与卡片更多菜单改为纯图标；关于页新增 GitHub 地址；设置页顶部新增“添加主机”入口；移除空状态外环与导航墨水深影，选中胶囊三页签居中 | 按反馈精简首页操作层级并修复导航与空状态灰色虚影，保持现有业务与 Key 稳定 |
+| Step 23 | `widgets` / 液态玻璃 / 发布 | `LiquidGlass` 恢复实时模糊并将填充透明度降至亮色 0.58/0.34、暗色 0.50/0.26；版本号升至 `1.2.2+1033`，F-Droid 配方与 Fastlane 1033 日志随版本同步，CI 自动发布 `v1.2.2` | 让液态玻璃效果真实可见，同时将 F-Droid 提交准备随 1.2.2 一并进入正式发布 |
 
 ---
 

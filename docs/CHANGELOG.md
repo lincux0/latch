@@ -1,5 +1,13 @@
 # 变更日志
 
+## v1.2.2（2026-12-17）
+
+- **正式发布**：`v1.2.2`（versionCode `1033`），提交 `18b810c`，CI Run `49978735442`（#33）；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（SHA-256 `4872f00d99246691850e428cb5008036ef0017ae850c6fa5b4268b4e97e88b9f`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过（PID `2337` 存活 20 秒、首页可见、日志无致命异常）。
+- **入口与图标**：移除首页右下角“添加主机”悬浮按钮，将添加主机入口移入设置页顶部（空状态保留首次添加引导）；首页右上角设置/连接全部按钮与主机卡片更多菜单改为无背景底色的纯图标。
+- **关于与导航**：关于页新增 GitHub 项目地址 `https://github.com/lincux0/latch`；去除底部导航切换墨水叠加与命令台/Agent 空状态外层灰色光环；选中胶囊按完整页签宽度对齐，监控/命令台/Agent 三个页签图标与文字居中。
+- **液态玻璃修复**：`LiquidGlass` 恢复实时 `BackdropFilter` 模糊与高光描边，填充透明度由 0.79–0.92 降至更通透的亮色 0.58/0.34、暗色 0.50/0.26，使底部导航、输入条与 VPS 卡片呈现真实玻璃效果。
+- **F-Droid 提交准备**：版本号由 `pubspec.yaml` 的 `versionName+versionCode` 单一来源解析并由 CI 使用；固定 Rust 1.100.0/Flutter 3.50.3/NDK 28.2.13676358 与 Cargokit 工具链；新增 `LATCH_FDROID_BUILD=true` 未签名构建通道、Fastlane 中英文商店元数据（含 1033 更新日志）、可复现构建脚本与 fdroiddata 配方草案（`tool/fdroid/`），配方已对齐 `v1.2.2` 与生产签名/构建路径。
+
 ## v1.2.1（2026-12-17）
 
 - **正式发布**：`v1.2.1`（versionCode `1032`），提交 `35b1309`，CI Run `49957988662`（#32）；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（SHA-256 `73ac8f44b6d4dbe3995b953a645e0207383ba359895f60cffda0c0dbbf0a4093`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过（PID `2254` 存活 20 秒、首页可见、日志无致命异常）。

@@ -44,14 +44,14 @@
 
 ## 下载与校验
 
-当前最新正式版为 **[v1.2.1](https://github.com/lincux0/latch/releases/tag/v1.2.1)**：
+当前最新正式版为 **[v1.2.2](https://github.com/lincux0/latch/releases/tag/v1.2.2)**：
 
 | 项目 | 内容 |
 |---|---|
 | 安装包 | [`app-release.apk`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk) / [`app-release.apk.sha256`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk.sha256) |
-| 版本 / 构建号 | `1.2.1` / `1032` |
+| 版本 / 构建号 | `1.2.2` / `1033` |
 | 包名 / 架构 | `com.latch.latch` / 仅 `arm64-v8a`（Android 7.0+） |
-| APK SHA-256 | `73ac8f44b6d4dbe3995b953a645e0207383ba359895f60cffda0c0dbbf0a4093` |
+| APK SHA-256 | `4872f00d99246691850e428cb5008036ef0017ae850c6fa5b4268b4e97e88b9f` |
 
 > **仅支持 64 位 ARM（arm64-v8a）**，其他架构设备无法安装；暂未提供 iOS 安装包。
 
