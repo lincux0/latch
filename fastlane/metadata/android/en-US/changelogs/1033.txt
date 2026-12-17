@@ -1,0 +1,6 @@
+- Moved Add Host into Settings and removed the bottom-right floating button.
+- Removed background fills from home action buttons and host card menu for clean icons.
+- Added the GitHub repository address to the About page.
+- Removed gray ghost overlays from workspace navigation and empty-state icons.
+- Centered workspace navigation indicator content on all tabs.
+- Fixed the liquid-glass blur and increased its transparency.

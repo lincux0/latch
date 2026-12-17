@@ -33,7 +33,7 @@ cargo check --manifest-path rust/Cargo.toml --locked
 3. 推送分支并确认 GitLab CI 的 `fdroid lint`、构建与可复现校验通过；如果 CI 失败，按日志修正配方。
 4. 创建 Merge Request，标题使用 `New app: Latch`，说明应用功能、独特价值、现有用户情况、隐私说明和构建测试结果。
 
-当前配方按仓库版本 `1.2.1`（versionCode `1032`）填写；第一次正式提交 MR 前，需要以**包含本次 F-Droid 支持的正式发布标签**更新 `versionName`、`versionCode`、`commit`、`CurrentVersion`、`CurrentVersionCode` 与 `Binaries`，确保 F-Droid 构建的源码与 GitHub Release 的签名 APK 来自同一提交。
+当前配方已对齐包含 F-Droid 支持的 `1.2.2` 版本（versionCode `1033`，tag `v1.2.2`）。正式提交 MR 前确认该 tag 与 GitHub Release 的签名 `app-release.apk` 已发布；后续版本按下方同步清单更新 `versionName`、`versionCode`、`commit`、`CurrentVersion`、`CurrentVersionCode` 与对应 changelog。
 
 ## 每次发布新版本时的同步清单
 
