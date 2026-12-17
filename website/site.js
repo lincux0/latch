@@ -145,17 +145,16 @@ window.addEventListener('scroll', () => {
   }
 }, { passive:true });
 
-// Pop content in as the visitor scrolls up from the hero.
+// Pop content in whenever it scrolls into view, and rearm it once it leaves.
 const revealTargets = document.querySelectorAll('.intro,.showcase,.scanner,.faq details,footer .wrap');
 if ('IntersectionObserver' in window) {
   root.classList.add('reveal-armed');
-  const revealObserver = new IntersectionObserver((entries, observer) => {
+  const revealObserver = new IntersectionObserver(entries => {
     for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      entry.target.classList.add('is-visible');
-      observer.unobserve(entry.target);
+      if (entry.isIntersecting && entry.intersectionRatio >= .12) entry.target.classList.add('is-visible');
+      else if (entry.intersectionRatio === 0) entry.target.classList.remove('is-visible');
     }
-  }, { threshold:.12, rootMargin:'0px 0px -6% 0px' });
+  }, { threshold:[0,.12], rootMargin:'0px 0px -6% 0px' });
   revealTargets.forEach(el => {
     el.classList.add('reveal');
     revealObserver.observe(el);

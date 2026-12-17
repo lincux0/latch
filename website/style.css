@@ -324,11 +324,9 @@ footer small { display:block; margin-top:22px; font-size:14px; font-weight:500 }
 }
 @media (prefers-reduced-motion:no-preference) {
   .reveal-armed .reveal:not(.is-visible) { opacity:0; translate:0 56px; scale:.9 }
-  .reveal-armed .reveal.is-visible { animation:pop-in .85s cubic-bezier(.22,1,.36,1) both }
+  .reveal-armed .reveal.is-visible { animation:pop-in .7s cubic-bezier(.16,1,.3,1) both }
   @keyframes pop-in {
-    0% { opacity:0; translate:0 68px; scale:.88 }
-    55% { opacity:var(--reveal-opacity,1); translate:0 -14px; scale:1.045 }
-    76% { translate:0 5px; scale:.99 }
+    0% { opacity:0; translate:0 56px; scale:.9 }
     100% { opacity:var(--reveal-opacity,1); translate:0 0; scale:1 }
   }
 }
