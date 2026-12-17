@@ -1,0 +1,82 @@
+# Draft metadata for fdroiddata MR submission.
+# Before submitting, update versionName/versionCode/commit/CurrentVersion*/
+# CurrentVersionCode to the first release tag that includes the F-Droid support
+# committed on master and rebuilds the signed GitHub Release asset.
+Categories:
+  - Connectivity
+  - Development
+License: Apache-2.0
+AuthorName: zavier
+AuthorWebSite: https://latchapp.top
+WebSite: https://latchapp.top
+SourceCode: https://github.com/lincux0/latch
+IssueTracker: https://github.com/lincux0/latch/issues
+Changelog: https://github.com/lincux0/latch/releases
+
+AutoName: Latch
+
+RepoType: git
+Repo: https://github.com/lincux0/latch
+Binaries: https://github.com/lincux0/latch/releases/download/v%v/app-release.apk
+AllowedAPKSigningKeys: 3471c226841e610c986d2d7d1c6df82c0cf7c4249aab7ce0b649fcbd605e001c
+
+Builds:
+  - versionName: '1.2.1'
+    versionCode: 1032
+    commit: v1.2.1
+    sudo:
+      - apt-get update
+      - apt-get install -y --no-install-recommends openjdk-17-jdk-headless rustup
+      - mkdir -p /home/runner/work/latch
+      - rm -rf /home/runner/work/latch/latch
+      - chown vagrant -R /home/runner/work
+    ndk: 28.2.13676358
+    output: build/app/outputs/flutter-apk/app-release.apk
+    srclibs:
+      - flutter@stable
+    rm:
+      - ios
+      - linux
+      - macos
+      - web
+      - windows
+    prebuild:
+      - flutterVersion=$(sed -n -E 's/.*flutter-version: ([0-9.]+).*/\1/p' .github/workflows/build_android.yml | head -n 1)
+      - '[[ $flutterVersion ]]'
+      - git -C $$flutter$$ checkout -f "$flutterVersion"
+      - rustVersion=$(sed -n -E 's/^channel = "([^"]+)"/\1/p' rust-toolchain.toml)
+      - '[[ $rustVersion ]]'
+      - rustup toolchain install "$rustVersion" --profile minimal
+      - rustup target add --toolchain "$rustVersion" aarch64-linux-android
+      - export repo=/home/runner/work/latch/latch
+      - cd ..
+      - mv com.latch.latch $repo
+      - pushd $repo
+      - export PUB_CACHE=$(pwd)/.pub-cache
+      - $$flutter$$/bin/flutter config --no-analytics
+      - $$flutter$$/bin/flutter pub get --enforce-lockfile
+      - cargo fetch --manifest-path rust/Cargo.toml --locked
+      - popd
+      - mv $repo com.latch.latch
+    scandelete:
+      - .pub-cache
+    build:
+      - export repo=/home/runner/work/latch/latch
+      - cd ..
+      - mv com.latch.latch $repo
+      - pushd $repo
+      - export PUB_CACHE=$(pwd)/.pub-cache
+      - export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+      - export PATH=$JAVA_HOME/bin:$$flutter$$/bin:$PATH
+      - export LATCH_RUST_TOOLCHAIN=$(sed -n -E 's/^channel = "([^"]+)"/\1/p' rust-toolchain.toml)
+      - export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+      - export CARGO_NET_OFFLINE=true
+      - bash tool/fdroid/build_apk.sh
+      - popd
+      - mv $repo com.latch.latch
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+UpdateCheckData: pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
+CurrentVersion: '1.2.1'
+CurrentVersionCode: 1032

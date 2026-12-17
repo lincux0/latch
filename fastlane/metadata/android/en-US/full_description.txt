@@ -1,0 +1,21 @@
+Latch is an Android app for managing Linux VPS hosts over SSH. Monitor server resources, run commands with risk-aware confirmations, and resume CLI Agent sessions from one mobile workspace.
+
+Features:
+- Live monitoring for CPU, memory, root disk, and network with selectable sample intervals, real-time charts, process and listening-port details, and service status.
+- Command deck with lexical command-risk checks, confirmation steps for mutating or high-risk commands, command history, and one-tap handoff of failed commands to an Agent.
+- CLI Agent console for OpenCode, Claude Code, Codex, and Antigravity sessions on your server, including conversation view, work-process timeline, approvals, and session resume.
+- Host management with TOFU SHA-256 host-key verification, secure credential storage, biometric or device-lock authentication, and optional automatic connection.
+- System, light, and dark themes, five color palettes, depth adjustment, liquid-glass effects, and Android background connection keep-alive.
+
+Requirements:
+- Android 7.0 or newer on an arm64-v8a device.
+- An SSH-accessible Linux VPS. Agent features require tmux and the corresponding CLI to be installed and signed in on the server.
+
+Privacy and security:
+- No account or registration is required. Latch connects directly to your configured hosts over SSH and does not use a developer relay server.
+- Server credentials and settings are stored in Android's system secure storage and require biometric or device-lock authentication before credentials are read.
+- Latch contains no analytics, advertising, crash-reporting, or telemetry SDKs and does not collect device identifiers or usage statistics.
+- CLI Agent conversations are read from and written to your server's local sessions over SSH; model requests are sent by the CLI on your server to the provider you configured.
+- See the privacy statement at https://github.com/lincux0/latch/blob/master/PRIVACY.md for full details.
+
+Latch is free and open-source software licensed under Apache-2.0. Source code, release notes, and security policy are available at https://github.com/lincux0/latch and https://latchapp.top.

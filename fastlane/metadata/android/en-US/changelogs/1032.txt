@@ -1,0 +1,6 @@
+- Redesigned monitoring dashboard with detailed live metrics, process/port snapshots, and real-time charts.
+- New Agent conversation experience with clearer message hierarchy, quick command actions, and input bar.
+- Redesigned bottom navigation with capsule highlight and reduced-motion support.
+- Improved dark and light themes, host management, and settings pages.
+- Added Chinese and English product website.
+- Fixed network speed unit conversion (kbit/s to KB/s, MB/s, GB/s).

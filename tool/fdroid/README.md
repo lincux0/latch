@@ -1,0 +1,52 @@
+# F-Droid 发布准备
+
+本目录包含 F-Droid 官方主仓库提交前的构建与元数据支持，采用“可复现构建 + 上游生产签名”方案：
+
+- F-Droid 按 `tool/fdroid/com.latch.latch.yml` 从源码重建 APK；
+- 将重建结果与 GitHub Release 中生产签名的 `app-release.apk` 验证一致后，发布上游签名 APK；
+- `AllowedAPKSigningKeys` 固定为当前生产证书 SHA-256，已有 GitHub/官网用户可直接覆盖升级。
+
+## 文件说明
+
+- `build_apk.sh`：F-Droid / 可复现构建入口。设置 `LATCH_FDROID_BUILD=true`，从 `pubspec.yaml` 读取 `versionName+versionCode`，使用锁定的 Rust/Flutter 工具链构建未签名的 arm64 release APK，并运行原生库校验。不要在正式发布中用它替代 CI 生产签名流程。
+- `com.latch.latch.yml`：fdroiddata 配方草案。`Binaries` 指向 GitHub Release 资产，`AllowedAPKSigningKeys` 固定生产证书，声明 `ndk: 28.2.13676358`，安装并使用 JDK 17，构建路径 `/home/runner/work/latch/latch` 与 GitHub Actions 工作区一致，预构建阶段固定 Flutter 3.50.3 与 Rust 1.100.0。
+- `../../fastlane/metadata/android/`：F-Droid 商店标题、简述、完整说明、图标、截图与按 versionCode 命名的更新日志。
+- `../../rust-toolchain.toml`：Rust 1.100.0 工具链固定；Cargokit 通过 `LATCH_RUST_TOOLCHAIN` 使用同一版本。
+- `.github/workflows/build_android.yml`：`versionName` 与 `versionCode` 均取自 `pubspec.yaml`，构建时固定 `SOURCE_DATE_EPOCH` 为提交时间，继续使用生产签名 Secrets。
+
+## 本地检查（不执行 Gradle 的轻量检查）
+
+```bash
+flutter pub get --enforce-lockfile
+flutter analyze --no-pub
+flutter test --no-pub
+cargo test --manifest-path rust/Cargo.toml --locked
+cargo check --manifest-path rust/Cargo.toml --locked
+```
+
+`test/core/fdroid_metadata_test.dart` 会检查 Fastlane 元数据、配方版本号/签名指纹与 CI 工具链固定是否一致。
+
+## 在 fdroiddata fork 中测试配方
+
+1. Fork `https://gitlab.com/fdroid/fdroiddata`，创建分支 `com.latch.latch`。
+2. 将 `tool/fdroid/com.latch.latch.yml` 复制为 `metadata/com.latch.latch.yml`。
+3. 推送分支并确认 GitLab CI 的 `fdroid lint`、构建与可复现校验通过；如果 CI 失败，按日志修正配方。
+4. 创建 Merge Request，标题使用 `New app: Latch`，说明应用功能、独特价值、现有用户情况、隐私说明和构建测试结果。
+
+当前配方按仓库版本 `1.2.1`（versionCode `1032`）填写；第一次正式提交 MR 前，需要以**包含本次 F-Droid 支持的正式发布标签**更新 `versionName`、`versionCode`、`commit`、`CurrentVersion`、`CurrentVersionCode` 与 `Binaries`，确保 F-Droid 构建的源码与 GitHub Release 的签名 APK 来自同一提交。
+
+## 每次发布新版本时的同步清单
+
+1. 更新 `pubspec.yaml` 的 `version: X.Y.Z+<新 versionCode>` 与 `lib/core/app_info.dart` 默认版本。
+2. 在 `fastlane/metadata/android/en-US/changelogs/<新 versionCode>.txt` 和 `zh-CN/changelogs/<新 versionCode>.txt` 添加更新日志（各不超过 500 字符；旧文件不必删除）。
+3. 推送版本提交到 `master`，等待 Android ARM64 CI 使用生产签名构建并发布 GitHub Release `vX.Y.Z`。
+4. 用发布 tag 更新 `tool/fdroid/com.latch.latch.yml` 的版本字段、`commit` 与 `CurrentVersion*`；`Binaries` 中的 `%v` 会自动匹配 tag。
+5. 在 fdroiddata fork 的 CI 中确认可复现校验通过后，再提交或更新 Merge Request。
+6. 将新 APK 与 `.sha256` 同步到官网站点目录 `/var/www/latchapp.top/downloads/`，更新官网链接中的版本参数。
+
+## 签名与升级注意事项
+
+- F-Droid 构建的未签名 APK 只供 F-Droid 服务端验证和签名使用，不要分发给用户。
+- 生产签名证书 SHA-256（小写无冒号）：`3471c226841e610c986d2d7d1c6df82c0cf7c4249aab7ce0b649fcbd605e001c`。
+- 如果可复现校验失败，F-Droid 会跳过该版本发布，因此每次新版本都需要确认 fdroiddata CI 的可复现结果。
+- F-Droid 官方 Inclusion Policy 还要求应用公开活跃开发至少 3 个月（有已有用户等例外）；该政策与审核时间需在提交 MR 前确认。
