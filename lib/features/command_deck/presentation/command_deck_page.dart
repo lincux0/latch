@@ -124,38 +124,13 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                     AppSpacing.md,
                     AppSpacing.xs,
                   ),
-                  child: Row(
-                    children: <Widget>[
-                      Text(
-                        '快捷动作',
-                        style: text.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.xs,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceRaised,
-                          borderRadius: BorderRadius.circular(AppRadii.pill),
-                        ),
-                        child: Text(
-                          'Action Deck',
-                          style: text.bodySmall?.copyWith(
-                            fontSize: 10.5,
-                            color: colors.textMuted,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('快捷动作', style: text.titleMedium),
                   ),
                 ),
                 SizedBox(
-                  height: 78,
+                  height: 36 + MediaQuery.textScalerOf(context).scale(40),
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(
@@ -167,32 +142,55 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                     itemBuilder: (context, index) {
                       final action = _actions[index];
                       return SizedBox(
-                        width: 164,
+                        width: 176,
                         child: SurfaceCard(
                           key: ValueKey<String>(
                             'action-card-${action.type.name}',
                           ),
                           padding: const EdgeInsets.all(AppSpacing.sm),
                           onTap: () => _openAction(action),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: <Widget>[
-                              Text(
-                                action.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.titleMedium?.copyWith(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                switch (action.type) {
+                                  _ActionType.serviceLogs =>
+                                    Icons.subject_rounded,
+                                  _ActionType.diskUsage =>
+                                    Icons.storage_rounded,
+                                  _ActionType.listeningPorts =>
+                                    Icons.lan_outlined,
+                                  _ActionType.restartService =>
+                                    Icons.restart_alt_rounded,
+                                },
+                                size: 21,
+                                color: action.type == _ActionType.restartService
+                                    ? colors.warning
+                                    : colors.accent,
                               ),
-                              Text(
-                                action.subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.bodySmall?.copyWith(
-                                  color: colors.textMuted,
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: <Widget>[
+                                    Text(
+                                      action.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: text.titleMedium?.copyWith(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      action.subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: text.bodySmall?.copyWith(
+                                        color: colors.textMuted,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -285,9 +283,9 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
           bottom: bottomInset,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.sm,
+              AppSpacing.md,
               0,
-              AppSpacing.sm,
+              AppSpacing.md,
               AppSpacing.xs,
             ),
             child: ConsoleInputBar(
@@ -567,7 +565,7 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Container(width: 4, color: statusColor),
+            Container(width: 3, color: statusColor.withValues(alpha: 0.8)),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(

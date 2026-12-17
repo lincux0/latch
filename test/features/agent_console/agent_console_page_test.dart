@@ -1338,7 +1338,8 @@ void main() {
     final barSizeBefore = tester.getSize(bar);
     final fieldSizeBefore = tester.getSize(field);
     final sendSizeBefore = tester.getSize(send);
-    expect(barSizeBefore.width, 430 - 24);
+    expect(barSizeBefore.width, 430 - 32);
+    expect(tester.getRect(bar).left, 16);
 
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
     await tester.pump();

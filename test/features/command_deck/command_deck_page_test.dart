@@ -416,8 +416,11 @@ void main() {
       const ValueKey<String>('action-card-serviceLogs'),
     );
     expect(
-      find.descendant(of: actionCard, matching: find.byType(Icon)),
-      findsNothing,
+      find.descendant(
+        of: actionCard,
+        matching: find.byIcon(Icons.subject_rounded),
+      ),
+      findsOneWidget,
     );
     await tester.tap(actionCard);
     await pumpSheet(tester);

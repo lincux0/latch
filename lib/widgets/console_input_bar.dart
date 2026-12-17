@@ -51,6 +51,7 @@ class ConsoleInputBar extends StatelessWidget {
       enabled: glassEnabled,
       borderRadius: const BorderRadius.all(Radius.circular(26)),
       blurSigma: 24,
+      color: colors.floatingSurface,
       padding: const EdgeInsets.all(4),
       shadow: AppShadows.floating(context),
       child: Row(
@@ -94,7 +95,7 @@ class ConsoleInputBar extends StatelessWidget {
                 shape: const CircleBorder(),
                 backgroundColor: colors.accent,
                 foregroundColor: colors.onAccent,
-                disabledBackgroundColor: colors.surfaceRaised.withValues(
+                disabledBackgroundColor: colors.surfaceInset.withValues(
                   alpha: 0.72,
                 ),
                 disabledForegroundColor: colors.textMuted,
