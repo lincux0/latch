@@ -39,7 +39,7 @@ Single SSHv2 connection (russh + ring)
 - 每台主机仅建立一条 SSH 连接，监控、命令和 Agent 通道共用；长时间执行的命令和监控循环都在可取消的后台任务中运行，不阻塞 Actor 的断开、重连和输入调度。
 - 主机状态通过 5 态重连状态机与指数退避协调，连接代次用于隔离旧结果；PTY 附着与输入在超时/断线/切换会话时取消并忽略迟到结果。
 - 凭证使用版本化引用 `latch.credential.v2.<hostId>.<ref>`，主机列表写入失败会清理新凭证并回滚；删除失败进入待清理重试队列。旧 `latch.credential.v1` 首次加载自动迁移并保留迁移前备份。
-- 主机卡片地区标签通过 `HostGeoLookup` 异步解析公网 IP 属地（`ipwho.is`，失败静默隐藏，不缓存到磁盘）；检查更新读取 `https://latchapp.top/version.json`，下载 APK 到应用缓存并通过 Android `FileProvider` + 系统安装器安装，安装前在原生层核对 SHA-256。
+- 主机卡片地区标签由“设置 → 显示主机地区”开关控制（默认关闭）；开启后通过 `HostGeoLookup` 过滤非公网地址，仅对公网 IP 异步查询 `ipwho.is` 属地并在内存缓存（不落盘、失败静默隐藏）。检查更新读取 `https://latchapp.top/version.json`（强制要求有效 SHA-256），下载 APK 到应用缓存并在原生后台线程核对 SHA-256 后通过 Android `FileProvider` + 系统安装器安装。
 
 ## CLI Agent 支持
 
