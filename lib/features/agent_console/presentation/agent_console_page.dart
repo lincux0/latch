@@ -60,6 +60,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   String? _sendInFlightAttachmentId;
   String? _error;
   AgentPromptView? _prompt;
+  late final AppLifecycleListener _lifecycleListener;
 
   @override
   void initState() {
@@ -67,6 +68,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     _gateway = ref.read(hostConsoleGatewayProvider);
     _inputController.addListener(_onInputChanged);
     widget.draftNotifier.addListener(_applyDraft);
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => unawaited(_handleAppResume()),
+    );
     unawaited(_bootstrap());
   }
 
@@ -85,6 +89,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
   @override
   void dispose() {
     _selectionGeneration++;
+    _lifecycleListener.dispose();
     widget.draftNotifier.removeListener(_applyDraft);
     _inputController.removeListener(_onInputChanged);
     _inputController.dispose();
@@ -505,6 +510,50 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
             HostConnectionPhase.connected) {
       unawaited(_reattachWaitingSession());
     }
+  }
+
+  Future<void> _handleAppResume() async {
+    if (!mounted || !ref.read(appSettingsProvider).backgroundKeepAlive) {
+      return;
+    }
+    if (_activeAgentSession == null ||
+        (_attached && _attachmentId != null) ||
+        _attaching) {
+      return;
+    }
+    final generation = _selectionGeneration;
+    // Resume reconnect first so we do not attach to a stale SSH session.
+    await ref.read(hostConnectionProvider.notifier).reconnectActiveHosts();
+    if (!mounted || generation != _selectionGeneration) {
+      return;
+    }
+    if (!ref.read(appSettingsProvider).backgroundKeepAlive) {
+      return;
+    }
+    if (_activeAgentSession == null ||
+        (_attached && _attachmentId != null) ||
+        _attaching) {
+      return;
+    }
+    final phase = ref
+        .read(hostConnectionProvider)[widget.host.id]
+        ?.status
+        .phase;
+    if (phase != HostConnectionPhase.connected) {
+      if (mounted) {
+        setState(() {
+          _autoReattachAvailable = true;
+          _waitingForReattach = true;
+          _error = '连接已中断，等待恢复后重新附着当前会话';
+        });
+      }
+      return;
+    }
+    setState(() {
+      _autoReattachAvailable = true;
+      _waitingForReattach = true;
+    });
+    await _reattachWaitingSession();
   }
 
   Future<void> _retryAttachCurrentSession() async {
@@ -2302,6 +2351,12 @@ class _ChatMarkdown extends StatelessWidget {
           height: 1.65,
         ) ??
         const TextStyle(height: 1.65);
+    final tableStyle =
+        textTheme.bodyMedium?.copyWith(
+          color: colors.textPrimary,
+          height: 1.45,
+        ) ??
+        baseStyle;
     final blocks = <Widget>[];
     final lines = text.replaceAll('\r\n', '\n').split('\n');
     final paragraph = <String>[];
@@ -2319,24 +2374,42 @@ class _ChatMarkdown extends StatelessWidget {
       final line = lines[index];
       final trimmedRight = line.trimRight();
       final trimmed = trimmedRight.trimLeft();
-      if (trimmed.startsWith('```')) {
+      final fence = RegExp(r'^(`{3,}|~{3,})\s*([^\s`]*).*$')
+          .firstMatch(trimmed);
+      if (fence != null) {
         flushParagraph();
+        final marker = fence.group(1)!;
+        final language = (fence.group(2) ?? '').trim();
         final code = <String>[];
         index++;
-        while (index < lines.length &&
-            !lines[index].trimLeft().startsWith('```')) {
+        while (index < lines.length) {
+          final candidate = lines[index].trimLeft();
+          if (candidate.startsWith(marker) &&
+              candidate.replaceAll(RegExp(r'[`~]'), '').trim().isEmpty) {
+            index++;
+            break;
+          }
           code.add(lines[index]);
-          index++;
-        }
-        if (index < lines.length) {
           index++;
         }
         blocks.add(
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: _CodeBlock(code: code.join('\n')),
+            child: _CodeBlock(code: code.join('\n'), language: language),
           ),
         );
+        continue;
+      }
+      final table = _parseChatTable(lines, index);
+      if (table != null) {
+        flushParagraph();
+        blocks.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: _ChatTable(table: table, style: tableStyle),
+          ),
+        );
+        index = table.nextIndex;
         continue;
       }
       if (trimmed.isEmpty) {
@@ -2347,7 +2420,7 @@ class _ChatMarkdown extends StatelessWidget {
         index++;
         continue;
       }
-      if (RegExp(r'^(-{3,}|\*{3,})$').hasMatch(trimmed)) {
+      if (RegExp(r'^(-{3,}|\*{3,}|_{3,})$').hasMatch(trimmed)) {
         flushParagraph();
         blocks.add(const Divider(height: 16));
         index++;
@@ -2369,6 +2442,42 @@ class _ChatMarkdown extends StatelessWidget {
           Padding(
             padding: EdgeInsets.only(top: blocks.isEmpty ? 0 : 4, bottom: 2),
             child: _ChatInlineText(text: heading.group(2)!, style: style),
+          ),
+        );
+        index++;
+        continue;
+      }
+      final task = RegExp(r'^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$')
+          .firstMatch(trimmedRight);
+      if (task != null) {
+        flushParagraph();
+        final indent = task.group(1)!.length;
+        final checked = task.group(2)!.toLowerCase() == 'x';
+        blocks.add(
+          Padding(
+            padding: EdgeInsets.only(left: indent * 4.0 + 2, top: 1, bottom: 1),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Icon(
+                    checked
+                        ? Icons.check_box_rounded
+                        : Icons.check_box_outline_blank_rounded,
+                    size: 16,
+                    color: checked ? colors.accent : colors.textMuted,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _ChatInlineText(
+                    text: task.group(3)!,
+                    style: baseStyle,
+                  ),
+                ),
+              ],
+            ),
           ),
         );
         index++;
@@ -2475,17 +2584,221 @@ class _ChatMarkdown extends StatelessWidget {
   }
 }
 
+class _ChatTableData {
+  const _ChatTableData({
+    required this.headers,
+    required this.alignments,
+    required this.rows,
+    required this.nextIndex,
+  });
+
+  final List<String> headers;
+  final List<TextAlign> alignments;
+  final List<List<String>> rows;
+  final int nextIndex;
+}
+
+List<String> _splitTableRow(String line) {
+  var trimmed = line.trim();
+  if (trimmed.startsWith('|')) {
+    trimmed = trimmed.substring(1);
+  }
+  if (trimmed.endsWith('|') && !trimmed.endsWith(r'\|')) {
+    trimmed = trimmed.substring(0, trimmed.length - 1);
+  }
+  final cells = <String>[];
+  final buffer = StringBuffer();
+  for (var i = 0; i < trimmed.length; i++) {
+    final char = trimmed[i];
+    if (char == r'\' && i + 1 < trimmed.length && trimmed[i + 1] == '|') {
+      buffer.write('|');
+      i++;
+      continue;
+    }
+    if (char == '|') {
+      cells.add(buffer.toString().trim());
+      buffer.clear();
+      continue;
+    }
+    buffer.write(char);
+  }
+  cells.add(buffer.toString().trim());
+  return cells;
+}
+
+bool _isTableSeparator(String line, int columns) {
+  if (!line.contains('|')) {
+    return false;
+  }
+  final cells = _splitTableRow(line);
+  if (cells.length != columns) {
+    return false;
+  }
+  final pattern = RegExp(r'^:?-{3,}:?$');
+  return cells.every(pattern.hasMatch);
+}
+
+_ChatTableData? _parseChatTable(List<String> lines, int index) {
+  if (index + 1 >= lines.length) {
+    return null;
+  }
+  final headerLine = lines[index];
+  if (!headerLine.contains('|')) {
+    return null;
+  }
+  final headers = _splitTableRow(headerLine);
+  if (headers.length < 2) {
+    return null;
+  }
+  final separatorLine = lines[index + 1];
+  if (!_isTableSeparator(separatorLine, headers.length)) {
+    return null;
+  }
+  final alignments = _splitTableRow(separatorLine)
+      .map((cell) {
+        final left = cell.startsWith(':');
+        final right = cell.endsWith(':');
+        if (left && right) {
+          return TextAlign.center;
+        }
+        if (right) {
+          return TextAlign.right;
+        }
+        return TextAlign.left;
+      })
+      .toList(growable: false);
+  final rows = <List<String>>[];
+  var next = index + 2;
+  while (next < lines.length) {
+    final line = lines[next];
+    if (line.trim().isEmpty || !line.contains('|')) {
+      break;
+    }
+    if (_isTableSeparator(line, headers.length)) {
+      next++;
+      continue;
+    }
+    final cells = _splitTableRow(line);
+    rows.add(
+      List<String>.generate(
+        headers.length,
+        (column) => column < cells.length ? cells[column] : '',
+      ),
+    );
+    next++;
+  }
+  return _ChatTableData(
+    headers: headers,
+    alignments: alignments,
+    rows: rows,
+    nextIndex: next,
+  );
+}
+
+class _ChatTable extends StatelessWidget {
+  const _ChatTable({required this.table, required this.style});
+
+  final _ChatTableData table;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.latchColors;
+    final headerStyle = style.copyWith(
+      fontWeight: FontWeight.w700,
+      color: colors.textPrimary,
+    );
+    final bodyStyle = style.copyWith(color: colors.textSecondary);
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: colors.surfaceInset.withValues(
+          alpha: colors.isDark ? 0.55 : 0.6,
+        ),
+        borderRadius: BorderRadius.circular(AppRadii.control),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: Table(
+                defaultColumnWidth: const IntrinsicColumnWidth(),
+                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                children: <TableRow>[
+                  TableRow(
+                    decoration: BoxDecoration(
+                      color: colors.accent.withValues(
+                        alpha: colors.isDark ? 0.10 : 0.07,
+                      ),
+                    ),
+                    children: <Widget>[
+                      for (
+                        var column = 0;
+                        column < table.headers.length;
+                        column++
+                      )
+                        _buildCell(
+                          table.headers[column],
+                          headerStyle,
+                          table.alignments[column],
+                        ),
+                    ],
+                  ),
+                  for (final row in table.rows)
+                    TableRow(
+                      children: <Widget>[
+                        for (
+                          var column = 0;
+                          column < table.headers.length;
+                          column++
+                        )
+                          _buildCell(
+                            column < row.length ? row[column] : '',
+                            bodyStyle,
+                            table.alignments[column],
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildCell(String text, TextStyle style, TextAlign align) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 220),
+        child: _ChatInlineText(text: text, style: style, textAlign: align),
+      ),
+    );
+  }
+}
+
 class _ChatInlineText extends StatelessWidget {
-  const _ChatInlineText({required this.text, required this.style});
+  const _ChatInlineText({
+    required this.text,
+    required this.style,
+    this.textAlign = TextAlign.start,
+  });
 
   final String text;
   final TextStyle style;
+  final TextAlign textAlign;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.latchColors;
     return SelectableText.rich(
       TextSpan(style: style, children: _parseInlineSpans(text, style, colors)),
+      textAlign: textAlign,
     );
   }
 }
@@ -2496,7 +2809,13 @@ List<InlineSpan> _parseInlineSpans(
   LatchColors colors,
 ) {
   final pattern = RegExp(
-    r'`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\n]+)\*|\[([^\]]+)\]\([^)]+\)',
+    r'`([^`]+)`'
+    r'|\*\*([^*\n]+)\*\*'
+    r'|__([^_\n]+)__'
+    r'|~~([^~\n]+)~~'
+    r'|\*([^*\n]+)\*'
+    r'|_([^_\n]+)_'
+    r'|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)',
   );
   final spans = <InlineSpan>[];
   var cursor = 0;
@@ -2527,27 +2846,37 @@ List<InlineSpan> _parseInlineSpans(
           ),
         ),
       );
-    } else if (match.group(2) != null) {
+    } else if (match.group(2) != null || match.group(3) != null) {
       spans.add(
         TextSpan(
-          text: match.group(2),
+          text: match.group(2) ?? match.group(3),
           style: base.copyWith(
             fontWeight: FontWeight.w700,
             color: colors.textPrimary,
           ),
         ),
       );
-    } else if (match.group(3) != null) {
-      spans.add(
-        TextSpan(
-          text: match.group(3),
-          style: base.copyWith(fontStyle: FontStyle.italic),
-        ),
-      );
     } else if (match.group(4) != null) {
       spans.add(
         TextSpan(
           text: match.group(4),
+          style: base.copyWith(
+            decoration: TextDecoration.lineThrough,
+            color: colors.textMuted,
+          ),
+        ),
+      );
+    } else if (match.group(5) != null || match.group(6) != null) {
+      spans.add(
+        TextSpan(
+          text: match.group(5) ?? match.group(6),
+          style: base.copyWith(fontStyle: FontStyle.italic),
+        ),
+      );
+    } else if (match.group(7) != null) {
+      spans.add(
+        TextSpan(
+          text: match.group(7),
           style: base.copyWith(
             color: colors.accent,
             decoration: TextDecoration.underline,
@@ -2564,9 +2893,10 @@ List<InlineSpan> _parseInlineSpans(
 }
 
 class _CodeBlock extends StatelessWidget {
-  const _CodeBlock({required this.code});
+  const _CodeBlock({required this.code, this.language = ''});
 
   final String code;
+  final String language;
 
   @override
   Widget build(BuildContext context) {
@@ -2578,16 +2908,32 @@ class _CodeBlock extends StatelessWidget {
         color: colors.codeBackground,
         borderRadius: BorderRadius.circular(AppRadii.control),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SelectableText(
-          code,
-          style: AppTextStyles.mono(
-            size: 11.5,
-            color: colors.textSecondary,
-            height: 1.45,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (language.isNotEmpty) ...<Widget>[
+            Text(
+              language,
+              style: AppTextStyles.mono(
+                size: 10.5,
+                weight: FontWeight.w600,
+                color: colors.accent,
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SelectableText(
+              code,
+              style: AppTextStyles.mono(
+                size: 11.5,
+                color: colors.textSecondary,
+                height: 1.45,
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

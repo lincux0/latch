@@ -16,6 +16,7 @@ import 'package:latch/features/hosts/state/host_controllers.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/console_fakes.dart';
+import '../../support/fakes.dart';
 
 class _TestHostConnectionController extends HostConnectionController {
   void setPhase(String hostId, HostConnectionPhase phase) {
@@ -100,6 +101,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(430, 932),
     Map<String, String>? storedValues,
+    FakeHostSessionGateway? sessionGateway,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -109,6 +111,8 @@ void main() {
       ProviderScope(
         overrides: [
           hostConsoleGatewayProvider.overrideWithValue(gateway),
+          if (sessionGateway != null)
+            hostSessionGatewayProvider.overrideWithValue(sessionGateway),
           secureKeyValueStoreProvider.overrideWithValue(
             InMemorySecureKeyValueStore(storedValues),
           ),
@@ -1350,6 +1354,175 @@ void main() {
     expect(tester.getSize(field), fieldSizeBefore);
     expect(tester.getSize(send), sendSizeBefore);
     expect(tester.getSize(send), const Size(44, 44));
+  });
+
+  testWidgets('renders markdown tables, code blocks, and task lists', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+    gateway.conversationMessages = const <AgentConversationMessageView>[
+      AgentConversationMessageView(
+        id: 'md1',
+        role: 'assistant',
+        text: '''## 检查结果
+| 指标 | 数值 |
+| :--- | ---: |
+| CPU | 1.3% |
+| 内存 | `37.4%` |
+
+```python
+print("hello")
+```
+
+- [x] 完成构建
+- [ ] 待运行测试
+~~旧方案~~ **新方案** __强调__
+''',
+        toolCalls: <AgentToolCallView>[],
+        timestampMs: 100,
+      ),
+    ];
+    await pumpAgent(tester);
+    await pumpUntil(
+      tester,
+      () => find
+          .byKey(const ValueKey<String>('agent-markdown-md1'))
+          .evaluate()
+          .isNotEmpty,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byType(Table), findsOneWidget);
+    expect(find.text('python'), findsOneWidget);
+    expect(find.byIcon(Icons.check_box_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.check_box_outline_blank_rounded), findsOneWidget);
+    final rendered = <String>[
+      ...tester
+          .widgetList<SelectableText>(find.byType(SelectableText))
+          .map((widget) => widget.data ?? widget.textSpan?.toPlainText() ?? ''),
+      ...tester
+          .widgetList<Text>(find.byType(Text))
+          .map((widget) => widget.data ?? widget.textSpan?.toPlainText() ?? ''),
+    ].join('\n');
+    expect(rendered, contains('指标'));
+    expect(rendered, contains('数值'));
+    expect(rendered, contains('CPU'));
+    expect(rendered, contains('1.3%'));
+    expect(rendered, contains('print("hello")'));
+    expect(rendered, contains('完成构建'));
+    expect(rendered, contains('旧方案'));
+    expect(rendered, contains('新方案'));
+    expect(rendered, contains('强调'));
+  });
+
+  testWidgets(
+    'resume reattaches waiting session when background keep alive is on',
+    (tester) async {
+      gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+      final sessionGateway = FakeHostSessionGateway();
+      await pumpAgent(
+        tester,
+        storedValues: <String, String>{
+          'latch.settings.v1': jsonEncode(<String, Object>{
+            'backgroundKeepAlive': true,
+          }),
+        },
+        sessionGateway: sessionGateway,
+      );
+      await pumpUntil(tester, () => gateway.attachedAttachmentIds.isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 100));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AgentConsolePage)),
+      );
+      final connection = container.read(
+        hostConnectionProvider.notifier,
+      ) as _TestHostConnectionController;
+      connection.setPhase(host.id, HostConnectionPhase.connected);
+      await tester.pump();
+
+      gateway.attachError = StateError('host is not connected');
+      gateway.completeAgentAttachment(gateway.attachedAttachmentIds.single);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await pumpUntil(
+        tester,
+        () => find.textContaining('Agent 附着失败').evaluate().isNotEmpty,
+      );
+      expect(gateway.attachedAttachmentIds, hasLength(1));
+
+      gateway.attachError = null;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await pumpUntil(tester, () => gateway.attachedAttachmentIds.length == 2);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(gateway.attachedAttachmentIds, hasLength(2));
+      expect(sessionGateway.reconnectCalls, contains('h1'));
+      expect(find.textContaining('Agent 附着失败'), findsNothing);
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey<String>('agent-input-field')),
+            )
+            .enabled,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets('resume does not reattach when background keep alive is off', (
+    tester,
+  ) async {
+    gateway.agentSessions = const <AgentSessionView>[opencodeSession];
+    final sessionGateway = FakeHostSessionGateway();
+    await pumpAgent(
+      tester,
+      storedValues: <String, String>{
+        'latch.settings.v1': jsonEncode(<String, Object>{
+          'backgroundKeepAlive': false,
+        }),
+      },
+      sessionGateway: sessionGateway,
+    );
+    await pumpUntil(tester, () => gateway.attachedAttachmentIds.isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 100));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AgentConsolePage)),
+    );
+    final connection = container.read(
+      hostConnectionProvider.notifier,
+    ) as _TestHostConnectionController;
+    connection.setPhase(host.id, HostConnectionPhase.connected);
+    await tester.pump();
+
+    gateway.attachError = StateError('host is not connected');
+    gateway.completeAgentAttachment(gateway.attachedAttachmentIds.single);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await pumpUntil(
+      tester,
+      () => find.textContaining('Agent 附着失败').evaluate().isNotEmpty,
+    );
+    expect(gateway.attachedAttachmentIds, hasLength(1));
+
+    gateway.attachError = null;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(gateway.attachedAttachmentIds, hasLength(1));
+    expect(sessionGateway.reconnectCalls, isEmpty);
   });
 
   testWidgets('work process preserves chronological thought and tool order', (
