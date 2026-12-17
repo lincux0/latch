@@ -1392,7 +1392,29 @@ fn classify_basic(cmd: &str, args: &[String]) -> Option<CommandVerdict> {
                     verdict_risk(Severity::Mutating, "mutating.sed_inplace", "sed -i 原地修改文件")
                 }
             } else {
-                Some(CommandVerdict::Safe)
+                match inspect_sed_scripts(args) {
+                    SedScriptRisk::Exec => verdict_risk(
+                        Severity::High,
+                        "high.sed_exec",
+                        "sed 脚本包含 e 执行外部命令能力",
+                    ),
+                    SedScriptRisk::WriteSshdConfig => verdict_risk(
+                        Severity::High,
+                        "high.sshd_config",
+                        "sed 脚本写入 SSH 服务配置 sshd_config",
+                    ),
+                    SedScriptRisk::WriteFile => verdict_risk(
+                        Severity::Mutating,
+                        "mutating.sed_write",
+                        "sed 脚本通过 w/W 命令写入文件",
+                    ),
+                    SedScriptRisk::ScriptFile => verdict_risk(
+                        Severity::Mutating,
+                        "mutating.sed_script_file",
+                        "sed 从外部脚本文件加载命令",
+                    ),
+                    SedScriptRisk::Safe => Some(CommandVerdict::Safe),
+                }
             }
         }
         "perl" => {
@@ -1406,6 +1428,8 @@ fn classify_basic(cmd: &str, args: &[String]) -> Option<CommandVerdict> {
                 } else {
                     verdict_risk(Severity::Mutating, "mutating.sed_inplace", "perl 原地修改文件")
                 }
+            } else if is_info_only(args) {
+                Some(CommandVerdict::Safe)
             } else if args.iter().any(|arg| {
                 arg.strip_prefix('-').map_or(false, |rest| {
                     !rest.starts_with('-') && rest.chars().any(|c| c == 'e' || c == 'E')
@@ -1413,23 +1437,29 @@ fn classify_basic(cmd: &str, args: &[String]) -> Option<CommandVerdict> {
             }) {
                 verdict_risk(Severity::Mutating, "mutating.perl_eval", "perl 动态执行内联代码")
             } else {
-                Some(CommandVerdict::Safe)
+                verdict_risk(Severity::Mutating, "mutating.perl_exec", "perl 执行脚本或代码")
             }
         }
         "awk" | "gawk" | "mawk" => {
-            if args
-                .iter()
-                .any(|arg| arg.contains("system(") || arg.contains("| getline"))
-            {
-                verdict_risk(
-                    Severity::High,
-                    "high.awk_system",
-                    "awk 脚本包含 system() 或管道执行能力",
-                )
-            } else if args.iter().any(|arg| arg.contains('>')) {
-                verdict_risk(Severity::Mutating, "mutating.awk_redirect", "awk 脚本写入文件")
-            } else {
+            if is_info_only(args) {
                 Some(CommandVerdict::Safe)
+            } else {
+                match inspect_awk_scripts(args) {
+                    AwkScriptRisk::Exec => verdict_risk(
+                        Severity::High,
+                        "high.awk_system",
+                        "awk 脚本包含 system() 或管道执行能力",
+                    ),
+                    AwkScriptRisk::Redirect => {
+                        verdict_risk(Severity::Mutating, "mutating.awk_redirect", "awk 脚本写入文件")
+                    }
+                    AwkScriptRisk::ScriptFile => verdict_risk(
+                        Severity::Mutating,
+                        "mutating.awk_script_file",
+                        "awk 从外部脚本文件加载程序",
+                    ),
+                    AwkScriptRisk::Safe => Some(CommandVerdict::Safe),
+                }
             }
         }
         "tee" => {
@@ -1685,6 +1715,427 @@ fn classify_basic(cmd: &str, args: &[String]) -> Option<CommandVerdict> {
         _ if is_safe_command(cmd) => Some(CommandVerdict::Safe),
         _ => None,
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum SedScriptRisk {
+    Safe,
+    ScriptFile,
+    WriteFile,
+    WriteSshdConfig,
+    Exec,
+}
+
+fn inspect_sed_scripts(args: &[String]) -> SedScriptRisk {
+    let mut scripts: Vec<&str> = Vec::new();
+    let mut has_script_file = false;
+    let mut after_double_dash = false;
+    let mut i = 0;
+
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if !after_double_dash && arg == "--" {
+            after_double_dash = true;
+            i += 1;
+            continue;
+        }
+        if !after_double_dash && arg.starts_with("--") {
+            if let Some(expr) = arg.strip_prefix("--expression=") {
+                scripts.push(expr);
+            } else if arg == "--expression" {
+                if let Some(next) = args.get(i + 1) {
+                    scripts.push(next.as_str());
+                    i += 1;
+                }
+            } else if arg == "--file" {
+                has_script_file = true;
+                if i + 1 < args.len() {
+                    i += 1;
+                }
+            } else if arg.starts_with("--file=") {
+                has_script_file = true;
+            }
+            i += 1;
+            continue;
+        }
+        if !after_double_dash && arg.starts_with('-') && arg.len() > 1 {
+            let mut chars = arg[1..].char_indices();
+            while let Some((offset, ch)) = chars.next() {
+                match ch {
+                    'e' => {
+                        let rest = &arg[1 + offset + ch.len_utf8()..];
+                        if !rest.is_empty() {
+                            scripts.push(rest);
+                        } else if let Some(next) = args.get(i + 1) {
+                            scripts.push(next.as_str());
+                            i += 1;
+                        }
+                        break;
+                    }
+                    'f' => {
+                        has_script_file = true;
+                        let rest = &arg[1 + offset + ch.len_utf8()..];
+                        if rest.is_empty() && i + 1 < args.len() {
+                            i += 1;
+                        }
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if scripts.is_empty() && !has_script_file {
+            scripts.push(arg);
+        }
+        i += 1;
+    }
+
+    let mut highest = if has_script_file {
+        SedScriptRisk::ScriptFile
+    } else {
+        SedScriptRisk::Safe
+    };
+    for script in scripts {
+        highest = highest.max(scan_sed_script(script));
+        if highest == SedScriptRisk::Exec {
+            return SedScriptRisk::Exec;
+        }
+    }
+    highest
+}
+
+fn scan_sed_script(script: &str) -> SedScriptRisk {
+    let chars: Vec<char> = script.chars().collect();
+    let len = chars.len();
+    let mut i = 0;
+    let mut highest = SedScriptRisk::Safe;
+
+    while i < len {
+        while i < len
+            && (chars[i].is_whitespace() || matches!(chars[i], ';' | '{' | '}' | '!'))
+        {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+
+        // Skip optional address range: numbers, $, ~, +, comma, /regex/, or \<delim>regex<delim>.
+        while i < len {
+            let ch = chars[i];
+            if ch.is_whitespace() || ch.is_ascii_digit() || matches!(ch, '$' | '~' | ',' | '+') {
+                i += 1;
+                continue;
+            }
+            if ch == '/' {
+                i += 1;
+                skip_sed_delimited(&chars, &mut i, '/', true);
+                while i < len && matches!(chars[i], 'I' | 'i' | 'M' | 'm') {
+                    i += 1;
+                }
+                continue;
+            }
+            if ch == '\\' && i + 1 < len {
+                let delim = chars[i + 1];
+                i += 2;
+                skip_sed_delimited(&chars, &mut i, delim, true);
+                while i < len && matches!(chars[i], 'I' | 'i' | 'M' | 'm') {
+                    i += 1;
+                }
+                continue;
+            }
+            break;
+        }
+
+        while i < len && (chars[i].is_whitespace() || chars[i] == '!') {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+        if matches!(chars[i], ';' | '{' | '}') {
+            i += 1;
+            continue;
+        }
+
+        let cmd = chars[i];
+        i += 1;
+        match cmd {
+            'e' => return SedScriptRisk::Exec,
+            'w' | 'W' => {
+                let start = i;
+                while i < len && chars[i] != '\n' {
+                    i += 1;
+                }
+                let target: String = chars[start..i].iter().collect();
+                let risk = if target.contains("sshd_config") {
+                    SedScriptRisk::WriteSshdConfig
+                } else {
+                    SedScriptRisk::WriteFile
+                };
+                highest = highest.max(risk);
+            }
+            's' => {
+                if i >= len {
+                    break;
+                }
+                let delim = chars[i];
+                i += 1;
+                skip_sed_delimited(&chars, &mut i, delim, true);
+                skip_sed_delimited(&chars, &mut i, delim, false);
+                while i < len && !matches!(chars[i], ';' | '}' | '\n') {
+                    let flag = chars[i];
+                    if flag.is_whitespace() {
+                        i += 1;
+                        continue;
+                    }
+                    i += 1;
+                    if flag == 'e' {
+                        return SedScriptRisk::Exec;
+                    }
+                    if flag == 'w' {
+                        let start = i;
+                        while i < len && chars[i] != '\n' {
+                            i += 1;
+                        }
+                        let target: String = chars[start..i].iter().collect();
+                        let risk = if target.contains("sshd_config") {
+                            SedScriptRisk::WriteSshdConfig
+                        } else {
+                            SedScriptRisk::WriteFile
+                        };
+                        highest = highest.max(risk);
+                        break;
+                    }
+                }
+            }
+            'y' => {
+                if i >= len {
+                    break;
+                }
+                let delim = chars[i];
+                i += 1;
+                skip_sed_delimited(&chars, &mut i, delim, false);
+                skip_sed_delimited(&chars, &mut i, delim, false);
+            }
+            '#' | 'a' | 'i' | 'c' | 'r' | 'R' => {
+                while i < len {
+                    if chars[i] == '\\' && i + 1 < len && chars[i + 1] == '\n' {
+                        i += 2;
+                        continue;
+                    }
+                    if chars[i] == '\n' {
+                        i += 1;
+                        break;
+                    }
+                    i += 1;
+                }
+            }
+            _ => {
+                while i < len && !matches!(chars[i], ';' | '}' | '\n') {
+                    i += 1;
+                }
+            }
+        }
+    }
+
+    highest
+}
+
+fn skip_sed_delimited(chars: &[char], i: &mut usize, delim: char, allow_brackets: bool) {
+    let mut in_bracket = false;
+    while *i < chars.len() {
+        let ch = chars[*i];
+        if ch == '\\' {
+            *i = (*i + 2).min(chars.len());
+            continue;
+        }
+        if allow_brackets {
+            if !in_bracket && ch == '[' {
+                in_bracket = true;
+                *i += 1;
+                continue;
+            }
+            if in_bracket && ch == ']' {
+                in_bracket = false;
+                *i += 1;
+                continue;
+            }
+        }
+        if !in_bracket && ch == delim {
+            *i += 1;
+            break;
+        }
+        *i += 1;
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum AwkScriptRisk {
+    Safe,
+    ScriptFile,
+    Redirect,
+    Exec,
+}
+
+fn inspect_awk_scripts(args: &[String]) -> AwkScriptRisk {
+    let mut scripts: Vec<&str> = Vec::new();
+    let mut has_script_file = false;
+    let mut after_double_dash = false;
+    let mut i = 0;
+
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if !after_double_dash && arg == "--" {
+            after_double_dash = true;
+            i += 1;
+            continue;
+        }
+        if !after_double_dash && arg.starts_with("--") {
+            if let Some(src) = arg.strip_prefix("--source=") {
+                scripts.push(src);
+            } else if arg == "--source" {
+                if let Some(next) = args.get(i + 1) {
+                    scripts.push(next.as_str());
+                    i += 1;
+                }
+            } else if arg == "--file" {
+                has_script_file = true;
+                if i + 1 < args.len() {
+                    i += 1;
+                }
+            } else if arg.starts_with("--file=") {
+                has_script_file = true;
+            } else if matches!(arg, "--field-separator" | "--assign") && i + 1 < args.len() {
+                i += 1;
+            }
+            i += 1;
+            continue;
+        }
+        if !after_double_dash && arg.starts_with('-') && arg.len() > 1 {
+            if arg == "-f" {
+                has_script_file = true;
+                if i + 1 < args.len() {
+                    i += 1;
+                }
+            } else if arg.starts_with("-f") {
+                has_script_file = true;
+            } else if arg == "-e" {
+                if let Some(next) = args.get(i + 1) {
+                    scripts.push(next.as_str());
+                    i += 1;
+                }
+            } else if let Some(src) = arg.strip_prefix("-e") {
+                scripts.push(src);
+            } else if matches!(arg, "-F" | "-v") && i + 1 < args.len() {
+                i += 1;
+            }
+            i += 1;
+            continue;
+        }
+        if scripts.is_empty() && !has_script_file {
+            scripts.push(arg);
+        }
+        i += 1;
+    }
+
+    let mut highest = if has_script_file {
+        AwkScriptRisk::ScriptFile
+    } else {
+        AwkScriptRisk::Safe
+    };
+    for script in scripts {
+        if awk_script_has_exec(script) {
+            return AwkScriptRisk::Exec;
+        }
+        if script.contains('>') {
+            highest = highest.max(AwkScriptRisk::Redirect);
+        }
+    }
+    highest
+}
+
+fn awk_script_has_exec(script: &str) -> bool {
+    let chars: Vec<char> = script.chars().collect();
+    let len = chars.len();
+    let mut i = 0;
+    let mut prev_sig: Option<char> = None;
+
+    while i < len {
+        let ch = chars[i];
+        if ch.is_whitespace() {
+            i += 1;
+            continue;
+        }
+        if ch == '#' {
+            while i < len && chars[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if ch == '"' {
+            i += 1;
+            while i < len {
+                if chars[i] == '\\' {
+                    i = (i + 2).min(len);
+                    continue;
+                }
+                if chars[i] == '"' {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            prev_sig = Some('"');
+            continue;
+        }
+        if ch == '/'
+            && matches!(
+                prev_sig,
+                None | Some(
+                    '~' | '!' | '(' | ',' | ';' | '{' | '}' | '\n' | '&' | '|' | '?' | ':' | '='
+                )
+            )
+        {
+            i += 1;
+            skip_sed_delimited(&chars, &mut i, '/', true);
+            prev_sig = Some('/');
+            continue;
+        }
+        if ch == '|' {
+            if i + 1 < len && chars[i + 1] == '|' {
+                i += 2;
+                prev_sig = Some('|');
+                continue;
+            }
+            // Any single `|` outside strings/regexes in awk is a command pipe (`|`, `| getline`, `|&`).
+            return true;
+        }
+        if ch.is_ascii_alphabetic() || ch == '_' {
+            let start = i;
+            while i < len && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+                i += 1;
+            }
+            let ident: String = chars[start..i].iter().collect();
+            if ident == "system" {
+                let mut lookahead = i;
+                while lookahead < len && chars[lookahead].is_whitespace() {
+                    lookahead += 1;
+                }
+                if lookahead < len && chars[lookahead] == '(' {
+                    return true;
+                }
+            }
+            prev_sig = Some('a');
+            continue;
+        }
+        prev_sig = Some(ch);
+        i += 1;
+    }
+
+    false
 }
 
 fn is_safe_command(cmd: &str) -> bool {
@@ -2070,6 +2521,50 @@ mod tests {
         let confirmed = ensure_execution_allowed("echo ok\nrm -rf /srv", true)
             .expect("confirmed multiline high-risk command should pass the gate");
         assert!(matches!(confirmed.level, RiskLevel::HighDanger));
+    }
+
+    #[test]
+    fn sed_perl_and_awk_bypass_vectors_are_detected() {
+        for command in [
+            "sed '1e rm -rf /' /etc/hosts",
+            "sed -e 's/.*/id/e' /etc/hosts",
+            "sed -ne '1p; e uname -a' /etc/hosts",
+            "sed -n 'w /etc/ssh/sshd_config' /tmp/in",
+            "sed 's/a/b/w /etc/ssh/sshd_config' /tmp/in",
+            "awk 'BEGIN{system (\"rm -rf /\")}'",
+            "awk 'BEGIN{\"rm -rf /\" |getline}'",
+            "awk 'BEGIN{print \"id\" | \"sh\"}'",
+            "gawk 'BEGIN{\"id\" |& getline}'",
+            "awk 'BEGIN{cmd=\"sh\"; print \"id\" | cmd}'",
+        ] {
+            assert_level(command, "high");
+        }
+
+        for command in [
+            "sed -n 'w /tmp/out' /etc/hosts",
+            "sed 's/a/b/gw /tmp/out' /etc/hosts",
+            "sed -f /tmp/script.sed /etc/hosts",
+            "perl /tmp/script.pl",
+            "perl -MFile::Path -e '1'",
+            "awk -f /tmp/script.awk /etc/hosts",
+        ] {
+            assert_level(command, "mutating");
+        }
+
+        for command in [
+            "sed -n '1,20p' /etc/ssh/sshd_config",
+            "sed 's/hello/world/g' /tmp/file",
+            "sed -E 's|echo|warn|gp' /tmp/file",
+            "sed '/error/d' /var/log/syslog",
+            "perl --version",
+            "perl -v",
+            "awk '{print $1}' /etc/hosts",
+            "awk -F'|' '{print $2}' /etc/hosts",
+            "awk '/error|warn/ {print $0}' /var/log/syslog",
+            "awk '$1 == \"a\" || $2 == \"b\" {print $1}' /etc/hosts",
+        ] {
+            assert_level(command, "safe");
+        }
     }
 
     #[test]
