@@ -1,0 +1,6 @@
+- Host cards are solid floating cards without glass blur or icon background; tap a card to open it and disconnect from the menu.
+- Added a country flag badge from IP geolocation.
+- Fixed nav indicator margins, increased glass transparency, removed dropdown shadows.
+- Agent chat renders tables, code languages, inline code, task lists, and strikethrough.
+- Reattach the Agent session on resume when background keep-alive is on.
+- Added Check for updates in Settings; GitHub is now a button.
