@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 20`（v1.2.0 P0/P1/P2 修复、历史清理、文档/贡献安全入口、模拟器烟雾测试与正式发布已完成；用户确认真机验收完成，仓库已开源）
+- **当前所处阶段**：`Step 21`（`feat/product-website` 与 `codex/app-ui` 已合并到 `master`，v1.2.1 正式发布完成；本地测试与 CI 全绿，模拟器烟雾测试通过）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -343,6 +343,12 @@
 - [x] **云端构建与签名验证**：在临时分支 `v1.2.0-prep` 通过 `workflow_dispatch` 触发 CI Run `49800551563`：Rust + Flutter tests 与 Build Android arm64 release APK 均成功（首次 Run `49797843266` 仅因新增 `aapt` 校验只读取首行而失败，已改为读取完整 badging 并增加证书指纹核对）；CI 证明新内测签名 Secrets 注入、新内测证书指纹校验、Kotlin 前台服务 `onTimeout` 编译与 `tool/verify_apk_native_libs.sh` 校验均通过；临时分支已删除且 `master` 推送因 HEAD `[skip ci]` 未触发误发布。
 - [x] **v1.2.0 正式发布与验收**：`pubspec.yaml` 升级为 `1.2.0+1031`、`AppInfo` fallback 同步为 `1.2.0`（Commit `876f542`），本地 `flutter pub get --enforce-lockfile`/`flutter analyze`/`flutter test` 129 passed/`cargo test --locked` 83 passed/`cargo check --locked` 通过；推送 `master` 触发 CI Run `49825746934`（#31）全绿，`Configure signing channel` 选择 `production`，`aapt` 核对 `com.latch.latch` / versionCode `1031` / versionName `1.2.0` / `native-code: arm64-v8a`，`apksigner` 证书指纹与生产证书一致；Android 16 / API 36 模拟器默认安装冷启动烟雾测试通过（PID `2306` 存活 20 秒、首页可见、无致命日志）；自动创建 GitHub Release `v1.2.0`（资产 `app-release.apk` SHA-256 `05b525fc5f3b09762a34d5a7da3f841ac942adfa18ac922c6a5b6bb8b044b983` 与 `app-release.apk.sha256`），下载校验通过；Tag `v1.2.0` 指向 `876f542`；用户确认真机验收已完成，仓库已开源（PUBLIC、Apache-2.0）；历史 Release 资产仍为 0。
 
+## Step 21：合并官网与工作台 UI 分支，发布 v1.2.1
+
+- [x] **分支合并**：检查 `feat/product-website`（仅新增 `website/`）与 `codex/app-ui`（工作台 UI、测试与文档）改动无文件重叠后，分别通过 `--no-ff` 干净合并到 `master`（合并提交 `f38387d`、`36187d0`）。
+- [x] **本地验证**：`flutter pub get --enforce-lockfile` 通过；`flutter analyze --no-pub` 无问题；`flutter test --no-pub` 131 passed；`cargo test --manifest-path rust/Cargo.toml --locked` 83 passed；`cargo check --manifest-path rust/Cargo.toml --locked` 通过；`git diff --check` 干净。
+- [x] **v1.2.1 正式发布**：`pubspec.yaml` 升级为 `1.2.1+1032`、`AppInfo` fallback 同步为 `1.2.1`（Commit `35b1309`），推送 `master` 触发 CI Run `49957988662`（#32）全绿；`Configure signing channel` 选择 `production`，`aapt` 核对 `com.latch.latch` / versionCode `1032` / versionName `1.2.1` / `native-code: arm64-v8a`；Android 16 / API 36 模拟器默认安装冷启动烟雾测试通过（PID `2254` 存活 20 秒、首页可见、无致命日志）；自动创建 GitHub Release `v1.2.1`（资产 `app-release.apk` SHA-256 `73ac8f44b6d4dbe3995b953a645e0207383ba359895f60cffda0c0dbbf0a4093` 与 `app-release.apk.sha256`），下载校验通过；Tag `v1.2.1` 指向 `35b1309`。
+
 ---
 
 ## 关键设计决策与 FFI 变更记录
@@ -405,6 +411,8 @@
 | Step 20 | `theme` | `LatchColors.resolve` 按实际前景/背景对比度选择 `onAccent` 并二分收敛配色明度；新增 5×2×11 对比度矩阵测试 | 保证多配色/深浅滑杆下普通文字与按钮文字满足 WCAG AA 4.5:1 |
 | Step 20 | `ssh` / `api` | 命令待执行队列上限 16（并发 4）；接收请求时生成总截止时间并传入 `execute_command_until`，排队等待计入超时并返回繁忙/超时错误 | 避免无限排队与排队时间绕过命令超时 |
 | Step 20 | CI / 文档 | Android 16 API 36 x86_64 模拟器默认安装/冷启动 20 秒烟雾测试（`tool/smoke_test_android_apk.sh` + 证据 Artifact）；`flutter pub get --enforce-lockfile`；README 首屏实际截图/下载校验/首次连接，新增 CHANGELOG/CONTRIBUTING/SECURITY；CODE_REVIEW 标记本机证据并脱敏截图地址 | 完成 P2 体验/协作项与开源前可复现验证门禁 |
+| Step 21 | 分支合并 | 合并 `feat/product-website`（`f38387d`）与 `codex/app-ui`（`36187d0`）到 `master`；官网静态站并入仓库，工作台 UI 采用新主题层级、主机/设置页面与四项实时指标详情 | 将并行开发成果纳入主线并作为 1.2.1 发布内容 |
+| Step 21 | 发布 / 版本 | `pubspec.yaml` 升级为 `1.2.1+1032`、`AppInfo` fallback 同步为 `1.2.1`；`master` 推送触发 Run `49957988662`（#32）自动发布 `v1.2.1`（versionCode `1032`） | 发布包含官网与工作台 UI 更新的正式版本并校验下载资产与生产签名 |
 
 ---
 

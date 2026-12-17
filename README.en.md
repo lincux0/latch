@@ -38,14 +38,14 @@
 
 ## Download & Verification
 
-The latest official release is **[v1.2.0](https://github.com/lincux0/latch/releases/tag/v1.2.0)**:
+The latest official release is **[v1.2.1](https://github.com/lincux0/latch/releases/tag/v1.2.1)**:
 
 | Item | Details |
 |---|---|
 | APK | [`app-release.apk`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk) / [`app-release.apk.sha256`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk.sha256) |
-| Version / Build | `1.2.0` / `1031` |
+| Version / Build | `1.2.1` / `1032` |
 | Package / ABI | `com.latch.latch` / `arm64-v8a` only (Android 7.0+) |
-| APK SHA-256 | `05b525fc5f3b09762a34d5a7da3f841ac942adfa18ac922c6a5b6bb8b044b983` |
+| APK SHA-256 | `73ac8f44b6d4dbe3995b953a645e0207383ba359895f60cffda0c0dbbf0a4093` |
 
 > **64-bit ARM (`arm64-v8a`) only.** Other architectures cannot install the APK. No iOS build is available yet.
 

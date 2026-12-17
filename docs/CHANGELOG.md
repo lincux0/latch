@@ -1,5 +1,13 @@
 # 变更日志
 
+## v1.2.1（2026-12-17）
+
+- **正式发布**：`v1.2.1`（versionCode `1032`），提交 `35b1309`，CI Run `49957988662`（#32）；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（SHA-256 `73ac8f44b6d4dbe3995b953a645e0207383ba359895f60cffda0c0dbbf0a4093`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过（PID `2254` 存活 20 秒、首页可见、日志无致命异常）。
+- **分支合并**：将 `feat/product-website`（合并提交 `f38387d`）与 `codex/app-ui`（合并提交 `36187d0`）合并到 `master`。
+- **产品官网**：新增 `website/` 中英文产品官网与交互演示，支持主题切换、语言切换与滚动非线性弹出动效；静态站点部署于 `latchapp.top`（中文）与 `/en/`（英文）。
+- **工作台与监控**：统一主题层级、主机管理与设置页面；重塑监控工作台导航与四项实时指标详情（进程/端口快照、真实时间戳图表、窄屏与大字号适配），校正网络速率单位（kbit/s 除以 8，按十进制换算 KB/s / MB/s / GB/s）。
+- **命令台与 Agent**：调整 Agent 对话层级、命令快捷动作与输入栏；更新 `docs/UI_SPEC.md` 与测试覆盖（Flutter `flutter test` 131 项、Rust `cargo test` 83 项）。
+
 ## v1.2.0（2026-12-16）
 
 - **正式发布**：`v1.2.0`（versionCode `1031`），提交 `876f542`，CI Run `49825746934`（#31）；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（SHA-256 `05b525fc5f3b09762a34d5a7da3f841ac942adfa18ac922c6a5b6bb8b044b983`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过（进程 `2306` 存活 20 秒、首页可见、日志无致命异常）；用户确认真机验收已完成。
