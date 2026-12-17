@@ -7,6 +7,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_info.dart';
 
+final RegExp _sha256HexPattern = RegExp(r'^[0-9a-fA-F]{64}$');
+
+bool isValidSha256Hex(String? value) {
+  if (value == null) {
+    return false;
+  }
+  return _sha256HexPattern.hasMatch(value.trim());
+}
+
 class AppRelease {
   const AppRelease({
     required this.version,
@@ -19,6 +28,7 @@ class AppRelease {
   factory AppRelease.fromJson(Map<String, dynamic> json) {
     final version = (json['version'] as String?)?.trim() ?? '';
     final apkUrl = (json['apkUrl'] as String?)?.trim() ?? '';
+    final sha256 = (json['sha256'] as String?)?.trim() ?? '';
     if (version.isEmpty || apkUrl.isEmpty) {
       throw const FormatException('版本信息缺少 version 或 apkUrl');
     }
@@ -26,10 +36,13 @@ class AppRelease {
     if (uri == null || !uri.isScheme('https')) {
       throw const FormatException('版本信息中的 apkUrl 必须使用 HTTPS');
     }
+    if (!isValidSha256Hex(sha256)) {
+      throw const FormatException('版本信息缺少有效的 sha256 校验值');
+    }
     return AppRelease(
       version: version,
       apkUrl: apkUrl,
-      sha256: (json['sha256'] as String?)?.trim(),
+      sha256: sha256.toLowerCase(),
       notes: (json['notes'] as String?)?.trim() ?? '',
       versionCode: (json['versionCode'] as num?)?.toInt(),
     );
@@ -139,6 +152,7 @@ class HttpAppUpdateService implements AppUpdateService {
       RegExp(r'[^0-9A-Za-z._-]'),
       '_',
     );
+    await _cleanupCachedUpdateApks(cacheDir);
     final file = File('$cacheDir/latch-update-$safeVersion.apk');
     if (await file.exists()) {
       await file.delete();
@@ -193,11 +207,33 @@ class HttpAppUpdateService implements AppUpdateService {
     }
   }
 
+  Future<void> _cleanupCachedUpdateApks(String cacheDir) async {
+    try {
+      final dir = Directory(cacheDir);
+      if (!await dir.exists()) {
+        return;
+      }
+      await for (final entity in dir.list()) {
+        if (entity is File) {
+          final name = entity.uri.pathSegments.last;
+          if (name.startsWith('latch-update-') && name.endsWith('.apk')) {
+            try {
+              await entity.delete();
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   @override
   Future<UpdateInstallStatus> installApk(String path, {String? sha256}) async {
+    if (!isValidSha256Hex(sha256)) {
+      throw const FormatException('缺少有效的安装包 SHA-256 校验值');
+    }
     final result = await _channel.invokeMethod<String>(
       'installApk',
-      <String, Object?>{'path': path, 'sha256': sha256},
+      <String, Object?>{'path': path, 'sha256': sha256!.trim().toLowerCase()},
     );
     return switch (result) {
       'permission_required' => UpdateInstallStatus.permissionRequired,

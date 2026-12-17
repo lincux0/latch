@@ -9,6 +9,7 @@ import 'package:latch/core/gateway/gateway_providers.dart';
 import 'package:latch/core/security/credential_vault.dart';
 import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
+import 'package:latch/core/settings/app_settings.dart';
 import 'package:latch/core/update/app_update.dart';
 import 'package:latch/features/hosts/data/host_geo_lookup.dart';
 import 'package:latch/features/hosts/data/host_repository.dart';
@@ -26,9 +27,13 @@ import '../../support/fakes.dart';
 
 class _FakeHostGeoLookup implements HostGeoLookup {
   final Map<String, HostGeoInfo?> results = <String, HostGeoInfo?>{};
+  final List<String> requestedHosts = <String>[];
 
   @override
-  Future<HostGeoInfo?> lookup(String host) async => results[host];
+  Future<HostGeoInfo?> lookup(String host) async {
+    requestedHosts.add(host);
+    return results[host];
+  }
 
   @override
   Future<void> close() async {}
@@ -199,8 +204,11 @@ void main() {
     expect(find.text('快捷动作'), findsOneWidget);
     expect(find.text('变更命令无需确认'), findsOneWidget);
 
+    final appearanceTile = find.byKey(
+      const ValueKey<String>('settings-appearance-tile'),
+    );
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey<String>('settings-appearance-tile')),
+      appearanceTile,
       120,
       scrollable: find
           .descendant(
@@ -209,9 +217,9 @@ void main() {
           )
           .first,
     );
-    await tester.tap(
-      find.byKey(const ValueKey<String>('settings-appearance-tile')),
-    );
+    await tester.ensureVisible(appearanceTile);
+    await tester.pumpAndSettle();
+    await tester.tap(appearanceTile);
     await tester.pumpAndSettle();
     expect(find.byType(AppearancePage), findsOneWidget);
     expect(
@@ -276,6 +284,20 @@ void main() {
       await seedHost(knownFingerprint: 'SHA256:known');
       await pumpLatchApp(tester);
       await tester.pumpAndSettle();
+
+      // Host region lookup stays off by default to avoid third-party requests.
+      expect(geoLookup.requestedHosts, isEmpty);
+      expect(
+        find.byKey(const ValueKey<String>('host-region-h1')),
+        findsNothing,
+      );
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LatchApp)),
+      );
+      await container.read(appSettingsProvider.notifier).setShowHostRegion(true);
+      await tester.pumpAndSettle();
+
       await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
       await pumpUntilFound(tester, onlineStatus('h1'));
       await tester.pump(const Duration(milliseconds: 50));
@@ -569,6 +591,7 @@ void main() {
       countryCode: 'US',
       country: '美国',
     );
+    await store.write('latch.settings.v1', '{"showHostRegion":true}');
     await seedHost(knownFingerprint: 'SHA256:known');
     await pumpLatchApp(tester);
     await tester.pumpAndSettle();
@@ -806,8 +829,11 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey<String>('settings-button')));
     await tester.pumpAndSettle();
+    final appearanceTile = find.byKey(
+      const ValueKey<String>('settings-appearance-tile'),
+    );
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey<String>('settings-appearance-tile')),
+      appearanceTile,
       120,
       scrollable: find
           .descendant(
@@ -816,9 +842,9 @@ void main() {
           )
           .first,
     );
-    await tester.tap(
-      find.byKey(const ValueKey<String>('settings-appearance-tile')),
-    );
+    await tester.ensureVisible(appearanceTile);
+    await tester.pumpAndSettle();
+    await tester.tap(appearanceTile);
     await tester.pumpAndSettle();
     final settingsFinder = find.byType(AppearancePage);
     expect(

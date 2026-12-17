@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -243,6 +244,28 @@ class SettingsPage extends ConsumerWidget {
                   value: settings.backgroundKeepAlive,
                   onChanged: (value) =>
                       controller.setBackgroundKeepAlive(value),
+                ),
+                Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: colors.hairline,
+                ),
+                SwitchListTile(
+                  key: const ValueKey<String>('settings-host-region-switch'),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.xxs,
+                  ),
+                  title: Text('显示主机地区', style: text.titleMedium),
+                  subtitle: Text(
+                    settings.showHostRegion
+                        ? '将主机公网 IP 发送至 ipwho.is 查询国家/地区，内网地址不会发送'
+                        : '默认关闭，不向第三方查询主机 IP 属地',
+                    style: text.bodySmall,
+                  ),
+                  value: settings.showHostRegion,
+                  onChanged: (value) => controller.setShowHostRegion(value),
                 ),
               ],
             ),
@@ -549,6 +572,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       _waitingPermission = false;
       Navigator.of(context).pop(true);
     } catch (error) {
+      // Clear cached path so "Retry" downloads a fresh APK instead of looping on a corrupt file.
+      _downloadedPath = null;
+      unawaited(_deleteCachedApk(path));
       if (mounted) {
         setState(() {
           _installing = false;
@@ -557,6 +583,15 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         });
       }
     }
+  }
+
+  Future<void> _deleteCachedApk(String path) async {
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
   }
 
   String get _actionLabel {
@@ -578,8 +613,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     final text = context.latchText;
     final busy = _downloading || _installing;
     final percent = ((_progress ?? 0) * 100).clamp(0, 100).round();
-    return AlertDialog(
-      key: const ValueKey<String>('update-dialog'),
+    return PopScope(
+      canPop: !busy,
+      child: AlertDialog(
+        key: const ValueKey<String>('update-dialog'),
       title: Text('发现新版本 v${widget.release.version}'),
       content: SingleChildScrollView(
         child: Column(
@@ -656,7 +693,16 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       actions: <Widget>[
         OutlinedButton(
           key: const ValueKey<String>('update-cancel-button'),
-          onPressed: busy ? null : () => Navigator.of(context).pop(false),
+          onPressed: busy
+              ? null
+              : () {
+                  final cached = _downloadedPath;
+                  _downloadedPath = null;
+                  if (cached != null) {
+                    unawaited(_deleteCachedApk(cached));
+                  }
+                  Navigator.of(context).pop(false);
+                },
           style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
           child: const Text('暂不更新'),
         ),
@@ -667,6 +713,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           child: Text(_actionLabel),
         ),
       ],
+      ),
     );
   }
 }

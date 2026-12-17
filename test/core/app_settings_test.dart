@@ -29,6 +29,7 @@ void main() {
     );
     expect(container.read(appSettingsProvider).autoConnect, isFalse);
     expect(container.read(appSettingsProvider).backgroundKeepAlive, isTrue);
+    expect(container.read(appSettingsProvider).showHostRegion, isFalse);
     expect(container.read(appSettingsProvider).liquidGlass, isTrue);
     expect(container.read(appSettingsProvider).palette, LatchPalette.teal);
     expect(container.read(appSettingsProvider).paletteDepth, 0.5);
@@ -53,6 +54,7 @@ void main() {
     await container
         .read(appSettingsProvider.notifier)
         .setBackgroundKeepAlive(false);
+    await container.read(appSettingsProvider.notifier).setShowHostRegion(true);
     await container.read(appSettingsProvider.notifier).setLiquidGlass(false);
     await container
         .read(appSettingsProvider.notifier)
@@ -70,6 +72,7 @@ void main() {
     expect(saved['collapseAgentWorkProcess'], false);
     expect(saved['autoConnect'], true);
     expect(saved['backgroundKeepAlive'], false);
+    expect(saved['showHostRegion'], true);
     expect(saved['liquidGlass'], false);
     expect(saved['palette'], 'violet');
     expect(saved['paletteDepth'], 0.8);
@@ -91,6 +94,7 @@ void main() {
     );
     expect(restored.read(appSettingsProvider).autoConnect, isTrue);
     expect(restored.read(appSettingsProvider).backgroundKeepAlive, isFalse);
+    expect(restored.read(appSettingsProvider).showHostRegion, isTrue);
     expect(restored.read(appSettingsProvider).liquidGlass, isFalse);
     expect(restored.read(appSettingsProvider).palette, LatchPalette.violet);
     expect(restored.read(appSettingsProvider).paletteDepth, 0.8);
@@ -123,6 +127,7 @@ void main() {
     );
     expect(container.read(appSettingsProvider).autoConnect, isFalse);
     expect(container.read(appSettingsProvider).backgroundKeepAlive, isTrue);
+    expect(container.read(appSettingsProvider).showHostRegion, isFalse);
     expect(container.read(appSettingsProvider).liquidGlass, isTrue);
     expect(container.read(appSettingsProvider).palette, LatchPalette.teal);
     expect(container.read(appSettingsProvider).paletteDepth, 0.5);

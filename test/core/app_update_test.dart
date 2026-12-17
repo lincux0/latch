@@ -16,16 +16,18 @@ void main() {
     expect(release.isNewerThan('1.3.0'), isFalse);
   });
 
-  test('validates release manifest fields and HTTPS download URL', () {
+  test('validates release manifest fields, HTTPS URL and SHA-256', () {
+    const validSha =
+        'ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94';
     final release = AppRelease.fromJson(<String, dynamic>{
       'version': '1.2.3',
       'versionCode': 1034,
       'apkUrl': 'https://dl.latchapp.top/downloads/app-release.apk',
-      'sha256': 'abc',
+      'sha256': validSha.toUpperCase(),
       'notes': '更新说明',
     });
     expect(release.versionCode, 1034);
-    expect(release.sha256, 'abc');
+    expect(release.sha256, validSha);
     expect(release.notes, '更新说明');
     expect(
       () => AppRelease.fromJson(<String, dynamic>{'version': '', 'apkUrl': ''}),
@@ -35,6 +37,22 @@ void main() {
       () => AppRelease.fromJson(<String, dynamic>{
         'version': '1.2.3',
         'apkUrl': 'http://example.com/app.apk',
+        'sha256': validSha,
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => AppRelease.fromJson(<String, dynamic>{
+        'version': '1.2.3',
+        'apkUrl': 'https://dl.latchapp.top/downloads/app-release.apk',
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => AppRelease.fromJson(<String, dynamic>{
+        'version': '1.2.3',
+        'apkUrl': 'https://dl.latchapp.top/downloads/app-release.apk',
+        'sha256': 'not-a-valid-sha256',
       }),
       throwsFormatException,
     );

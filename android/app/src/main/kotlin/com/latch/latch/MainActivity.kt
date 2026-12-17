@@ -115,9 +115,19 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "installApk" -> {
                     val path = call.argument<String>("path")
-                    val expectedSha256 = call.argument<String>("sha256")
+                    val expectedSha256 = call.argument<String>("sha256")?.trim()
                     if (path.isNullOrBlank()) {
                         result.error("invalid_apk", "APK path is required", null)
+                        return@setMethodCallHandler
+                    }
+                    if (expectedSha256.isNullOrBlank() ||
+                        !SHA256_HEX_REGEX.matches(expectedSha256)
+                    ) {
+                        result.error(
+                            "invalid_checksum",
+                            "Valid APK SHA-256 is required",
+                            null,
+                        )
                         return@setMethodCallHandler
                     }
                     val apk = File(path)
@@ -125,57 +135,80 @@ class MainActivity : FlutterFragmentActivity() {
                         result.error("invalid_apk", "APK file not found", null)
                         return@setMethodCallHandler
                     }
-                    if (!expectedSha256.isNullOrBlank()) {
-                        val actual = sha256Hex(apk)
-                        if (!actual.equals(expectedSha256.trim(), ignoreCase = true)) {
-                            result.error(
-                                "checksum_mismatch",
-                                "APK SHA-256 mismatch",
-                                null,
-                            )
-                            return@setMethodCallHandler
-                        }
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                        !packageManager.canRequestPackageInstalls()
-                    ) {
-                        try {
-                            startActivity(
-                                Intent(
-                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:$packageName"),
-                                ),
-                            )
-                            result.success("permission_required")
+                    Thread {
+                        val actual = try {
+                            sha256Hex(apk)
                         } catch (error: Exception) {
-                            result.error(
-                                "install_permission_failed",
-                                error.message ?: error.javaClass.simpleName,
-                                null,
-                            )
+                            runOnUiThread {
+                                result.error(
+                                    "checksum_failed",
+                                    error.message ?: error.javaClass.simpleName,
+                                    null,
+                                )
+                            }
+                            return@Thread
                         }
-                        return@setMethodCallHandler
-                    }
-                    try {
-                        val uri = FileProvider.getUriForFile(
-                            this,
-                            "$packageName.fileprovider",
-                            apk,
-                        )
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, "application/vnd.android.package-archive")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (!actual.equals(expectedSha256, ignoreCase = true)) {
+                            apk.delete()
+                            runOnUiThread {
+                                result.error(
+                                    "checksum_mismatch",
+                                    "APK SHA-256 mismatch",
+                                    null,
+                                )
+                            }
+                            return@Thread
                         }
-                        startActivity(intent)
-                        result.success("started")
-                    } catch (error: Exception) {
-                        result.error(
-                            "install_failed",
-                            error.message ?: error.javaClass.simpleName,
-                            null,
-                        )
-                    }
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) {
+                                result.error("install_cancelled", "Activity closed", null)
+                                return@runOnUiThread
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                !packageManager.canRequestPackageInstalls()
+                            ) {
+                                try {
+                                    startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            Uri.parse("package:$packageName"),
+                                        ),
+                                    )
+                                    result.success("permission_required")
+                                } catch (error: Exception) {
+                                    result.error(
+                                        "install_permission_failed",
+                                        error.message ?: error.javaClass.simpleName,
+                                        null,
+                                    )
+                                }
+                                return@runOnUiThread
+                            }
+                            try {
+                                val uri = FileProvider.getUriForFile(
+                                    this,
+                                    "$packageName.fileprovider",
+                                    apk,
+                                )
+                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(
+                                        uri,
+                                        "application/vnd.android.package-archive",
+                                    )
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(intent)
+                                result.success("started")
+                            } catch (error: Exception) {
+                                result.error(
+                                    "install_failed",
+                                    error.message ?: error.javaClass.simpleName,
+                                    null,
+                                )
+                            }
+                        }
+                    }.start()
                 }
                 else -> result.notImplemented()
             }
@@ -220,5 +253,6 @@ class MainActivity : FlutterFragmentActivity() {
         private const val KEEP_ALIVE_CHANNEL = "com.latch.latch/keep_alive"
         private const val APP_UPDATER_CHANNEL = "com.latch.latch/app_updater"
         private const val NOTIFICATION_PERMISSION_REQUEST = 1001
+        private val SHA256_HEX_REGEX = Regex("^[0-9a-fA-F]{64}$")
     }
 }

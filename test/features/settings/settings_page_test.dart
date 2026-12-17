@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 class _FakeAppUpdateService implements AppUpdateService {
   AppRelease? latest;
   Object? fetchError;
+  Object? installError;
   String downloadPath = '/cache/latch-update.apk';
   UpdateInstallStatus installStatus = UpdateInstallStatus.started;
   final List<String> openedUrls = <String>[];
@@ -45,6 +46,10 @@ class _FakeAppUpdateService implements AppUpdateService {
   Future<UpdateInstallStatus> installApk(String path, {String? sha256}) async {
     installedPaths.add(path);
     installedSha256 = sha256;
+    final error = installError;
+    if (error != null) {
+      throw error;
+    }
     return installStatus;
   }
 
@@ -148,6 +153,7 @@ void main() {
     await tapSetting(tester, 'settings-skip-mutating-confirm-switch');
     await tapSetting(tester, 'settings-auto-connect-switch');
     await tapSetting(tester, 'settings-background-keep-alive-switch');
+    await tapSetting(tester, 'settings-host-region-switch');
     await tapSetting(tester, 'settings-agent-work-collapse-switch');
     await tapSetting(tester, 'settings-agent-work-process-switch');
     expect(
@@ -172,6 +178,7 @@ void main() {
     expect(saved['skipMutatingConfirmation'], true);
     expect(saved['autoConnect'], true);
     expect(saved['backgroundKeepAlive'], false);
+    expect(saved['showHostRegion'], true);
     expect(saved['showAgentWorkProcess'], false);
     expect(saved['collapseAgentWorkProcess'], false);
     expect(saved['liquidGlass'], true);
@@ -304,6 +311,47 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 200));
+    expect(updateService.installedPaths, hasLength(2));
+    expect(find.byKey(const ValueKey<String>('update-dialog')), findsNothing);
+    expect(find.text('已调起系统安装器'), findsOneWidget);
+  });
+
+  testWidgets('retry redownloads APK after install checksum failure', (
+    tester,
+  ) async {
+    const validSha =
+        'ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94';
+    final store = InMemorySecureKeyValueStore();
+    final updateService = _FakeAppUpdateService()
+      ..latest = const AppRelease(
+        version: '9.9.9',
+        apkUrl: 'https://dl.latchapp.top/downloads/app-release.apk',
+        sha256: validSha,
+      )
+      ..installError = StateError('APK SHA-256 mismatch');
+    await pumpSettingsPage(tester, store, updateService);
+
+    await tapSetting(tester, 'settings-check-update-tile');
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('update-install-button')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(updateService.downloadCalls, 1);
+    expect(updateService.installedPaths, hasLength(1));
+    expect(find.byKey(const ValueKey<String>('update-error')), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+
+    updateService.installError = null;
+    await tester.tap(
+      find.byKey(const ValueKey<String>('update-install-button')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(updateService.downloadCalls, 2);
     expect(updateService.installedPaths, hasLength(2));
     expect(find.byKey(const ValueKey<String>('update-dialog')), findsNothing);
     expect(find.text('已调起系统安装器'), findsOneWidget);

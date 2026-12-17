@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/pill_badge.dart';
 import '../../../widgets/status_pulse_dot.dart';
@@ -35,7 +36,12 @@ class HostCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.latchColors;
     final text = context.latchText;
-    final geo = ref.watch(hostGeoProvider(host.host)).value;
+    final showHostRegion = ref.watch(
+      appSettingsProvider.select((settings) => settings.showHostRegion),
+    );
+    final geo = showHostRegion
+        ? ref.watch(hostGeoProvider(host.host)).value
+        : null;
     final status = runtime.status;
     final (tone, label, pulse) = _statusVisual(status, colors);
     final isBusy = status.isBusy;
