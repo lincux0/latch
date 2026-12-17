@@ -473,6 +473,7 @@
 | Step 26 | `settings` / 发布 | 更新弹窗新增“绕过 F-Droid 更新检查”明确提示与“暂不更新/仍从官网更新”等高按钮；升级 `1.2.4+1035`（Commit `2be5511`，CI Run `50024062185`），APK `24,626,912` 字节、SHA-256 `ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94`；同步 Release/R2/官网/`version.json` | 满足 F-Droid 自更新显式同意政策（策略 A），并保持单 APK 可复现构建 |
 | Step 27 | AtomGit / 官网下载 | 创建 AtomGit 公开镜像仓库与 `v1.2.4` Release 附件，匿名直链校验通过；中文官网主按钮切换为 AtomGit 国内镜像，官方主源保留 Cloudflare R2/GitHub，`version.json` 仍指向 R2 | 为国内用户提供免费直连下载镜像，同时保持官方主源与更新清单稳定 |
 | Step 28 | P1 审查修复（隐私 / 更新 / 监控 / 风控） | 主机地区查询改为默认关闭且过滤非公网 IP 并补齐隐私披露；应用内更新强制 64 位 SHA-256（后台线程校验、失败清理缓存重下与下载期禁止返回键关闭）；监控流断线重连后自动重建并支持手动重试；Rust 风控加固 `sed`/`perl`/`awk` 绕过检测（Rust 84/84、Flutter 150/150 全绿） | 修复独立代码审查识别的 4 项 P1 隐私、安全与可靠性缺陷 |
+| Step 29 | P2 修复与 4.3 工程安全硬化 | 修复 OpenCode Python 探测阻断 `opencode session list` 回退、监控内存详情进程按 CPU 截断、`SessionActor` 连接挂起阻塞断开与 `detach_agent` 无响应 PTY 残留、外部 PR 临时证书校验失败、Agent 审批按提示类型/菜单发送载荷；同步落实 SQLite `?mode=ro`、zstd 子进程回收、`tmux set-option` 清理、`cargo-ndk 4.1.2` 固定与 Release 防静默覆盖、`MainActivity` 捕获顺序与表单临时 `FLAG_SECURE`、`allowBackup="false"`、`HostCard.busy` 及删除主机清理 `AgentLastViewedStore`（Rust 86/86、Flutter 152/152 全绿） | 关闭审查报告全部 5 项 P2 与 4.3 非破坏性工程/安全硬化项 |
 
 ---
 
