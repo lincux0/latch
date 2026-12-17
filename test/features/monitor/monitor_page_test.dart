@@ -38,6 +38,27 @@ class _TestHostConnectionController extends HostConnectionController {
   }
 }
 
+class _ClosableMetricsGateway extends FakeHostConsoleGateway {
+  int watchCalls = 0;
+  bool failNextWatch = false;
+
+  @override
+  Stream<SystemMetricsView> watchMetrics(
+    String hostId, {
+    int intervalMs = 3000,
+  }) {
+    watchCalls++;
+    lastMetricsIntervalMs = intervalMs;
+    if (failNextWatch) {
+      failNextWatch = false;
+      return Stream<SystemMetricsView>.error(
+        StateError('host is not connected'),
+      );
+    }
+    return super.watchMetrics(hostId, intervalMs: intervalMs);
+  }
+}
+
 void main() {
   late FakeHostConsoleGateway gateway;
 
@@ -380,4 +401,46 @@ void main() {
     expect(find.text('-0.5s'), findsNothing);
     expect(find.text('0s'), findsNothing);
   });
+
+  testWidgets(
+    'monitor resubscribes automatically on reconnect and supports manual retry',
+    (tester) async {
+      final closableGateway = _ClosableMetricsGateway()..failNextWatch = true;
+      gateway.dispose();
+      gateway = closableGateway;
+
+      await pumpMonitor(tester);
+      expect(closableGateway.watchCalls, 1);
+      expect(find.textContaining('host is not connected'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('monitor-retry-stream')),
+        findsOneWidget,
+      );
+
+      connectionOf(tester).setPhase(host.id, HostConnectionPhase.reconnecting);
+      await tester.pump();
+      expect(closableGateway.watchCalls, 1);
+
+      connectionOf(tester).setPhase(host.id, HostConnectionPhase.connected);
+      await tester.pump();
+      expect(closableGateway.watchCalls, 2);
+
+      closableGateway.emitMetrics(metrics);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('监控流中断'), findsNothing);
+      expect(find.text('25.0%'), findsOneWidget);
+
+      closableGateway.emitMetricsError(StateError('temporary glitch'));
+      await tester.pump();
+      expect(find.textContaining('temporary glitch'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('monitor-retry-stream')),
+      );
+      await tester.pump();
+      expect(closableGateway.watchCalls, 3);
+      expect(find.textContaining('监控流中断'), findsNothing);
+    },
+  );
 }

@@ -11,7 +11,9 @@ import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/metric_sparkline.dart';
 import '../../../widgets/skeleton_block.dart';
 import '../../../widgets/surface_card.dart';
+import '../../hosts/models/host_connection.dart';
 import '../../hosts/models/host_profile.dart';
+import '../../hosts/state/host_controllers.dart';
 
 part 'metric_detail.dart';
 
@@ -82,14 +84,15 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
       return;
     }
     final gateway = ref.read(hostConsoleGatewayProvider);
-    _metricsSubscription = gateway
+    late final StreamSubscription<SystemMetricsView> subscription;
+    subscription = gateway
         .watchMetrics(
           widget.host.id,
           intervalMs: ref.read(appSettingsProvider).sampleIntervalMs,
         )
         .listen(
           (metrics) {
-            if (!mounted) {
+            if (!mounted || !identical(_metricsSubscription, subscription)) {
               return;
             }
             if (_error != null) setState(() => _error = null);
@@ -100,12 +103,28 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
             ];
           },
           onError: (Object error) {
-            if (!mounted) {
+            if (!mounted || !identical(_metricsSubscription, subscription)) {
               return;
             }
             setState(() => _error = error.toString());
           },
+          onDone: () {
+            if (identical(_metricsSubscription, subscription)) {
+              _metricsSubscription = null;
+            }
+          },
         );
+    _metricsSubscription = subscription;
+  }
+
+  void _restartMonitoring() {
+    _stopMonitoring();
+    if (mounted && _error != null) {
+      setState(() => _error = null);
+    }
+    if (widget.isActive) {
+      _startMonitoring();
+    }
   }
 
   void _stopMonitoring() {
@@ -148,6 +167,21 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
         if (widget.isActive && previous != next) {
           _stopMonitoring();
           _startMonitoring();
+        }
+      },
+    );
+    ref.listen<HostConnectionPhase?>(
+      hostConnectionProvider.select(
+        (runtimes) => runtimes[widget.host.id]?.status.phase,
+      ),
+      (previous, next) {
+        if (!widget.isActive) {
+          return;
+        }
+        if (next == HostConnectionPhase.connected &&
+            previous != HostConnectionPhase.connected &&
+            (_metricsSubscription == null || _error != null)) {
+          _restartMonitoring();
         }
       },
     );
@@ -197,9 +231,29 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    '监控流中断：$_error',
-                    style: text.bodySmall?.copyWith(color: colors.danger),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '监控流中断：$_error',
+                          style: text.bodySmall?.copyWith(color: colors.danger),
+                        ),
+                      ),
+                      TextButton(
+                        key: const ValueKey<String>('monitor-retry-stream'),
+                        onPressed: _restartMonitoring,
+                        style: TextButton.styleFrom(
+                          foregroundColor: colors.danger,
+                          minimumSize: const Size(44, 32),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('重试'),
+                      ),
+                    ],
                   ),
                 ],
                 const SizedBox(height: 14),
