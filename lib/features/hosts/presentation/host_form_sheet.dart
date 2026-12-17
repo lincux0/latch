@@ -193,7 +193,7 @@ class _HostFormSheetState extends State<HostFormSheet> {
           Text(
             '认证方式',
             style: text.bodySmall?.copyWith(
-              color: context.latchColors.textSecondary,
+              color: context.latchColors.accent,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -203,6 +203,13 @@ class _HostFormSheetState extends State<HostFormSheet> {
             children: <Widget>[
               ChoiceChip(
                 key: const ValueKey<String>('auth-password-chip'),
+                avatar: !isPrivateKey
+                    ? null
+                    : Icon(
+                        Icons.password_rounded,
+                        size: 18,
+                        color: context.latchColors.accent,
+                      ),
                 label: const Text('密码'),
                 selected: !isPrivateKey,
                 onSelected: (_) =>
@@ -210,6 +217,13 @@ class _HostFormSheetState extends State<HostFormSheet> {
               ),
               ChoiceChip(
                 key: const ValueKey<String>('auth-key-chip'),
+                avatar: isPrivateKey
+                    ? null
+                    : Icon(
+                        Icons.key_rounded,
+                        size: 18,
+                        color: context.latchColors.accent,
+                      ),
                 label: const Text('私钥'),
                 selected: isPrivateKey,
                 onSelected: (_) =>
@@ -267,7 +281,7 @@ class _HostFormSheetState extends State<HostFormSheet> {
                 Icon(
                   Icons.lock_outline_rounded,
                   size: 16,
-                  color: context.latchColors.textSecondary,
+                  color: context.latchColors.accent,
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(

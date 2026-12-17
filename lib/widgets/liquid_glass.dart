@@ -46,7 +46,7 @@ class LiquidGlass extends StatelessWidget {
     final glassBorder =
         border ??
         Border.all(
-          color: Colors.white.withValues(alpha: colors.isDark ? 0.16 : 0.72),
+          color: Colors.white.withValues(alpha: colors.isDark ? 0.075 : 0.8),
         );
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: borderRadius, boxShadow: shadow),
@@ -62,8 +62,8 @@ class LiquidGlass extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: <Color>[
-                  base.withValues(alpha: colors.isDark ? 0.58 : 0.66),
-                  base.withValues(alpha: colors.isDark ? 0.36 : 0.44),
+                  base.withValues(alpha: colors.isDark ? 0.91 : 0.92),
+                  base.withValues(alpha: colors.isDark ? 0.79 : 0.84),
                 ],
               ),
             ),

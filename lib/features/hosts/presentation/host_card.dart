@@ -62,33 +62,49 @@ class HostCard extends ConsumerWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
-                StatusPulseDot(
-                  color: tone,
-                  active: pulse,
-                  size: 9,
-                  semanticLabel: label,
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: colors.accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.dns_rounded,
+                    color: colors.accent,
+                    size: 23,
+                  ),
                 ),
-                const SizedBox(width: AppSpacing.xs),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          host.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                      Text(
+                        host.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Text(
-                        label,
-                        style: text.bodySmall?.copyWith(
-                          color: tone,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: <Widget>[
+                          StatusPulseDot(
+                            color: tone,
+                            active: pulse,
+                            size: 8,
+                            semanticLabel: label,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Flexible(
+                            child: Text(
+                              label,
+                              style: text.bodySmall?.copyWith(color: tone),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

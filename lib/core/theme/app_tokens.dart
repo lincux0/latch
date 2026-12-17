@@ -177,23 +177,23 @@ class LatchColors extends ThemeExtension<LatchColors> {
   );
 
   static const LatchColors dark = LatchColors(
-    background: Color(0xFF0B0F14),
-    surface: Color(0xFF121821),
-    surfaceRaised: Color(0xFF18202C),
+    background: Color(0xFF0C141D),
+    surface: Color(0xFF182330),
+    surfaceRaised: Color(0xFF22303F),
     border: Color(0x14FFFFFF),
     borderStrong: Color(0x26FFFFFF),
     textPrimary: Color(0xFFF3F6FA),
-    textSecondary: Color(0xFFA8B3C4),
-    textMuted: Color(0xFF8492A6),
+    textSecondary: Color(0xFFBFCCDA),
+    textMuted: Color(0xFF9AAABC),
     accent: Color(0xFF5EEAD4),
     onAccent: Color(0xFF04211D),
-    accentSoft: Color(0xFF12332F),
-    success: Color(0xFF4ADE80),
+    accentSoft: Color(0xFF204039),
+    success: Color(0xFF54D8A7),
     warning: Color(0xFFFBBF24),
     danger: Color(0xFFF87171),
-    info: Color(0xFF60A5FA),
+    info: Color(0xFF82B4FF),
     codeBackground: Color(0xFF0C121A),
-    overlay: Color(0xE6080B10),
+    overlay: Color(0xAA050B13),
   );
 
   static const LatchColors light = LatchColors(

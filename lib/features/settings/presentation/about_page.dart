@@ -12,7 +12,15 @@ class AboutPage extends StatelessWidget {
     final colors = context.latchColors;
     final text = context.latchText;
     return Scaffold(
-      appBar: AppBar(title: Text('关于', style: text.titleLarge)),
+      appBar: AppBar(
+        title: Text(
+          '关于',
+          style: text.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5,
+          ),
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
         children: <Widget>[
@@ -22,6 +30,7 @@ class AboutPage extends StatelessWidget {
               children: <Widget>[
                 Image.asset(
                   AppInfo.iconAsset,
+                  color: colors.isDark ? colors.accent : null,
                   key: const ValueKey<String>('about-app-icon'),
                   width: 76,
                   height: 76,
@@ -29,7 +38,13 @@ class AboutPage extends StatelessWidget {
                   semanticLabel: AppInfo.name,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Text(AppInfo.name, style: text.titleLarge),
+                Text(
+                  AppInfo.name,
+                  style: text.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(
                   AppInfo.tagline,
@@ -45,7 +60,7 @@ class AboutPage extends StatelessWidget {
             child: Column(
               children: <Widget>[
                 ListTile(
-                  leading: Icon(Icons.tag_rounded, color: colors.textSecondary),
+                  leading: Icon(Icons.tag_rounded, color: colors.accent),
                   title: Text('版本号', style: text.bodyMedium),
                   trailing: Text(
                     AppInfo.version,

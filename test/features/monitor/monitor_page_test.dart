@@ -11,6 +11,7 @@ import 'package:latch/features/hosts/models/host_connection.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
 import 'package:latch/features/hosts/state/host_controllers.dart';
 import 'package:latch/features/monitor/presentation/monitor_page.dart';
+import 'package:latch/features/workspace/presentation/host_workspace_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/console_fakes.dart';
@@ -71,8 +72,14 @@ void main() {
     gateway.dispose();
   });
 
-  Future<void> pumpMonitor(WidgetTester tester, {bool isActive = true}) async {
-    tester.view.physicalSize = const Size(430, 932);
+  Future<void> pumpMonitor(
+    WidgetTester tester, {
+    bool isActive = true,
+    Size size = const Size(430, 932),
+    double scale = 1,
+    bool light = false,
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -88,10 +95,15 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          theme: LatchTheme.dark(),
-          home: Scaffold(
-            body: MonitorPage(host: host, isActive: isActive),
+          theme: light ? LatchTheme.light() : LatchTheme.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
           ),
+          home: isActive
+              ? const HostWorkspacePage(host: host)
+              : const Scaffold(body: MonitorPage(host: host, isActive: false)),
         ),
       ),
     );
@@ -115,39 +127,28 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('在线'), findsOneWidget);
+    expect(find.text('已连接'), findsOneWidget);
     expect(find.text('最后采样 12:34:56'), findsOneWidget);
     expect(find.text('东京生产'), findsOneWidget);
-    expect(find.text('deploy@203.0.113.10:22'), findsNothing);
+    expect(find.text('deploy@203.0.113.10'), findsOneWidget);
     final nameRect = tester.getRect(find.text('东京生产'));
     final uptimeFinder = find.text('运行 1天 1小时');
     final lastSampleFinder = find.text('最后采样 12:34:56');
     final uptimeRect = tester.getRect(uptimeFinder);
     final lastSampleRect = tester.getRect(lastSampleFinder);
-    expect(uptimeRect.top - nameRect.bottom, lessThan(10));
+    expect(uptimeRect.top, greaterThan(nameRect.bottom));
     expect((lastSampleRect.top - uptimeRect.top).abs(), lessThan(1));
-    expect(uptimeRect.width, lessThan(lastSampleRect.width));
-    expect(lastSampleRect.left - uptimeRect.right, lessThan(20));
-    expect(find.text('运行 1天 1小时'), findsOneWidget);
-    final uptimeText = tester.widget<Text>(uptimeFinder);
-    final lastSampleText = tester.widget<Text>(lastSampleFinder);
-    expect(uptimeText.maxLines, 1);
-    expect(lastSampleText.maxLines, 1);
-    expect(uptimeText.style?.fontFamily, lastSampleText.style?.fontFamily);
-    expect(uptimeText.style?.fontSize, lastSampleText.style?.fontSize);
+    expect(uptimeRect.right, lessThan(lastSampleRect.left));
+    expect(lastSampleRect.right, closeTo(414, 1));
     expect(gateway.lastMetricsIntervalMs, 3000);
     expect(find.text('25.0%'), findsOneWidget);
     expect(find.text('50.0%'), findsOneWidget);
     expect(find.text('32.0%'), findsOneWidget);
-    expect(find.text('8.2 KB/s'), findsOneWidget);
-    expect(find.text('systemd · running'), findsOneWidget);
-    expect(find.text('xray · active'), findsOneWidget);
+    expect(find.text('3.1 KB/s'), findsOneWidget);
+    expect(find.byTooltip('systemd · running'), findsOneWidget);
+    expect(find.text('xray'), findsOneWidget);
     expect(find.text('docker · absent'), findsNothing);
-    expect(find.text('1024 / 2048 MB\nSwap 256 MB'), findsOneWidget);
-    expect(
-      tester.widget<Text>(find.text('1024 / 2048 MB\nSwap 256 MB')).maxLines,
-      2,
-    );
+    expect(find.textContaining('Swap 256 MB'), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('metric-card-cpu')),
       findsOneWidget,
@@ -168,16 +169,16 @@ void main() {
       tester
           .getSize(find.byKey(const ValueKey<String>('metric-card-cpu')))
           .height,
-      144,
+      closeTo(193.5, .1),
     );
     final networkBottom = tester
         .getRect(find.byKey(const ValueKey<String>('metric-card-network')))
         .bottom;
     final servicesTop = tester.getRect(find.text('关键服务')).top;
-    expect(servicesTop - networkBottom, lessThan(24));
+    expect(servicesTop - networkBottom, lessThan(36));
   });
 
-  testWidgets('service pills wrap up to two rows and hide overflow', (
+  testWidgets('service pills wrap and keep every service accessible', (
     tester,
   ) async {
     gateway.services = List<ServiceStatusView>.generate(
@@ -195,25 +196,27 @@ void main() {
     expect(wrap, findsOneWidget);
     final height = tester.getSize(wrap).height;
     expect(height, greaterThan(35));
-    expect(height, lessThan(80));
-    expect(find.text('service-0 · active'), findsOneWidget);
-    expect(find.text('service-9 · active'), findsNothing);
+    expect(height, greaterThan(80));
+    expect(find.byTooltip('service-0 · active'), findsOneWidget);
+    expect(find.text('service-9'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('narrow header keeps host and uptime aligned without overflow', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(320, 640);
-    await pumpMonitor(tester);
+    await pumpMonitor(tester, size: const Size(320, 640));
     gateway.emitMetrics(metrics);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
     expect(find.text('东京生产'), findsOneWidget);
-    expect(find.text('deploy@203.0.113.10:22'), findsNothing);
+    expect(find.text('deploy@203.0.113.10'), findsOneWidget);
     expect(find.text('运行 1天 1小时'), findsOneWidget);
-    expect(find.text('1024 / 2048 MB\nSwap 256 MB'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('metric-card-memory')));
+    await tester.pumpAndSettle();
+    expect(find.text('1024 / 2048 MB · Swap 256 MB'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('monitor resubscribes when sample interval setting changes', (
@@ -245,11 +248,70 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('监控详情'), findsOneWidget);
+    expect(find.text('CPU 使用率'), findsOneWidget);
+    expect(find.text('1 分钟平均负载  0.42'), findsOneWidget);
+    expect(find.text('12:34:56'), findsOneWidget);
+    expect(find.text('3.2%'), findsOneWidget);
+    expect(find.byTooltip('nginx · PID 123'), findsOneWidget);
+    expect(find.text('12.5%'), findsOneWidget);
     expect(find.text('Top 进程'), findsOneWidget);
     expect(find.text('nginx'), findsOneWidget);
     expect(find.textContaining('0.0.0.0:22'), findsOneWidget);
     expect(find.text('监听端口'), findsOneWidget);
+  });
+
+  testWidgets(
+    'network detail shares live history and converts kbit/s to bytes',
+    (tester) async {
+      await pumpMonitor(tester);
+      gateway.emitMetrics(metrics);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('metric-card-network')));
+      await tester.pumpAndSettle();
+      expect(find.text('↓ 1.0 KB/s    ↑ 2.0 KB/s'), findsOneWidget);
+      gateway.emitMetrics(
+        SystemMetricsView(
+          timestamp: _fixedTime.add(const Duration(seconds: 3)),
+          cpuUsagePercent: 15,
+          loadAvg1m: 0.6,
+          memUsedMb: 2048,
+          memTotalMb: 4096,
+          swapUsedMb: 0,
+          diskRootPercent: 31,
+          netRxKbps: 38400,
+          netTxKbps: 800,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('4.90 MB/s'), findsNWidgets(2));
+      expect(find.text('↓ 4.80 MB/s    ↑ 100.0 KB/s'), findsOneWidget);
+      expect(find.text('12:34:59'), findsOneWidget);
+      expect(find.text('12:34:56'), findsOneWidget);
+      final chart = tester.widgetList<LineChart>(find.byType(LineChart)).last;
+      expect(chart.data.gridData.show, isTrue);
+      expect(chart.data.maxX, 3);
+    },
+  );
+
+  testWidgets('light mode and large type keep disk details usable at 320dp', (
+    tester,
+  ) async {
+    await pumpMonitor(
+      tester,
+      size: const Size(320, 640),
+      scale: 1.6,
+      light: true,
+    );
+    gateway.emitMetrics(metrics);
+    await tester.pump();
+    final disk = find.byKey(const ValueKey('metric-card-disk'));
+    await tester.ensureVisible(disk);
+    await tester.pumpAndSettle();
+    await tester.tap(disk);
+    await tester.pumpAndSettle();
+    expect(find.text('根分区使用率'), findsOneWidget);
+    expect(find.text('挂载点  /'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('disposing monitor page cancels metrics subscription', (
@@ -274,17 +336,17 @@ void main() {
       gateway.emitMetrics(metrics);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('离线'), findsOneWidget);
+      expect(find.text('未连接'), findsOneWidget);
       expect(find.text('25.0%'), findsOneWidget);
       expect(find.text('最后采样 12:34:56'), findsOneWidget);
 
       connectionOf(tester).setPhase(host.id, HostConnectionPhase.connected);
       await tester.pump();
-      expect(find.text('在线'), findsOneWidget);
+      expect(find.text('已连接'), findsOneWidget);
 
       connectionOf(tester).setPhase(host.id, HostConnectionPhase.reconnecting);
       await tester.pump();
-      expect(find.text('离线'), findsOneWidget);
+      expect(find.text('恢复中'), findsOneWidget);
       expect(find.text('25.0%'), findsOneWidget);
       expect(find.text('最后采样 12:34:56'), findsOneWidget);
 

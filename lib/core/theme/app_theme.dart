@@ -291,13 +291,13 @@ class LatchTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: colors.selectionFill,
+        indicatorColor: Colors.transparent,
         elevation: 0,
         height: 72,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           return TextStyle(
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
             color: states.contains(WidgetState.selected)
                 ? colors.accent
@@ -306,7 +306,7 @@ class LatchTheme {
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           return IconThemeData(
-            size: 22,
+            size: 24,
             color: states.contains(WidgetState.selected)
                 ? colors.accent
                 : colors.textSecondary,
@@ -334,6 +334,20 @@ class LatchTheme {
         textStyle: textTheme.bodySmall?.copyWith(color: colors.textPrimary),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         waitDuration: const Duration(milliseconds: 400),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return null;
+          return states.contains(WidgetState.selected)
+              ? colors.onAccent
+              : colors.textSecondary;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return null;
+          return states.contains(WidgetState.selected)
+              ? colors.accent
+              : colors.surfaceRaised;
+        }),
       ),
       sliderTheme: SliderThemeData(
         activeTrackColor: colors.accent,

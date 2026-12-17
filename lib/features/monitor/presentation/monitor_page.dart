@@ -9,13 +9,11 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/metric_sparkline.dart';
-import '../../../widgets/pill_badge.dart';
 import '../../../widgets/skeleton_block.dart';
-import '../../../widgets/status_pulse_dot.dart';
 import '../../../widgets/surface_card.dart';
-import '../../hosts/models/host_connection.dart';
 import '../../hosts/models/host_profile.dart';
-import '../../hosts/state/host_controllers.dart';
+
+part 'metric_detail.dart';
 
 class MonitorPage extends ConsumerStatefulWidget {
   const MonitorPage({super.key, required this.host, required this.isActive});
@@ -31,11 +29,12 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
   static const int _maxPoints = 24;
 
   StreamSubscription<SystemMetricsView>? _metricsSubscription;
-  final List<SystemMetricsView> _history = <SystemMetricsView>[];
-  SystemMetricsView? _latest;
+  final _history = ValueNotifier<List<SystemMetricsView>>(const []);
   int? _uptimeSeconds;
   List<ServiceStatusView> _services = const <ServiceStatusView>[];
   String? _error;
+  bool _refreshing = false;
+  bool _probeFailed = false;
 
   @override
   void initState() {
@@ -51,11 +50,11 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.host.id != widget.host.id) {
       _stopMonitoring();
-      _history.clear();
-      _latest = null;
+      _history.value = const [];
       _uptimeSeconds = null;
       _services = const <ServiceStatusView>[];
       _error = null;
+      _probeFailed = false;
       unawaited(_loadAuxiliary());
       if (widget.isActive) {
         _startMonitoring();
@@ -74,6 +73,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
   @override
   void dispose() {
     _stopMonitoring();
+    _history.dispose();
     super.dispose();
   }
 
@@ -92,14 +92,12 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
             if (!mounted) {
               return;
             }
-            setState(() {
-              _latest = metrics;
-              _error = null;
-              _history.add(metrics);
-              if (_history.length > _maxPoints) {
-                _history.removeAt(0);
-              }
-            });
+            if (_error != null) setState(() => _error = null);
+            final samples = _history.value;
+            _history.value = [
+              ...samples.skip(samples.length >= _maxPoints ? 1 : 0),
+              metrics,
+            ];
           },
           onError: (Object error) {
             if (!mounted) {
@@ -120,20 +118,23 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
 
   Future<void> _loadAuxiliary() async {
     final gateway = ref.read(hostConsoleGatewayProvider);
+    final id = widget.host.id;
+    setState(() => _refreshing = true);
     try {
       final results = await Future.wait<Object?>(<Future<Object?>>[
         gateway.uptimeSeconds(widget.host.id),
         gateway.loadServices(widget.host.id),
       ]);
-      if (!mounted) {
-        return;
-      }
+      if (!mounted || id != widget.host.id) return;
       setState(() {
+        _probeFailed = false;
         _uptimeSeconds = results[0] as int?;
         _services = results[1] as List<ServiceStatusView>;
       });
     } catch (_) {
-      // Auxiliary status is optional; metrics keep flowing when probes fail.
+      if (mounted && id == widget.host.id) setState(() => _probeFailed = true);
+    } finally {
+      if (mounted && id == widget.host.id) setState(() => _refreshing = false);
     }
   }
 
@@ -155,239 +156,143 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
           appSettingsProvider.select((settings) => settings.sampleIntervalMs),
         ) /
         1000;
-    final runtime = ref.watch(hostConnectionProvider)[widget.host.id];
-    final online = runtime?.status.phase == HostConnectionPhase.connected;
-    final latest = _latest;
-    final history = _history;
-    final timestamps = history.map((metrics) => metrics.timestamp).toList();
-
-    final cpuSeries = history.map((m) => m.cpuUsagePercent).toList();
-    final memSeries = history.map((m) => m.memoryPercent).toList();
-    final diskSeries = history.map((m) => m.diskRootPercent).toList();
-    final netSeries = history.map((m) => m.networkKbps).toList();
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-
+    final scaler = MediaQuery.textScalerOf(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final compact = width < 360;
+    final singleColumn = scaler.scale(14) > 21 || width < 310;
+    final tileHeight =
+        (width * .45).clamp(150.0, 196.0) +
+        (scaler.scale(30) - 30).clamp(0.0, 90.0) * 1.5;
     return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.md,
-        AppSpacing.lg + bottomInset,
-      ),
-      children: <Widget>[
-        SurfaceCard(
-          key: const ValueKey<String>('monitor-host-summary'),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: 14,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              StatusPulseDot(
-                color: online ? colors.success : colors.textMuted,
-                active: online,
-                size: 9,
-                semanticLabel: online ? '在线' : '离线',
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
+      padding: EdgeInsets.fromLTRB(16, 12, 16, bottomInset + 24),
+      children: [
+        ValueListenableBuilder(
+          valueListenable: _history,
+          builder: (context, history, _) {
+            final latest = history.lastOrNull;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  key: const ValueKey('monitor-host-summary'),
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(_formatUptime(_uptimeSeconds), style: text.bodySmall),
                     Text(
-                      widget.host.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      latest == null
+                          ? '等待采样'
+                          : '最后采样 ${_clock(latest.timestamp)}',
+                      key: const ValueKey('monitor-last-updated'),
+                      style: text.bodySmall?.copyWith(
+                        fontFeatures: AppTextStyles.tabular,
+                        color: _error != null
+                            ? colors.warning
+                            : colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '监控流中断：$_error',
+                    style: text.bodySmall?.copyWith(color: colors.danger),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                GridView(
+                  shrinkWrap: true,
+                  primary: false,
+                  padding: EdgeInsets.zero,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: singleColumn ? 1 : 2,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    mainAxisExtent: tileHeight,
+                  ),
+                  children: [
+                    for (final metric in _Metric.values)
+                      _MetricCard(
+                        key: ValueKey('metric-card-${metric.name}'),
+                        metric: metric,
+                        samples: history,
+                        compact: compact,
+                        interval: sampleIntervalSeconds,
+                        onTap: () =>
+                            _openDetails(metric, sampleIntervalSeconds),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        SurfaceCard(
+          padding: const EdgeInsets.fromLTRB(16, 4, 12, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '关键服务',
                       style: text.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: <Widget>[
-                        Icon(
-                          Icons.schedule_rounded,
-                          size: 13,
-                          color: colors.textMuted,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            _formatUptime(_uptimeSeconds),
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.mono(
-                              size: 11.5,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ),
-                        if (latest != null) ...<Widget>[
-                          const SizedBox(width: AppSpacing.xs),
-                          Flexible(
-                            child: Text(
-                              '最后采样 ${_formatClock(latest.timestamp)}',
-                              key: const ValueKey<String>(
-                                'monitor-last-updated',
-                              ),
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.mono(
-                                size: 11.5,
-                                color: _error != null
-                                    ? colors.warning
-                                    : colors.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('monitor-refresh-services'),
+                    tooltip: '刷新服务状态',
+                    onPressed: _refreshing ? null : _loadAuxiliary,
+                    icon: _refreshing
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh_rounded, size: 20),
+                  ),
+                ],
+              ),
+              if (_probeFailed)
+                Text(
+                  '服务刷新失败，请重试',
+                  style: text.bodySmall?.copyWith(color: colors.warning),
+                ),
+              if (_services.isEmpty && !_refreshing && !_probeFailed)
+                Text('暂无服务数据', style: text.bodySmall),
+              if (_services.isNotEmpty)
+                Wrap(
+                  key: const ValueKey('service-pills-wrap'),
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final service in _services) _ServicePill(service),
                   ],
                 ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              PillBadge(
-                label: online ? '在线' : '离线',
-                color: online ? colors.success : colors.textMuted,
-              ),
             ],
           ),
         ),
-        if (_error != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '监控流中断：$_error',
-            style: text.bodySmall?.copyWith(color: colors.danger),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.sm),
-        GridView(
-          shrinkWrap: true,
-          primary: false,
-          padding: EdgeInsets.zero,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: AppSpacing.sm,
-            crossAxisSpacing: AppSpacing.sm,
-            mainAxisExtent: 144,
-          ),
-          children: <Widget>[
-            _MetricCard(
-              key: const ValueKey<String>('metric-card-cpu'),
-              title: 'CPU / 负载',
-              icon: Icons.memory_rounded,
-              color: colors.accent,
-              value: latest == null
-                  ? '--'
-                  : '${latest.cpuUsagePercent.toStringAsFixed(1)}%',
-              subtitle: latest == null
-                  ? '等待采样'
-                  : 'Load ${latest.loadAvg1m.toStringAsFixed(2)} · 1m',
-              values: cpuSeries,
-              timestamps: timestamps,
-              maxY: 100,
-              sampleIntervalSeconds: sampleIntervalSeconds,
-              onTap: () => _openDetails('CPU 与 Top 进程'),
-            ),
-            _MetricCard(
-              key: const ValueKey<String>('metric-card-memory'),
-              title: '内存 / Swap',
-              icon: Icons.layers_rounded,
-              color: colors.info,
-              value: latest == null
-                  ? '--'
-                  : '${latest.memoryPercent.toStringAsFixed(1)}%',
-              subtitle: latest == null
-                  ? '等待采样'
-                  : '${latest.memUsedMb} / ${latest.memTotalMb} MB\nSwap ${latest.swapUsedMb} MB',
-              subtitleMaxLines: 2,
-              values: memSeries,
-              timestamps: timestamps,
-              maxY: 100,
-              sampleIntervalSeconds: sampleIntervalSeconds,
-              onTap: () => _openDetails('内存与 Top 进程'),
-            ),
-            _MetricCard(
-              key: const ValueKey<String>('metric-card-disk'),
-              title: '磁盘',
-              icon: Icons.storage_rounded,
-              color: colors.warning,
-              value: latest == null
-                  ? '--'
-                  : '${latest.diskRootPercent.toStringAsFixed(1)}%',
-              subtitle: '根分区 /',
-              values: diskSeries,
-              timestamps: timestamps,
-              maxY: 100,
-              sampleIntervalSeconds: sampleIntervalSeconds,
-              onTap: () => _openDetails('磁盘与监听端口'),
-            ),
-            _MetricCard(
-              key: const ValueKey<String>('metric-card-network'),
-              title: '网络吞吐',
-              icon: Icons.swap_vert_rounded,
-              color: colors.success,
-              value: latest == null
-                  ? '--'
-                  : '${_formatRate(latest.netRxKbps)} KB/s',
-              subtitle: latest == null
-                  ? '等待采样'
-                  : '↓ ${_formatRate(latest.netRxKbps)}  ↑ ${_formatRate(latest.netTxKbps)}',
-              values: netSeries,
-              timestamps: timestamps,
-              sampleIntervalSeconds: sampleIntervalSeconds,
-              onTap: () => _openDetails('网络与监听端口'),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.xxs),
-        Row(
-          children: <Widget>[
-            Text(
-              '关键服务',
-              style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const Spacer(),
-            IconButton(
-              key: const ValueKey<String>('monitor-refresh-services'),
-              tooltip: '刷新服务状态',
-              onPressed: _loadAuxiliary,
-              style: IconButton.styleFrom(
-                backgroundColor: colors.surfaceRaised,
-                foregroundColor: colors.textSecondary,
-                minimumSize: const Size(34, 34),
-                padding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(11),
-                ),
-              ),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        _ServicePills(services: _services),
       ],
     );
   }
 
-  Future<void> _openDetails(String title) async {
-    if (!mounted) {
-      return;
-    }
+  Future<void> _openDetails(_Metric metric, double interval) async {
     await AppBottomSheet.show<void>(
       context: context,
-      title: '监控详情',
-      subtitle: title,
+      title: widget.host.name,
       child: _MonitorDetailsSheet(
-        hostId: widget.host.id,
+        metric: metric,
+        interval: interval,
+        history: _history,
         gateway: ref.read(hostConsoleGatewayProvider),
+        hostId: widget.host.id,
       ),
     );
   }
@@ -407,365 +312,224 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
     }
     return '运行 $minutes分';
   }
+}
 
-  static String _formatRate(double kbps) {
-    if (kbps >= 1024) {
-      return (kbps / 1024).toStringAsFixed(1);
-    }
-    return kbps.toStringAsFixed(1);
+String _clock(DateTime time) {
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${two(time.hour)}:${two(time.minute)}:${two(time.second)}';
+}
+
+enum _Metric {
+  cpu('CPU / 负载', 'CPU 使用率', Icons.memory_rounded),
+  memory('内存 / Swap', '内存使用率', Icons.dns_outlined),
+  disk('磁盘', '根分区使用率', Icons.storage_rounded),
+  network('网络吞吐', '网络吞吐', Icons.swap_vert_rounded);
+
+  const _Metric(this.title, this.label, this.icon);
+  final String title;
+  final String label;
+  final IconData icon;
+
+  Color color(LatchColors colors) => switch (this) {
+    cpu =>
+      colors.isDark ? const Color(0xFF4DE1BC) : LatchPalette.teal.lightAccent,
+    memory => colors.info,
+    disk => colors.isDark ? const Color(0xFFFFB959) : colors.warning,
+    network =>
+      colors.isDark ? const Color(0xFFC29BFF) : LatchPalette.violet.lightAccent,
+  };
+
+  double read(SystemMetricsView m) => switch (this) {
+    cpu => m.cpuUsagePercent,
+    memory => m.memoryPercent,
+    disk => m.diskRootPercent,
+    network => m.networkKbps,
+  };
+
+  // Rust reports kilobits per second. Display decimal byte rates.
+  static (String, String) rate(double kbps) {
+    final kb = kbps / 8;
+    if (kb >= 1000000) return ((kb / 1000000).toStringAsFixed(2), 'GB/s');
+    if (kb >= 1000) return ((kb / 1000).toStringAsFixed(2), 'MB/s');
+    return (kb.toStringAsFixed(1), 'KB/s');
   }
 
-  static String _formatClock(DateTime time) {
-    String two(int value) => value.toString().padLeft(2, '0');
-    return '${two(time.hour)}:${two(time.minute)}:${two(time.second)}';
+  String description(SystemMetricsView m) {
+    String speed(double value) {
+      final (number, unit) = rate(value);
+      return '$number $unit';
+    }
+
+    return switch (this) {
+      cpu => '1 分钟平均负载  ${m.loadAvg1m.toStringAsFixed(2)}',
+      memory => '${m.memUsedMb} / ${m.memTotalMb} MB · Swap ${m.swapUsedMb} MB',
+      disk => '挂载点  /',
+      network => '↓ ${speed(m.netRxKbps)}    ↑ ${speed(m.netTxKbps)}',
+    };
+  }
+}
+
+class _Reading extends StatelessWidget {
+  const _Reading(this.metric, this.sample, {this.color});
+  final _Metric metric;
+  final SystemMetricsView? sample;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = sample == null ? null : metric.read(sample!);
+    final (number, unit) = value == null
+        ? ('—', '')
+        : metric == _Metric.network
+        ? _Metric.rate(value)
+        : (value.toStringAsFixed(1), '%');
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: color == null ? Alignment.centerLeft : Alignment.centerRight,
+      child: Text.rich(
+        TextSpan(
+          text: number,
+          children: [
+            TextSpan(
+              text: unit == '%' ? unit : ' $unit',
+              style: const TextStyle(
+                fontSize: 14,
+                letterSpacing: 0,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        style: context.latchText.headlineMedium?.copyWith(
+          fontSize: 30,
+          height: 1.15,
+          letterSpacing: -0.8,
+          fontFeatures: AppTextStyles.tabular,
+          color: color ?? context.latchColors.textPrimary,
+        ),
+      ),
+    );
   }
 }
 
 class _MetricCard extends StatelessWidget {
   const _MetricCard({
     super.key,
-    required this.title,
-    required this.icon,
-    required this.color,
-    required this.value,
-    required this.subtitle,
-    required this.values,
-    required this.timestamps,
-    required this.sampleIntervalSeconds,
+    required this.metric,
+    required this.samples,
+    required this.compact,
+    required this.interval,
     required this.onTap,
-    this.maxY,
-    this.subtitleMaxLines = 1,
   });
 
-  final String title;
-  final IconData icon;
-  final Color color;
-  final String value;
-  final String subtitle;
-  final List<double> values;
-  final List<DateTime> timestamps;
-  final double sampleIntervalSeconds;
-  final double? maxY;
+  final _Metric metric;
+  final List<SystemMetricsView> samples;
+  final bool compact;
+  final double interval;
   final VoidCallback onTap;
-  final int subtitleMaxLines;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.latchColors;
-    final text = context.latchText;
+    final color = metric.color(context.latchColors);
     return SurfaceCard(
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.all(compact ? 12 : 16),
       onTap: onTap,
-      semanticLabel: '$title $value，点击查看详情',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
+        children: [
           Row(
-            children: <Widget>[
-              Icon(icon, size: 16, color: colors.textSecondary),
+            children: [
+              Icon(metric.icon, size: 20, color: color),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  title,
+                  metric.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: text.bodySmall?.copyWith(
-                    color: colors.textSecondary,
+                  style: context.latchText.bodyMedium?.copyWith(
+                    fontSize: compact ? 12 : 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 3),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: AnimatedSwitcher(
-              duration: AppMotion.standard,
-              switchInCurve: AppMotion.curve,
-              switchOutCurve: AppMotion.curve,
-              child: Text(
-                value,
-                key: ValueKey<String>(value),
-                style: AppTextStyles.mono(
-                  size: 24,
-                  weight: FontWeight.w700,
-                  color: colors.textPrimary,
-                  height: 1.05,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 1),
-          Text(
-            subtitle,
-            maxLines: subtitleMaxLines,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.mono(
-              size: 10.5,
-              color: colors.textMuted,
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Expanded(
-            child: MetricSparkline(
-              values: values,
-              timestamps: timestamps,
-              color: color,
-              maxY: maxY,
-              sampleIntervalSeconds: sampleIntervalSeconds,
-            ),
-          ),
+          const SizedBox(height: 10),
+          _Reading(metric, samples.lastOrNull),
+          const SizedBox(height: 10),
+          Expanded(child: _Trend(metric, samples, interval)),
         ],
       ),
     );
   }
 }
 
-class _ServicePills extends StatelessWidget {
-  const _ServicePills({required this.services});
-
-  static const int _maxRows = 2;
-
-  final List<ServiceStatusView> services;
-
-  @override
-  Widget build(BuildContext context) {
-    if (services.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final style = context.latchText.bodySmall?.copyWith(
-      fontWeight: FontWeight.w600,
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final maxWidth = constraints.maxWidth;
-        final visible = <ServiceStatusView>[];
-        if (!maxWidth.isFinite) {
-          visible.addAll(services);
-        } else {
-          var row = 0;
-          var used = 0.0;
-          for (final service in services) {
-            final label = '${service.name} · ${service.detail}';
-            final painter = TextPainter(
-              text: TextSpan(text: label, style: style),
-              textDirection: TextDirection.ltr,
-              maxLines: 1,
-            )..layout();
-            const overhead = 46.0;
-            final pillWidth = painter.width + overhead;
-            painter.dispose();
-            final needed = used <= 0
-                ? pillWidth
-                : used + AppSpacing.xs + pillWidth;
-            if (used > 0 && needed > maxWidth) {
-              row++;
-              used = 0;
-            }
-            if (row >= _maxRows) {
-              break;
-            }
-            visible.add(service);
-            used = used <= 0 ? pillWidth : used + AppSpacing.xs + pillWidth;
-          }
-        }
-        return Wrap(
-          key: const ValueKey<String>('service-pills-wrap'),
-          spacing: AppSpacing.xs,
-          runSpacing: AppSpacing.xs,
-          children: <Widget>[
-            for (final service in visible) _buildPill(context, service),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildPill(BuildContext context, ServiceStatusView service) {
-    final colors = context.latchColors;
-    final (Color color, IconData icon) = switch (service.health) {
-      ServiceHealth.healthy => (colors.success, Icons.check_circle_rounded),
-      ServiceHealth.warning => (colors.warning, Icons.error_outline_rounded),
-      ServiceHealth.critical => (colors.danger, Icons.cancel_rounded),
-      ServiceHealth.unknown => (colors.textMuted, Icons.help_outline_rounded),
-    };
-    return PillBadge(
-      label: '${service.name} · ${service.detail}',
-      color: color,
-      icon: icon,
-    );
-  }
-}
-
-class _MonitorDetailsSheet extends StatefulWidget {
-  const _MonitorDetailsSheet({required this.hostId, required this.gateway});
-
-  final String hostId;
-  final HostConsoleGateway gateway;
-
-  @override
-  State<_MonitorDetailsSheet> createState() => _MonitorDetailsSheetState();
-}
-
-class _MonitorDetailsSheetState extends State<_MonitorDetailsSheet> {
-  late final Future<MonitorDetailsView> _future;
-
-  @override
-  void initState() {
-    super.initState();
-    _future = widget.gateway.loadMonitorDetails(widget.hostId);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.latchColors;
-    final text = context.latchText;
-    return FutureBuilder<MonitorDetailsView>(
-      future: _future,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Column(
-            children: <Widget>[
-              SkeletonBlock(height: 22),
-              SizedBox(height: AppSpacing.xs),
-              SkeletonBlock(height: 140),
-              SizedBox(height: AppSpacing.md),
-              SkeletonBlock(height: 22),
-              SizedBox(height: AppSpacing.xs),
-              SkeletonBlock(height: 110),
-            ],
-          );
-        }
-        if (snapshot.hasError) {
-          return Text(
-            '加载详情失败：${snapshot.error}',
-            style: text.bodyMedium?.copyWith(color: colors.danger),
-          );
-        }
-        final details = snapshot.data!;
-        final sectionTitleStyle = text.bodySmall?.copyWith(
-          color: colors.textSecondary,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.2,
-        );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text('Top 进程', style: sectionTitleStyle),
-            const SizedBox(height: AppSpacing.xs),
-            if (details.processes.isEmpty)
-              Text('暂无进程数据', style: text.bodySmall)
-            else
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xxs,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceRaised,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  children: <Widget>[
-                    for (
-                      var index = 0;
-                      index < details.processes.length;
-                      index++
-                    ) ...<Widget>[
-                      if (index > 0) Divider(height: 1, color: colors.hairline),
-                      _DetailRow(
-                        leading: 'PID ${details.processes[index].pid}',
-                        title: details.processes[index].command,
-                        trailing:
-                            '${details.processes[index].cpuPercent.toStringAsFixed(1)}% CPU · ${details.processes[index].memPercent.toStringAsFixed(1)}% MEM',
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            const SizedBox(height: AppSpacing.md),
-            Text('监听端口', style: sectionTitleStyle),
-            const SizedBox(height: AppSpacing.xs),
-            if (details.ports.isEmpty)
-              Text('暂无监听端口数据', style: text.bodySmall)
-            else
-              ...details.ports.map(
-                (port) => Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceRaised,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    port.label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.mono(
-                      size: 11.5,
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.leading,
-    required this.title,
-    required this.trailing,
+class _Trend extends StatelessWidget {
+  const _Trend(
+    this.metric,
+    this.samples,
+    this.interval, {
+    this.expanded = false,
   });
+  final _Metric metric;
+  final List<SystemMetricsView> samples;
+  final double interval;
+  final bool expanded;
 
-  final String leading;
-  final String title;
-  final String trailing;
+  @override
+  Widget build(BuildContext context) {
+    if (samples.isEmpty) return const SkeletonBlock(height: 48);
+    return MetricSparkline(
+      values: samples.map(metric.read).toList(),
+      timestamps: samples.map((m) => m.timestamp).toList(),
+      color: metric.color(context.latchColors),
+      maxY: metric == _Metric.network ? null : 100,
+      sampleIntervalSeconds: interval,
+      showGrid: expanded,
+    );
+  }
+}
+
+class _ServicePill extends StatelessWidget {
+  const _ServicePill(this.service);
+  final ServiceStatusView service;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.latchColors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Row(
-        children: <Widget>[
-          SizedBox(
-            width: 68,
-            child: Text(
-              leading,
-              style: AppTextStyles.mono(size: 11, color: colors.textMuted),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.mono(
-                size: 12.5,
-                weight: FontWeight.w600,
-                color: colors.textPrimary,
+    final color = switch (service.health) {
+      ServiceHealth.healthy => colors.success,
+      ServiceHealth.warning => colors.warning,
+      ServiceHealth.critical => colors.danger,
+      ServiceHealth.unknown => colors.textMuted,
+    };
+    return Tooltip(
+      message: '${service.name} · ${service.detail}',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: ShapeDecoration(
+          color: colors.surfaceRaised,
+          shape: const StadiumBorder(),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.circle, size: 8, color: color),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                service.health == ServiceHealth.healthy
+                    ? service.name
+                    : '${service.name} · ${service.detail}',
+                overflow: TextOverflow.ellipsis,
+                style: context.latchText.bodySmall?.copyWith(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Text(
-            trailing,
-            style: AppTextStyles.mono(size: 10.5, color: colors.textSecondary),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

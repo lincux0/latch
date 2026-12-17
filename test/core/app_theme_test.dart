@@ -9,10 +9,10 @@ void main() {
   test('dark OLED theme uses the required background and card hierarchy', () {
     final dark = LatchTheme.dark();
     expect(dark.brightness, Brightness.dark);
-    expect(dark.scaffoldBackgroundColor, const Color(0xFF0B0F14));
+    expect(dark.scaffoldBackgroundColor, const Color(0xFF0C141D));
     final colors = dark.extension<LatchColors>()!;
-    expect(colors.surface, const Color(0xFF121821));
-    expect(colors.surfaceRaised, const Color(0xFF18202C));
+    expect(colors.surface, const Color(0xFF182330));
+    expect(colors.surfaceRaised, const Color(0xFF22303F));
     expect(colors.accent, isNot(const Color(0xFF6750A4)));
   });
 

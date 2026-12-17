@@ -11,7 +11,6 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/console_input_bar.dart';
 import '../../../widgets/empty_state.dart';
-import '../../../widgets/surface_card.dart';
 import '../../hosts/models/host_connection.dart';
 import '../../hosts/models/host_profile.dart';
 import '../../hosts/state/host_controllers.dart';
@@ -1261,7 +1260,7 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
               bottomPadding + AppSpacing.md,
             ),
             itemCount: visibleMessages.length,
-            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+            separatorBuilder: (_, _) => const SizedBox(height: 22),
             itemBuilder: (context, index) {
               final message = visibleMessages[index];
               return message.isUser
@@ -1516,9 +1515,9 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     final hasText = _inputController.text.trim().isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.sm,
+        AppSpacing.md,
         0,
-        AppSpacing.sm,
+        AppSpacing.md,
         AppSpacing.xs,
       ),
       child: ConsoleInputBar(
@@ -1834,41 +1833,27 @@ class _AssistantMessageCardState extends State<_AssistantMessageCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            Icon(Icons.auto_awesome_rounded, size: 15, color: colors.accent),
-            const SizedBox(width: 6),
-            Text(
-              widget.agentLabel,
-              style: textTheme.bodySmall?.copyWith(
-                color: colors.accent,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        SurfaceCard(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (showWork) ...<Widget>[
-                _WorkProcessSection(
-                  message: message,
-                  expanded: _expanded,
-                  onToggle: () => setState(() => _expanded = !_expanded),
-                ),
-                if (hasText) const SizedBox(height: AppSpacing.sm),
-              ],
-              if (hasText)
-                _ChatMarkdown(
-                  key: ValueKey<String>('agent-markdown-${message.id}'),
-                  text: message.text,
-                ),
-            ],
+        Text(
+          widget.agentLabel,
+          style: textTheme.titleMedium?.copyWith(
+            color: colors.textPrimary,
+            fontWeight: FontWeight.w700,
           ),
         ),
+        const SizedBox(height: 10),
+        if (showWork) ...<Widget>[
+          _WorkProcessSection(
+            message: message,
+            expanded: _expanded,
+            onToggle: () => setState(() => _expanded = !_expanded),
+          ),
+          if (hasText) const SizedBox(height: AppSpacing.sm),
+        ],
+        if (hasText)
+          _ChatMarkdown(
+            key: ValueKey<String>('agent-markdown-${message.id}'),
+            text: message.text,
+          ),
       ],
     );
   }
@@ -2312,11 +2297,11 @@ class _ChatMarkdown extends StatelessWidget {
     final colors = context.latchColors;
     final textTheme = context.latchText;
     final baseStyle =
-        textTheme.bodyMedium?.copyWith(
-          color: colors.textPrimary,
-          height: 1.5,
+        textTheme.bodyLarge?.copyWith(
+          color: Color.lerp(colors.textPrimary, colors.textSecondary, 0.45),
+          height: 1.65,
         ) ??
-        const TextStyle(height: 1.5);
+        const TextStyle(height: 1.65);
     final blocks = <Widget>[];
     final lines = text.replaceAll('\r\n', '\n').split('\n');
     final paragraph = <String>[];
@@ -2624,9 +2609,14 @@ class _UserBubble extends StatelessWidget {
           maxWidth: MediaQuery.sizeOf(context).width * 0.82,
         ),
         child: Container(
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: colors.accentSoft,
+            color: colors.isDark
+                ? Color.alphaBlend(
+                    colors.accent.withValues(alpha: .18),
+                    colors.accentSoft,
+                  )
+                : colors.accentSoft,
             borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(20),
               topRight: Radius.circular(20),
@@ -2634,25 +2624,12 @@ class _UserBubble extends StatelessWidget {
               bottomRight: Radius.circular(6),
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                '你',
-                style: textTheme.bodySmall?.copyWith(
-                  color: colors.accent,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 2),
-              SelectableText(
-                text,
-                style: textTheme.bodyLarge?.copyWith(
-                  color: colors.textPrimary,
-                  height: 1.4,
-                ),
-              ),
-            ],
+          child: SelectableText(
+            text,
+            style: textTheme.bodyLarge?.copyWith(
+              color: colors.textPrimary,
+              height: 1.4,
+            ),
           ),
         ),
       ),

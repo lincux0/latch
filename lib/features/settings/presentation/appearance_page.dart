@@ -52,9 +52,12 @@ class AppearancePage extends ConsumerWidget {
                 darkActive
                     ? Icons.dark_mode_outlined
                     : Icons.light_mode_outlined,
-                color: colors.textSecondary,
+                color: colors.accent,
               ),
-              title: Text('外观主题', style: text.titleMedium),
+              title: Text(
+                '外观主题',
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
               subtitle: Text(themeLabel, style: text.bodySmall),
               trailing: IconButton(
                 key: const ValueKey<String>('theme-toggle-button'),
@@ -81,7 +84,14 @@ class AppearancePage extends ConsumerWidget {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Expanded(child: Text('配色方案', style: text.titleMedium)),
+                    Expanded(
+                      child: Text(
+                        '配色方案',
+                        style: text.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                     Text(
                       settings.palette.label,
                       key: const ValueKey<String>('settings-palette-value'),
@@ -135,7 +145,14 @@ class AppearancePage extends ConsumerWidget {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Expanded(child: Text('配色深浅', style: text.titleMedium)),
+                    Expanded(
+                      child: Text(
+                        '配色深浅',
+                        style: text.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                     Text(
                       '$depthPercent%',
                       key: const ValueKey<String>(
@@ -187,7 +204,10 @@ class AppearancePage extends ConsumerWidget {
                 horizontal: AppSpacing.md,
                 vertical: AppSpacing.xxs,
               ),
-              title: Text('液态玻璃效果', style: text.titleMedium),
+              title: Text(
+                '液态玻璃效果',
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
               subtitle: Text(
                 settings.liquidGlass
                     ? '为底部导航、输入区与 VPS 卡片启用通透实时模糊和高光'
