@@ -443,4 +443,25 @@ void main() {
       expect(find.textContaining('监控流中断'), findsNothing);
     },
   );
+
+  testWidgets(
+    'monitor resubscribes on foreground resume when the stream is stale',
+    (tester) async {
+      final closableGateway = _ClosableMetricsGateway();
+      gateway.dispose();
+      gateway = closableGateway;
+      await pumpMonitor(tester);
+      connectionOf(tester).setPhase(host.id, HostConnectionPhase.connected);
+      await tester.pump();
+      expect(closableGateway.watchCalls, 1);
+
+      closableGateway.emitMetrics(
+        metricsAt(DateTime.now().subtract(const Duration(minutes: 1))),
+      );
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(closableGateway.watchCalls, 2);
+    },
+  );
 }

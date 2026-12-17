@@ -34,8 +34,9 @@ use super::state::{ConnectionFsm, ReconnectGate, ReconnectPolicy};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(15);
-const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
-const MONITOR_EXEC_TIMEOUT: Duration = Duration::from_secs(5);
+const PROBE_TIMEOUT: Duration = Duration::from_millis(3000);
+const MONITOR_EXEC_TIMEOUT: Duration = Duration::from_secs(10);
+const MONITOR_ERROR_THRESHOLD: u32 = 3;
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 const MAX_CONCURRENT_EXEC_TASKS: usize = 4;
 const MAX_PENDING_EXEC_TASKS: usize = 16;
@@ -152,6 +153,18 @@ struct MonitorState {
     calculator: MonitorCalculator,
     sinks: Vec<MonitorSink>,
     in_flight: bool,
+    consecutive_failures: u32,
+}
+
+impl MonitorState {
+    fn note_failure(&mut self) -> u32 {
+        self.consecutive_failures = self.consecutive_failures.saturating_add(1);
+        self.consecutive_failures
+    }
+
+    fn note_success(&mut self) {
+        self.consecutive_failures = 0;
+    }
 }
 
 pub(crate) enum SessionCommand {
@@ -579,6 +592,9 @@ impl SessionActor {
                 match result {
                     Ok(output) => match parse_sample(&output.stdout) {
                         Ok(sample) => {
+                            if let Some(monitor) = self.monitor.as_mut() {
+                                monitor.note_success();
+                            }
                             let metrics = self
                                 .monitor
                                 .as_mut()
@@ -607,11 +623,17 @@ impl SessionActor {
                         }
                     },
                     Err(error) => {
-                        self.broadcast_monitor_error(error.clone());
+                        let failures = self
+                            .monitor
+                            .as_mut()
+                            .map(|monitor| monitor.note_failure())
+                            .unwrap_or(0);
                         if closed {
                             self.mark_lost(&format!("monitor exec failed: {error}"));
                             self.retry_at =
                                 Some(Instant::now() + self.policy.delay_for_attempt(1));
+                        } else if failures >= MONITOR_ERROR_THRESHOLD {
+                            self.broadcast_monitor_error(error);
                         }
                     }
                 }
@@ -1016,6 +1038,7 @@ impl SessionActor {
                     sink,
                 }],
                 in_flight: false,
+                consecutive_failures: 0,
             });
         }
         Ok(())
@@ -1351,6 +1374,7 @@ impl SessionActor {
         self.retry_at = None;
         if let Some(monitor) = self.monitor.as_mut() {
             monitor.next_tick = Instant::now() + monitor.interval;
+            monitor.note_success();
         }
         self.publish_state();
     }
@@ -1946,6 +1970,26 @@ mod tests {
     async fn host_key_probe_rejects_invalid_endpoint() {
         assert!(probe_host_key("  ", 22).await.is_err());
         assert!(probe_host_key("127.0.0.1", 0).await.is_err());
+    }
+
+    #[test]
+    fn monitor_failures_only_surface_after_threshold() {
+        let mut monitor = MonitorState {
+            interval: Duration::from_secs(1),
+            next_tick: Instant::now(),
+            calculator: MonitorCalculator::new(),
+            sinks: Vec::new(),
+            in_flight: false,
+            consecutive_failures: 0,
+        };
+        assert_eq!(monitor.note_failure(), 1);
+        assert_eq!(monitor.note_failure(), 2);
+        assert!(monitor.consecutive_failures < MONITOR_ERROR_THRESHOLD);
+        assert_eq!(monitor.note_failure(), MONITOR_ERROR_THRESHOLD);
+        assert!(monitor.consecutive_failures >= MONITOR_ERROR_THRESHOLD);
+        monitor.note_success();
+        assert_eq!(monitor.consecutive_failures, 0);
+        assert_eq!(monitor.note_failure(), 1);
     }
 
     #[tokio::test]

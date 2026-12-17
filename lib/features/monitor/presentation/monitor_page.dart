@@ -31,6 +31,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
   static const int _maxPoints = 24;
 
   StreamSubscription<SystemMetricsView>? _metricsSubscription;
+  late final AppLifecycleListener _lifecycleListener;
   final _history = ValueNotifier<List<SystemMetricsView>>(const []);
   int? _uptimeSeconds;
   List<ServiceStatusView> _services = const <ServiceStatusView>[];
@@ -41,6 +42,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
   @override
   void initState() {
     super.initState();
+    _lifecycleListener = AppLifecycleListener(onResume: _handleAppResume);
     unawaited(_loadAuxiliary());
     if (widget.isActive) {
       _startMonitoring();
@@ -74,6 +76,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
 
   @override
   void dispose() {
+    _lifecycleListener.dispose();
     _stopMonitoring();
     _history.dispose();
     super.dispose();
@@ -124,6 +127,26 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
     }
     if (widget.isActive) {
       _startMonitoring();
+    }
+  }
+
+  void _handleAppResume() {
+    if (!mounted || !widget.isActive) {
+      return;
+    }
+    final phase =
+        ref.read(hostConnectionProvider)[widget.host.id]?.status.phase;
+    if (phase != HostConnectionPhase.connected) {
+      return;
+    }
+    final latest = _history.value.lastOrNull;
+    final intervalMs = ref.read(appSettingsProvider).sampleIntervalMs;
+    final stale =
+        latest == null ||
+        DateTime.now().difference(latest.timestamp).inMilliseconds >
+            (intervalMs * 3).clamp(8000, 30000);
+    if (_error != null || _metricsSubscription == null || stale) {
+      _restartMonitoring();
     }
   }
 
