@@ -103,10 +103,17 @@ class _MonitorDetailsSheetState extends State<_MonitorDetailsSheet> {
             final data = snapshot.requireData;
             final portsFirst =
                 metric == _Metric.network || metric == _Metric.disk;
-            final processes = [...data.processes];
+            final sortedProcesses = [...data.processes];
             if (metric == _Metric.memory) {
-              processes.sort((a, b) => b.memPercent.compareTo(a.memPercent));
+              sortedProcesses.sort(
+                (a, b) => b.memPercent.compareTo(a.memPercent),
+              );
+            } else {
+              sortedProcesses.sort(
+                (a, b) => b.cpuPercent.compareTo(a.cpuPercent),
+              );
             }
+            final processes = sortedProcesses.take(6).toList(growable: false);
             final processList = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

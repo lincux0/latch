@@ -42,15 +42,23 @@ void main() {
     expect(running.single.health, ServiceHealth.healthy);
   });
 
-  test('parses process rows and skips malformed lines', () {
+  test('parses process rows, deduplicates PIDs and skips malformed lines', () {
     final processes = parseProcesses(
-      '  123 nginx 12.5 3.2\nnot-a-pid foo 1 1\n  456 sshd 0.4 0.6\n',
+      '  123 nginx 12.5 3.2\n'
+      'not-a-pid foo 1 1\n'
+      '  456 sshd 0.4 0.6\n'
+      '  123 nginx 12.5 3.2\n'
+      '  789 redis-server 0.1 48.9\n',
     );
-    expect(processes, hasLength(2));
+    expect(processes, hasLength(3));
     expect(processes.first.pid, '123');
     expect(processes.first.command, 'nginx');
     expect(processes.first.cpuPercent, 12.5);
-    expect(processes.last.memPercent, 0.6);
+    expect(processes[1].memPercent, 0.6);
+    expect(processes.last.pid, '789');
+    expect(processes.last.memPercent, 48.9);
+    expect(monitorProcessProbeCommand, contains('sort -k3 -nr | head -n 6'));
+    expect(monitorProcessProbeCommand, contains('sort -k4 -nr | head -n 6'));
   });
 
   test('parses listening ports and skips ss/netstat headers', () {

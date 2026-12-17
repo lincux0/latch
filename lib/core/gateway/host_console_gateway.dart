@@ -594,7 +594,7 @@ class RustHostConsoleGateway implements HostConsoleGateway {
   Future<MonitorDetailsView> loadMonitorDetails(String hostId) async {
     final processes = await executeCommand(
       hostId,
-      'ps -eo pid=,comm=,pcpu=,pmem= 2>/dev/null | sort -k3 -nr | head -n 6',
+      monitorProcessProbeCommand,
       timeoutSecs: 10,
       confirmed: true,
     );
@@ -846,8 +846,14 @@ List<ServiceStatusView> parseServiceStatuses(String output) {
   return services;
 }
 
+const String monitorProcessProbeCommand =
+    'out=\$(ps -eo pid=,comm=,pcpu=,pmem= 2>/dev/null); '
+    "printf '%s\\n' \"\$out\" | sort -k3 -nr | head -n 6; "
+    "printf '%s\\n' \"\$out\" | sort -k4 -nr | head -n 6";
+
 List<ProcessInfoView> parseProcesses(String output) {
   final processes = <ProcessInfoView>[];
+  final seenPids = <String>{};
   for (final line in output.split('\n')) {
     final trimmed = line.trim();
     if (trimmed.isEmpty) {
@@ -855,6 +861,9 @@ List<ProcessInfoView> parseProcesses(String output) {
     }
     final fields = trimmed.split(RegExp(r'\s+'));
     if (fields.length < 2 || int.tryParse(fields[0]) == null) {
+      continue;
+    }
+    if (!seenPids.add(fields[0])) {
       continue;
     }
     processes.add(
