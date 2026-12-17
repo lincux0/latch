@@ -2,7 +2,7 @@
 
 ## v1.2.5（2026-12-17）
 
-- **正式发布**：`v1.2.5`（versionCode `1036`），提交 `18d3233`，CI Run `50055628317`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,737,684 字节，SHA-256 `c44ec76e4ceb3fe8c0cee93963f20a50b571316affcdd184ec841c510b1d2de3`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载与 `https://latchapp.top/version.json` 同步完成。
+- **正式发布**：`v1.2.5`（versionCode `1036`），提交 `18d3233`，CI Run `50055628317`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,737,684 字节，SHA-256 `c44ec76e4ceb3fe8c0cee93963f20a50b571316affcdd184ec841c510b1d2de3`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载、AtomGit 国内镜像 Release `v1.2.5`（匿名直链校验一致，旧 `v1.2.4` 附件已清理）与 `https://latchapp.top/version.json` 同步完成。
 - **安全与隐私**：Rust 命令风险识别加固 `sed`/`perl`/`awk`，覆盖 `sed` 的 `e` 执行外部命令、写入 `sshd_config` 等敏感配置、原地写文件，以及 `perl`/`awk` 执行或写文件行为；应用内更新强制要求并校验 64 位 SHA-256，下载后在原生后台线程校验，失败自动删除缓存并重新下载，下载期间禁止返回键关闭，清单缺少有效 SHA-256 时拒绝安装；主机公网 IP 属地查询改为默认关闭的“显示主机地区”开关，仅查询公网 IP 并内存缓存，同步更新隐私与安全说明；Android 设置 `allowBackup="false"`、应用名改为 `Latch`，凭证表单与主机指纹等敏感页面临时启用 `FLAG_SECURE`。
 - **监控与稳定性**：监控指标流断线重连后自动重建订阅并支持手动重试；内存详情同时采集 CPU 与内存 Top 进程；待连接 SSH 会话支持取消，断开时中止挂起连接与无响应 Agent PTY 任务；OpenCode 会话探测恢复 `opencode session list` CLI 回退，并加固只读 SQLite 打开、zstd 子进程回收与 tmux 选项清理。
 - **Agent 与主机**：Agent 审批按提示类型与菜单发送正确响应载荷；删除主机时清理 `AgentLastViewedStore` 查看记录；修正 `HostCard.busy` 状态处理。
