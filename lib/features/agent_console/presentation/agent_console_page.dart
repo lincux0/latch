@@ -2089,14 +2089,10 @@ class _WorkItemIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 28,
-      height: 28,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Icon(icon, size: 15, color: color),
+    return SizedBox(
+      width: 22,
+      height: 22,
+      child: Icon(icon, size: 17, color: color),
     );
   }
 }
@@ -2179,7 +2175,7 @@ class _ThinkingTileState extends State<_ThinkingTile> {
               ),
               if (_expanded)
                 Padding(
-                  padding: const EdgeInsets.only(left: 38, top: 8, right: 4),
+                  padding: const EdgeInsets.only(left: 32, top: 8, right: 4),
                   child: Container(
                     key: widget.detailKey,
                     width: double.infinity,
@@ -2334,7 +2330,7 @@ class _ToolCallTileState extends State<_ToolCallTile> {
               ),
               if (_expanded)
                 Padding(
-                  padding: const EdgeInsets.only(left: 38, top: 8, right: 4),
+                  padding: const EdgeInsets.only(left: 32, top: 8, right: 4),
                   child: Container(
                     key: widget.detailKey,
                     width: double.infinity,

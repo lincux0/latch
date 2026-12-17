@@ -812,6 +812,15 @@ void main() {
         findsNothing,
       );
       expect(
+        find.descendant(
+          of: workList,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Container && widget.decoration != null,
+          ),
+        ),
+        findsNothing,
+      );
+      expect(
         find.byKey(const ValueKey<String>('agent-work-thought-detail-m1-0')),
         findsNothing,
       );

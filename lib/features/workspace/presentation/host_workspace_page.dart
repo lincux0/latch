@@ -153,7 +153,7 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
                         'workspace-navigation-indicator',
                       ),
                       widthFactor: 1 / 3,
-                      heightFactor: 1,
+                      heightFactor: 0.8,
                       child: DecoratedBox(
                         decoration: ShapeDecoration(
                           shape: const StadiumBorder(),
@@ -167,7 +167,7 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
                   selectedIndex: _index,
                   onDestinationSelected: (index) =>
                       setState(() => _index = index),
-                  height: 72,
+                  height: 80,
                   labelPadding: const EdgeInsets.only(top: 1, bottom: 5),
                   elevation: 0,
                   overlayColor: const WidgetStatePropertyAll<Color>(

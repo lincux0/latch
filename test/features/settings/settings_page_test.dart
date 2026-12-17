@@ -104,6 +104,19 @@ void main() {
     await tester.pump();
   }
 
+
+  Future<void> openAboutAndCheckUpdate(WidgetTester tester) async {
+    await tapSetting(tester, 'settings-about-tile');
+    await tester.pump(const Duration(milliseconds: 350));
+    final tile = find.byKey(
+      const ValueKey<String>('about-check-update-tile'),
+    );
+    await tester.ensureVisible(tile);
+    await tester.pump();
+    await tester.tap(tile);
+    await tester.pump();
+  }
+
   testWidgets('adjusts sample interval and grouped command toggles', (
     tester,
   ) async {
@@ -197,10 +210,33 @@ void main() {
       );
     await pumpSettingsPage(tester, store, updateService);
 
-    await tapSetting(tester, 'settings-check-update-tile');
+    await openAboutAndCheckUpdate(tester);
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('当前已是最新版本（v${AppInfo.version}）'), findsOneWidget);
+    expect(
+      find.text('当前已是最新版本（v${AppInfo.version}）'),
+      findsWidgets,
+    );
     expect(updateService.downloadCalls, 0);
+  });
+
+
+  testWidgets('check update entry lives in about page instead of settings', (
+    tester,
+  ) async {
+    final store = InMemorySecureKeyValueStore();
+    final updateService = _FakeAppUpdateService();
+    await pumpSettingsPage(tester, store, updateService);
+
+    expect(
+      find.byKey(const ValueKey<String>('settings-check-update-tile')),
+      findsNothing,
+    );
+    await tapSetting(tester, 'settings-about-tile');
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.byKey(const ValueKey<String>('about-check-update-tile')),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
@@ -215,7 +251,7 @@ void main() {
         );
       await pumpSettingsPage(tester, store, updateService);
 
-      await tapSetting(tester, 'settings-check-update-tile');
+      await openAboutAndCheckUpdate(tester);
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 250));
       expect(
@@ -247,7 +283,7 @@ void main() {
       );
     await pumpSettingsPage(tester, store, updateService);
 
-    await tapSetting(tester, 'settings-check-update-tile');
+    await openAboutAndCheckUpdate(tester);
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.byKey(const ValueKey<String>('update-dialog')), findsOneWidget);
@@ -287,7 +323,7 @@ void main() {
       ..installStatus = UpdateInstallStatus.permissionRequired;
     await pumpSettingsPage(tester, store, updateService);
 
-    await tapSetting(tester, 'settings-check-update-tile');
+    await openAboutAndCheckUpdate(tester);
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(
@@ -331,7 +367,7 @@ void main() {
       ..installError = StateError('APK SHA-256 mismatch');
     await pumpSettingsPage(tester, store, updateService);
 
-    await tapSetting(tester, 'settings-check-update-tile');
+    await openAboutAndCheckUpdate(tester);
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(
