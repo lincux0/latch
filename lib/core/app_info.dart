@@ -7,6 +7,6 @@ class AppInfo {
   static const String iconAsset = 'assets/branding/app_icon.png';
   static const String version = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.2.5',
+    defaultValue: '1.2.6',
   );
 }

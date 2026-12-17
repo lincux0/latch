@@ -1,0 +1,4 @@
+- Command deck now streams output in real time and cleans ANSI control sequences, carriage returns and progress updates so progress bars and spinners stay readable.
+- Check for updates moved into the About page.
+- Bottom navigation bar is taller with a flatter selected capsule.
+- Agent work-process rows now show plain line icons without background tiles.
