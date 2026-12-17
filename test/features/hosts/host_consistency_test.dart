@@ -226,4 +226,29 @@ void main() {
     expect(gateway.connectCalls, ['host-1']);
     expect(biometrics.authenticateCalls, 2);
   });
+
+  test('deleteHost also removes persisted Agent last-viewed pointer', () async {
+    final store = InMemorySecureKeyValueStore();
+    final biometrics = FakeBiometricAuthenticator();
+    await HostRepository(store).saveHosts(<HostProfile>[host]);
+    await store.write(
+      'latch.agent.last_viewed.v1.${host.id}',
+      '{"source":"opencode","sessionId":"ses_1"}',
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        secureKeyValueStoreProvider.overrideWithValue(store),
+        biometricAuthenticatorProvider.overrideWithValue(biometrics),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(hostListProvider.future);
+    await container.read(hostListProvider.notifier).deleteHost(host.id);
+
+    expect(
+      store.snapshot().containsKey('latch.agent.last_viewed.v1.${host.id}'),
+      isFalse,
+    );
+  });
 }

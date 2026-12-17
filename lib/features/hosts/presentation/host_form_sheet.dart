@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/security/credential_vault.dart';
@@ -50,6 +54,7 @@ class _HostFormSheetState extends State<HostFormSheet> {
   @override
   void initState() {
     super.initState();
+    unawaited(_setSecureScreen(true));
     final host = widget.initialHost;
     _nameController = TextEditingController(text: host?.name ?? '');
     _hostController = TextEditingController(text: host?.host ?? '');
@@ -60,6 +65,7 @@ class _HostFormSheetState extends State<HostFormSheet> {
 
   @override
   void dispose() {
+    unawaited(_setSecureScreen(false));
     _nameController.dispose();
     _hostController.dispose();
     _portController.dispose();
@@ -68,6 +74,21 @@ class _HostFormSheetState extends State<HostFormSheet> {
     _secretController.dispose();
     _passphraseController.dispose();
     super.dispose();
+  }
+
+  Future<void> _setSecureScreen(bool enabled) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    try {
+      await const MethodChannel(
+        'com.latch.latch/screen_security',
+      ).invokeMethod<void>('setSecure', enabled);
+    } on MissingPluginException {
+      // Tests and non-Android hosts do not register the platform channel.
+    } on PlatformException {
+      // Keep credential entry usable even if the host window rejects flag updates.
+    }
   }
 
   void _submit() {

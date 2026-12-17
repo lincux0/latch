@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/security/credential_vault.dart';
 import '../../../core/security/security_providers.dart';
+import '../../agent_console/data/agent_last_viewed_store.dart';
 import '../data/host_repository.dart';
 import '../data/host_session_gateway.dart';
 import '../models/host_connection.dart';
@@ -224,6 +225,11 @@ class HostListController extends AsyncNotifier<List<HostProfile>> {
         }
       } catch (_) {
         // Host removal is already committed; queued cleanup retries next load.
+      }
+      try {
+        await ref.read(agentLastViewedStoreProvider).delete(hostId);
+      } catch (_) {
+        // Best-effort cleanup of non-sensitive last-viewed pointer.
       }
     });
   }

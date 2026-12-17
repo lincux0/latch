@@ -46,16 +46,16 @@ class MainActivity : FlutterFragmentActivity() {
                             stopService(intent)
                         }
                         result.success(null)
-                    } catch (error: RuntimeException) {
-                        result.error(
-                            "keep_alive_failed",
-                            error.message ?: error.javaClass.simpleName,
-                            null,
-                        )
                     } catch (error: SecurityException) {
                         result.error(
                             "keep_alive_denied",
                             error.message ?: "foreground service permission denied",
+                            null,
+                        )
+                    } catch (error: RuntimeException) {
+                        result.error(
+                            "keep_alive_failed",
+                            error.message ?: error.javaClass.simpleName,
                             null,
                         )
                     }
@@ -213,6 +213,23 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SCREEN_SECURITY_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setSecure" -> {
+                    val enabled = call.arguments as? Boolean ?: false
+                    if (enabled) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun sha256Hex(file: File): String {
@@ -252,6 +269,7 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val KEEP_ALIVE_CHANNEL = "com.latch.latch/keep_alive"
         private const val APP_UPDATER_CHANNEL = "com.latch.latch/app_updater"
+        private const val SCREEN_SECURITY_CHANNEL = "com.latch.latch/screen_security"
         private const val NOTIFICATION_PERMISSION_REQUEST = 1001
         private val SHA256_HEX_REGEX = Regex("^[0-9a-fA-F]{64}$")
     }

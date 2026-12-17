@@ -44,7 +44,7 @@ class HostCard extends ConsumerWidget {
         : null;
     final status = runtime.status;
     final (tone, label, pulse) = _statusVisual(status, colors);
-    final isBusy = status.isBusy;
+    final isBusy = busy || status.isBusy;
     final connected = status.phase == HostConnectionPhase.connected;
     final canOpen = connected && !isBusy;
 
@@ -112,6 +112,7 @@ class HostCard extends ConsumerWidget {
               ),
               PopupMenuButton<String>(
                 key: ValueKey<String>('host-menu-${host.id}'),
+                enabled: !busy,
                 tooltip: '主机操作',
                 color: colors.floatingSurface,
                 elevation: 0,

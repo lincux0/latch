@@ -54,6 +54,10 @@ class AgentLastViewedStore {
       }),
     );
   }
+
+  Future<void> delete(String hostId) {
+    return _storage.delete(_key(hostId));
+  }
 }
 
 final agentLastViewedStoreProvider = Provider<AgentLastViewedStore>(

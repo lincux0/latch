@@ -313,6 +313,9 @@ class _HostsPageState extends ConsumerState<HostsPage> {
   }
 
   Future<void> _deleteHost(HostProfile host) async {
+    if (_busyHostIds.contains(host.id)) {
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -334,7 +337,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) {
+    if (confirmed != true || !mounted || _busyHostIds.contains(host.id)) {
       return;
     }
     setState(() => _busyHostIds.add(host.id));
