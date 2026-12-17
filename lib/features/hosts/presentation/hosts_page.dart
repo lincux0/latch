@@ -29,11 +29,34 @@ class _HostsPageState extends ConsumerState<HostsPage> {
   bool _connectingAll = false;
   bool _autoConnectStarted = false;
   final Set<String> _busyHostIds = <String>{};
+  Timer? _latencyTimer;
 
   @override
   void initState() {
     super.initState();
     unawaited(_maybeAutoConnectOnLaunch());
+    _latencyTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      _refreshLatencies();
+    });
+  }
+
+  @override
+  void dispose() {
+    _latencyTimer?.cancel();
+    super.dispose();
+  }
+
+  void _refreshLatencies() {
+    if (!mounted) {
+      return;
+    }
+    final runtimes = ref.read(hostConnectionProvider);
+    final controller = ref.read(hostConnectionProvider.notifier);
+    for (final entry in runtimes.entries) {
+      if (entry.value.status.phase == HostConnectionPhase.connected) {
+        unawaited(controller.refreshHandshakeLatency(entry.key));
+      }
+    }
   }
 
   Future<void> _maybeAutoConnectOnLaunch() async {

@@ -206,6 +206,18 @@ void main() {
     );
   });
 
+  test('refreshHandshakeLatency updates runtime from latest handshake value', () async {
+    await seedHost();
+    final connection = container.read(hostConnectionProvider.notifier);
+    await connection.connect(host, confirmHostKey: acceptHostKey);
+    expect(container.read(hostConnectionProvider)['host-1']!.latencyMs, 42);
+
+    gateway.handshakeLatencyValue = 6000;
+    await connection.refreshHandshakeLatency('host-1');
+    expect(container.read(hostConnectionProvider)['host-1']!.latencyMs, 6000);
+    expect(gateway.handshakeLatencyCalls, ['host-1', 'host-1']);
+  });
+
   test('reconnect updates latency from latest SSH handshake', () async {
     await seedHost();
     final connection = container.read(hostConnectionProvider.notifier);

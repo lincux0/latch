@@ -237,6 +237,8 @@ void main() {
       find.byKey(const ValueKey<String>('about-check-update-tile')),
       findsOneWidget,
     );
+    expect(find.text('检查更新'), findsOneWidget);
+    expect(find.text('当前版本 v${AppInfo.version}'), findsNothing);
   });
 
   testWidgets(

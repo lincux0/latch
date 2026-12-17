@@ -42,6 +42,7 @@ class HostCard extends ConsumerWidget {
     final geo = showHostRegion
         ? ref.watch(hostGeoProvider(host.host)).value
         : null;
+    final flagEmoji = geo?.flagEmoji ?? '';
     final status = runtime.status;
     final (tone, label, pulse) = _statusVisual(status, colors);
     final isBusy = busy || status.isBusy;
@@ -68,11 +69,18 @@ class HostCard extends ConsumerWidget {
                 width: 44,
                 height: 44,
                 child: Center(
-                  child: Icon(
-                    Icons.dns_rounded,
-                    color: colors.accent,
-                    size: 25,
-                  ),
+                  child: flagEmoji.isNotEmpty
+                      ? Text(
+                          flagEmoji,
+                          key: ValueKey<String>('host-flag-${host.id}'),
+                          style: const TextStyle(fontSize: 28, height: 1),
+                          semanticsLabel: geo?.country,
+                        )
+                      : Icon(
+                          Icons.dns_rounded,
+                          color: colors.accent,
+                          size: 25,
+                        ),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -236,19 +244,14 @@ class HostCard extends ConsumerWidget {
                 icon: Icons.memory_rounded,
               ),
               PillBadge(
+                key: ValueKey<String>('host-latency-${host.id}'),
                 label: runtime.latencyMs == null
                     ? '-- ms'
                     : '${runtime.latencyMs} ms',
-                color: colors.textSecondary,
+                color: hostLatencyColor(runtime.latencyMs, colors),
                 icon: Icons.speed_rounded,
                 monospace: true,
               ),
-              if (geo != null)
-                PillBadge(
-                  key: ValueKey<String>('host-region-${host.id}'),
-                  label: geo.label,
-                  color: colors.textSecondary,
-                ),
             ],
           ),
           if (isBusy) ...<Widget>[
@@ -305,4 +308,17 @@ class HostCard extends ConsumerWidget {
       HostConnectionPhase.failed => (colors.danger, '连接失败', false),
     };
   }
+}
+
+Color hostLatencyColor(int? latencyMs, LatchColors colors) {
+  if (latencyMs == null) {
+    return colors.textSecondary;
+  }
+  if (latencyMs > 5000) {
+    return colors.warning;
+  }
+  if (latencyMs > 2000) {
+    return colors.textSecondary;
+  }
+  return colors.success;
 }

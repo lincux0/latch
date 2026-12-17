@@ -217,8 +217,7 @@ class _CheckUpdateTileState extends ConsumerState<_CheckUpdateTile> {
         vertical: AppSpacing.xxs,
       ),
       leading: Icon(Icons.system_update_alt_rounded, color: colors.accent),
-      title: Text('检查更新', style: text.titleMedium),
-      subtitle: Text('当前版本 v${AppInfo.version}', style: text.bodySmall),
+      title: Text('检查更新', style: text.bodyMedium),
       trailing: _checking
           ? const SizedBox(
               width: 18,

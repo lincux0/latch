@@ -855,6 +855,29 @@ class HostConnectionController extends Notifier<Map<String, HostRuntime>> {
     }
   }
 
+  Future<void> refreshHandshakeLatency(String hostId) async {
+    final current = runtimeFor(hostId);
+    if (current.status.phase != HostConnectionPhase.connected) {
+      return;
+    }
+    final generation = _generationOf(hostId);
+    try {
+      final value = await ref
+          .read(hostSessionGatewayProvider)
+          .handshakeLatency(hostId);
+      if (value == null || !_isCurrent(hostId, generation)) {
+        return;
+      }
+      final latest = runtimeFor(hostId);
+      if (latest.status.phase != HostConnectionPhase.connected) {
+        return;
+      }
+      if (latest.latencyMs != value) {
+        _setRuntime(hostId, latest.copyWith(latencyMs: value));
+      }
+    } catch (_) {}
+  }
+
   /// Foreground resume hook: probe and reconnect every active host immediately.
   Future<void> reconnectActiveHosts() {
     final existing = _reconnectTask;

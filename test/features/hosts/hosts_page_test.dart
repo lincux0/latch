@@ -10,6 +10,7 @@ import 'package:latch/core/security/credential_vault.dart';
 import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
 import 'package:latch/core/settings/app_settings.dart';
+import 'package:latch/core/theme/app_tokens.dart';
 import 'package:latch/core/update/app_update.dart';
 import 'package:latch/features/hosts/data/host_geo_lookup.dart';
 import 'package:latch/features/hosts/data/host_repository.dart';
@@ -19,6 +20,7 @@ import 'package:latch/features/hosts/state/host_controllers.dart';
 import 'package:latch/features/settings/presentation/appearance_page.dart';
 import 'package:latch/features/settings/presentation/settings_page.dart';
 import 'package:latch/features/workspace/presentation/host_workspace_page.dart';
+import 'package:latch/widgets/pill_badge.dart';
 import 'package:latch/widgets/surface_card.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -291,6 +293,18 @@ void main() {
         find.byKey(const ValueKey<String>('host-region-h1')),
         findsNothing,
       );
+      expect(
+        find.byKey(const ValueKey<String>('host-flag-h1')),
+        findsNothing,
+      );
+      expect(find.byIcon(Icons.dns_rounded), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byIcon(Icons.dns_rounded),
+          matching: find.byType(Container),
+        ),
+        findsNothing,
+      );
 
       final container = ProviderScope.containerOf(
         tester.element(find.byType(LatchApp)),
@@ -308,21 +322,20 @@ void main() {
         findsNothing,
       );
       expect(
-        find.byKey(const ValueKey<String>('host-region-h1')),
+        find.byKey(const ValueKey<String>('host-flag-h1')),
         findsOneWidget,
       );
-      expect(find.text('🇯🇵 日本'), findsOneWidget);
+      expect(find.text('🇯🇵'), findsOneWidget);
+      expect(find.text('🇯🇵 日本'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('host-region-h1')),
+        findsNothing,
+      );
+      expect(find.byIcon(Icons.dns_rounded), findsNothing);
       final card = find.byKey(const ValueKey<String>('host-card-h1'));
       expect(tester.widget<SurfaceCard>(card), isA<SurfaceCard>());
       expect(
         find.descendant(of: card, matching: find.byType(BackdropFilter)),
-        findsNothing,
-      );
-      expect(
-        find.ancestor(
-          of: find.byIcon(Icons.dns_rounded),
-          matching: find.byType(Container),
-        ),
         findsNothing,
       );
       expect(find.text('42 ms'), findsOneWidget);
@@ -598,7 +611,13 @@ void main() {
 
     expect(find.text('东京生产'), findsOneWidget);
     expect(find.text('Ubuntu 24.04'), findsOneWidget);
-    expect(find.text('🇺🇸 美国'), findsOneWidget);
+    expect(find.text('🇺🇸'), findsOneWidget);
+    expect(find.text('🇺🇸 美国'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('host-flag-h1')),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.dns_rounded), findsNothing);
     expect(find.text('指纹已固定'), findsNothing);
     expect(find.text('deploy@203.0.113.10:22'), findsNothing);
     final card = find.byKey(const ValueKey<String>('host-card-h1'));
@@ -606,6 +625,50 @@ void main() {
       find.descendant(of: card, matching: find.byType(BackdropFilter)),
       findsNothing,
     );
+  });
+
+  testWidgets('host card updates handshake latency and colors thresholds', (
+    tester,
+  ) async {
+    await seedHost(knownFingerprint: 'SHA256:known');
+    await pumpLatchApp(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
+    await pumpUntilFound(tester, onlineStatus('h1'));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final latencyFinder = find.byKey(
+      const ValueKey<String>('host-latency-h1'),
+    );
+    final colors = tester.element(latencyFinder).latchColors;
+    PillBadge pill() => tester.widget<PillBadge>(latencyFinder);
+
+    expect(find.text('42 ms'), findsOneWidget);
+    expect(pill().color, colors.success);
+
+    gateway.handshakeLatencyValue = 3000;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.text('3000 ms'), findsOneWidget);
+    expect(pill().color, colors.textSecondary);
+
+    gateway.handshakeLatencyValue = 6000;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.text('6000 ms'), findsOneWidget);
+    expect(pill().color, colors.warning);
+
+    gateway.handshakeLatencyValue = 2000;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.text('2000 ms'), findsOneWidget);
+    expect(pill().color, colors.success);
+
+    gateway.handshakeLatencyValue = 5000;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.text('5000 ms'), findsOneWidget);
+    expect(pill().color, colors.textSecondary);
   });
 
   testWidgets(

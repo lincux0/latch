@@ -39,7 +39,9 @@ Single SSHv2 connection (russh + ring)
 - 每台主机仅建立一条 SSH 连接，监控、命令和 Agent 通道共用；长时间执行的命令和监控循环都在可取消的后台任务中运行，不阻塞 Actor 的断开、重连和输入调度。
 - 主机状态通过 5 态重连状态机与指数退避协调，连接代次用于隔离旧结果；PTY 附着与输入在超时/断线/切换会话时取消并忽略迟到结果。
 - 凭证使用版本化引用 `latch.credential.v2.<hostId>.<ref>`，主机列表写入失败会清理新凭证并回滚；删除失败进入待清理重试队列。旧 `latch.credential.v1` 首次加载自动迁移并保留迁移前备份。
-- 主机卡片地区标签由“设置 → 显示主机地区”开关控制（默认关闭）；开启后通过 `HostGeoLookup` 过滤非公网地址，仅对公网 IP 异步查询 `ipwho.is` 属地并在内存缓存（不落盘、失败静默隐藏）。
+- 主机卡片地区展示由“设置 → 显示主机地区”开关控制（默认关闭）；开启后通过 `HostGeoLookup` 过滤非公网地址，仅对公网 IP 异步查询 `ipwho.is` 属地并在内存缓存（不落盘、失败静默隐藏），卡片左上角以无背景国旗 emoji 替代服务器图标；关闭开关或解析失败时仍显示服务器图标，原状态行地区标签已移除。
+- 主机列表每 2 秒读取已连接主机的最后一次 SSH 握手延迟（`host_handshake_latency_ms`）并更新状态胶囊，延迟标签按 >5000ms 橙色、2000–5000ms 灰色、≤2000ms 绿色区分状态。
+- 监控轮询单次执行超时 10s，连续 3 次失败才向 UI 推送错误；连接关闭时仅触发重连、不推送原始超时错误。前台恢复探测超时 3s，`MonitorPage` 在前台恢复且监控流过期或出错时自动重新订阅；Android 后台保活服务持有 `PARTIAL_WAKE_LOCK` 并在 `onStartCommand` 再次确保持有，降低后台监控中断。
 - 命令台通过 `execute_command_stream`（FRB `StreamSink<CommandStreamEvent>`）实时接收 stdout/stderr 增量与最终 `CommandBlockResult`：Rust 在 SSH exec 读取循环中按 512KB 总上限分块推送，Dart 使用增量 UTF-8 解码与 `TerminalOutputBuffer` 清洗 ANSI/回车覆盖/退格/清行等控制序列后渲染，原始结果仍保留用于搜索与转交 Agent。
 - 关于页提供检查更新入口，读取 `https://latchapp.top/version.json`（强制要求有效 SHA-256），下载 APK 到应用缓存并在原生后台线程核对 SHA-256 后通过 Android `FileProvider` + 系统安装器安装。
 

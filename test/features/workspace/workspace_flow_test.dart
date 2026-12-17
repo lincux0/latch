@@ -134,7 +134,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(nav.height, 80);
+    expect(nav.height, 64);
     expect(nav.overlayColor?.resolve(<WidgetState>{}), Colors.transparent);
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
     expect(scaffold.extendBody, isTrue);
@@ -160,9 +160,9 @@ void main() {
       expect(indicator.center.dx, closeTo(labelRect.center.dx, 0.6));
       expect(indicator.center.dy, closeTo(navRect.center.dy, 0.6));
       final glassRect = tester.getRect(glass);
-      expect(indicator.height, closeTo(navRect.height * 0.8, 0.5));
-      expect(indicator.top - glassRect.top, closeTo(14, 0.5));
-      expect(glassRect.bottom - indicator.bottom, closeTo(14, 0.5));
+      expect(indicator.height, closeTo(navRect.height, 0.5));
+      expect(indicator.top - glassRect.top, closeTo(6, 0.5));
+      expect(glassRect.bottom - indicator.bottom, closeTo(6, 0.5));
     }
 
     expectNavigationCentered('监控');
