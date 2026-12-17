@@ -75,6 +75,9 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           alignment: Alignment.centerLeft,
           child: Image.asset(
             AppInfo.iconAsset,
+            color: context.latchColors.isDark
+                ? context.latchColors.accent
+                : null,
             key: const ValueKey<String>('home-app-icon'),
             height: 34,
             width: 34,
@@ -436,8 +439,8 @@ class _AppBarAction extends StatelessWidget {
       tooltip: tooltip,
       onPressed: onPressed,
       style: IconButton.styleFrom(
-        backgroundColor: colors.surfaceRaised,
-        foregroundColor: colors.textPrimary,
+        backgroundColor: colors.accent.withValues(alpha: 0.10),
+        foregroundColor: colors.accent,
         disabledBackgroundColor: colors.surfaceRaised.withValues(alpha: 0.5),
         minimumSize: const Size(40, 40),
         padding: EdgeInsets.zero,

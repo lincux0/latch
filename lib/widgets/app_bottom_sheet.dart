@@ -83,7 +83,12 @@ class AppBottomSheet {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text(title, style: text.titleLarge),
+                          Text(
+                            title,
+                            style: text.titleLarge,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           if (subtitle != null) ...<Widget>[
                             const SizedBox(height: AppSpacing.xxs),
                             Text(subtitle, style: text.bodyMedium),
@@ -105,6 +110,8 @@ class AppBottomSheet {
                   Expanded(
                     child: Text(
                       title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: text.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),

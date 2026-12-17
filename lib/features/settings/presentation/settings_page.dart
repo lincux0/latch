@@ -19,15 +19,7 @@ class SettingsPage extends ConsumerWidget {
     final seconds = settings.sampleIntervalSeconds;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text('设置', style: text.titleLarge),
-            Text('采样间隔、命令台与界面偏好', style: text.bodySmall),
-          ],
-        ),
-      ),
+      appBar: AppBar(title: Text('设置', style: text.titleLarge)),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
         children: <Widget>[
@@ -105,7 +97,12 @@ class SettingsPage extends ConsumerWidget {
                   value: settings.sendCommandOnEnter,
                   onChanged: (value) => controller.setSendCommandOnEnter(value),
                 ),
-                Divider(height: 1, color: colors.border),
+                Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: colors.hairline,
+                ),
                 SwitchListTile(
                   key: const ValueKey<String>(
                     'settings-skip-mutating-confirm-switch',
@@ -125,67 +122,78 @@ class SettingsPage extends ConsumerWidget {
                   onChanged: (value) =>
                       controller.setSkipMutatingConfirmation(value),
                 ),
+                Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: colors.hairline,
+                ),
+                SwitchListTile(
+                  key: const ValueKey<String>('settings-quick-actions-switch'),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.xxs,
+                  ),
+                  title: Text('快捷动作', style: text.titleMedium),
+                  subtitle: Text(
+                    settings.showQuickActions
+                        ? '在命令台顶部显示快捷动作卡片'
+                        : '已隐藏命令台顶部的快捷动作卡片',
+                    style: text.bodySmall,
+                  ),
+                  value: settings.showQuickActions,
+                  onChanged: (value) => controller.setShowQuickActions(value),
+                ),
               ],
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
           SurfaceCard(
             padding: EdgeInsets.zero,
-            child: SwitchListTile(
-              key: const ValueKey<String>('settings-quick-actions-switch'),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.xxs,
-              ),
-              title: Text('快捷动作', style: text.titleMedium),
-              subtitle: Text(
-                settings.showQuickActions
-                    ? '在命令台顶部显示快捷动作卡片'
-                    : '已隐藏命令台顶部的快捷动作卡片',
-                style: text.bodySmall,
-              ),
-              value: settings.showQuickActions,
-              onChanged: (value) => controller.setShowQuickActions(value),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          SurfaceCard(
-            padding: EdgeInsets.zero,
-            child: SwitchListTile(
-              key: const ValueKey<String>('settings-auto-connect-switch'),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.xxs,
-              ),
-              title: Text('开启应用自动连接', style: text.titleMedium),
-              subtitle: Text(
-                settings.autoConnect ? '打开应用时自动验证并连接全部主机' : '关闭时打开应用不自动连接主机',
-                style: text.bodySmall,
-              ),
-              value: settings.autoConnect,
-              onChanged: (value) => controller.setAutoConnect(value),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          SurfaceCard(
-            padding: EdgeInsets.zero,
-            child: SwitchListTile(
-              key: const ValueKey<String>(
-                'settings-background-keep-alive-switch',
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.xxs,
-              ),
-              title: Text('后台保持连接', style: text.titleMedium),
-              subtitle: Text(
-                settings.backgroundKeepAlive
-                    ? '后台常驻通知并保持 SSH 连接与监控（Android 15+ 最长 6 小时）'
-                    : '已关闭后台保活，切到后台后系统可能暂停连接',
-                style: text.bodySmall,
-              ),
-              value: settings.backgroundKeepAlive,
-              onChanged: (value) => controller.setBackgroundKeepAlive(value),
+            child: Column(
+              children: [
+                SwitchListTile(
+                  key: const ValueKey<String>('settings-auto-connect-switch'),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.xxs,
+                  ),
+                  title: Text('开启应用自动连接', style: text.titleMedium),
+                  subtitle: Text(
+                    settings.autoConnect
+                        ? '打开应用时自动验证并连接全部主机'
+                        : '关闭时打开应用不自动连接主机',
+                    style: text.bodySmall,
+                  ),
+                  value: settings.autoConnect,
+                  onChanged: (value) => controller.setAutoConnect(value),
+                ),
+                Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: colors.hairline,
+                ),
+                SwitchListTile(
+                  key: const ValueKey<String>(
+                    'settings-background-keep-alive-switch',
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.xxs,
+                  ),
+                  title: Text('后台保持连接', style: text.titleMedium),
+                  subtitle: Text(
+                    settings.backgroundKeepAlive
+                        ? '后台常驻通知并保持 SSH 连接与监控（Android 15+ 最长 6 小时）'
+                        : '已关闭后台保活，切到后台后系统可能暂停连接',
+                    style: text.bodySmall,
+                  ),
+                  value: settings.backgroundKeepAlive,
+                  onChanged: (value) =>
+                      controller.setBackgroundKeepAlive(value),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -212,7 +220,12 @@ class SettingsPage extends ConsumerWidget {
                   onChanged: (value) =>
                       controller.setShowAgentWorkProcess(value),
                 ),
-                Divider(height: 1, color: colors.border),
+                Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: colors.hairline,
+                ),
                 SwitchListTile(
                   key: const ValueKey<String>(
                     'settings-agent-work-collapse-switch',
@@ -247,10 +260,7 @@ class SettingsPage extends ConsumerWidget {
                 horizontal: AppSpacing.md,
                 vertical: AppSpacing.xxs,
               ),
-              leading: Icon(
-                Icons.palette_outlined,
-                color: colors.textSecondary,
-              ),
+              leading: Icon(Icons.palette_outlined, color: colors.accent),
               title: Text('外观', style: text.titleMedium),
               subtitle: Text('主题、配色深浅与液态玻璃', style: text.bodySmall),
               trailing: const Icon(Icons.chevron_right_rounded, size: 20),
@@ -268,10 +278,7 @@ class SettingsPage extends ConsumerWidget {
                 horizontal: AppSpacing.md,
                 vertical: AppSpacing.xxs,
               ),
-              leading: Icon(
-                Icons.info_outline_rounded,
-                color: colors.textSecondary,
-              ),
+              leading: Icon(Icons.info_outline_rounded, color: colors.accent),
               title: Text('关于', style: text.titleMedium),
               subtitle: Text('版本与开发者信息', style: text.bodySmall),
               trailing: const Icon(Icons.chevron_right_rounded, size: 20),
