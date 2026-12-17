@@ -44,6 +44,7 @@ cargo check --manifest-path rust/Cargo.toml --locked
 5. 在 fdroiddata fork 的 CI 中确认可复现校验通过后，再提交或更新 Merge Request。
 6. 将新 APK 与 `.sha256` 同步上传到 Cloudflare R2 Bucket `latch-downloads` 的 `downloads/` 路径（自定义域名 `https://dl.latchapp.top/downloads/`；APK 使用 `application/vnd.android.package-archive` + `Content-Disposition: attachment`，`.sha256` 使用 `text/plain`），保留 `/var/www/latchapp.top/downloads/` 本机备份。
 7. 更新 `website/version.json`（`version`、`versionCode`、`apkUrl`、`sha256`、`notes`）、官网下载链接的 `?v=X.Y.Z` 版本参数并部署到 `/var/www/latchapp.top/`，验证 `https://latchapp.top/version.json` 可供应用内“检查更新”读取。
+8. 同步 AtomGit 国内镜像仓库 `https://atomgit.com/qq_47968354/latch` 与 Release `vX.Y.Z`（`app-release.apk`、`app-release.apk.sha256`；单附件 <50MB、单仓库附件总量 <1GB，只保留最新版本）；官网中文页“国内镜像下载（AtomGit）”与英文页“China mirror (AtomGit)”直链需同步版本号，`website/version.json` 的 `apkUrl` 继续指向 Cloudflare R2 官方主源。
 
 ## 签名与升级注意事项
 

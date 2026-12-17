@@ -49,6 +49,7 @@ The latest official release is **[v1.2.4](https://github.com/lincux0/latch/relea
 | Item | Details |
 |---|---|
 | APK | [`app-release.apk`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk) / [`app-release.apk.sha256`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk.sha256) |
+| China mirror | [AtomGit Releases](https://atomgit.com/qq_47968354/latch/releases/tag/v1.2.4) (same file as the official source; verify SHA-256) |
 | Version / Build | `1.2.4` / `1035` |
 | Package / ABI | `com.latch.latch` / `arm64-v8a` only (Android 7.0+) |
 | APK SHA-256 | `ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94` |

@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 26`（v1.2.4 已发布；F-Droid 配方已对齐 `1.2.4/1035`；fdroiddata MR !62769 因公开开发未满 6 个月被维护者关闭，待 2027-06-15 后重新提交）
+- **当前所处阶段**：`Step 27`（v1.2.4 已发布；F-Droid MR !62769 待 2027-06-15 后重提；AtomGit 国内镜像仓库与 Release 已配置，官网双入口已上线）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -391,6 +391,13 @@
 - [x] **F-Droid MR 提交**：创建公开 fork `https://gitlab.com/lincux0/fdroiddata`（id `90427970`），分支 `com.latch.latch` 提交仅包含 `metadata/com.latch.latch.yml`（commit `df52055668acbd952e867976e1fc596a3c791f3e`），创建 Merge Request：`https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62769`（`New app: Latch`，变更 1 个文件、无冲突）。MR 说明中引用现有用户证据（GitHub Releases `v1.2.0`–`v1.2.3` 的 APK/校验文件下载计数，以及官网 R2/CDN 近 7 天来自中国大陆、韩国、澳大利亚等地区的 APK 下载请求）申请公开开发 6 个月政策例外，并说明 `v1.2.4` 自更新弹窗的显式告知与确认流程；本地 `fdroid readmeta`/`fdroid lint` 通过。GitLab fork 因账号身份验证限制无法运行 CI（流水线 `3212202416`/`3212207043` 无 job 失败），已按 MR 模板在 MR 留言请 F-Droid 维护者触发 CI。
 - [ ] **MR 关闭与后续**：2026-12-17 维护者 `Licaon_Kter` 关闭 MR !62769，留言 `app is not ready, see Policy Quality point 6`（公开活跃开发至少 6 个月；现有用户下载证据例外未获接受）；另提及截图路径（仓库 `v1.2.4` tag 已包含 `fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg`–`5.jpg`，重提时可在 MR 说明中明确说明）。仓库 2026-12-15 公开，正常最早 **2027-06-15** 满足期限；届时保留/更新 `lincux0/fdroiddata` 分支 `com.latch.latch`，以最新正式版本配方重新提交 MR 并请维护者触发 CI。
 
+## Step 27：AtomGit 国内镜像仓库与官网双下载入口
+
+- [x] **AtomGit 仓库与认证**：使用 AtomGit 用户令牌创建公开镜像仓库 `https://atomgit.com/qq_47968354/latch`（id `11634836`，默认分支 `master`），仓库说明标注为 GitHub 源码镜像；通过 Git HTTPS（浏览器 User-Agent）同步源码快照提交 `6e8f6a5`，并将 tag `v1.2.4` 指向该快照。
+- [x] **Release 附件**：创建 `v1.2.4` Release，上传 `app-release.apk`（24,626,912 字节）与 `app-release.apk.sha256`；从 OVH 直传 `file.gitcode.com` 仅约 9KB/s 会超时，改用临时 Cloudflare Worker 从 R2 拉取并中转上传（约 6 秒完成），上传后立即删除临时 Worker 与路由并确认 R2 主源正常。
+- [x] **直链验证**：匿名访问 `https://atomgit.com/qq_47968354/latch/releases/download/v1.2.4/app-release.apk` 返回 HTTP 200、`Content-Type: application/vnd.android.package-archive`、24,626,912 字节，完整下载 SHA-256 为 `ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94`，与官方主源一致；校验文件内容一致。
+- [x] **官网双入口**：中文页底部主按钮改为“国内镜像下载（AtomGit）”，保留“官方直链（dl.latchapp.top）”“发布说明（GitHub）”“SHA-256”链接；英文页主按钮保持官方 `Download APK`，增加 “China mirror (AtomGit)” 链接；FAQ 说明两者文件与 SHA-256 一致；`website/version.json` 的 `apkUrl` 继续指向 Cloudflare R2 官方主源，供应用内检查更新使用。README 中英文下载区与 `tool/fdroid/README.md`/`docs/DEVELOPMENT.md` 同步记录镜像地址与发布同步步骤。
+
 ---
 
 ## 关键设计决策与 FFI 变更记录
@@ -464,6 +471,7 @@
 | Step 25 | `agent_console` / settings / Android | Markdown 增补表格/围栏代码/任务列表/删除线；后台保活开启时前台恢复等待重连后自动重新附着；设置新增检查更新读取 `version.json`，Dart 下载 + Kotlin FileProvider/SHA-256/系统安装器，关于页 GitHub 改为访问按钮 | 提升 Agent 阅读与后台恢复体验，并提供可用且带校验的站内更新路径 |
 | Step 25 | 发布 / 官网 | 升级 `1.2.3+1034`（Commit `c78621f`，CI Run `50011540509`），Release/R2/本机备份与 `website/version.json` 同步；APK `24,626,912` 字节、SHA-256 `74d4c98f594339ae1e06b593762c6748cb9c9c421b4aedb5caeba61606f7583d` | 发布 1.2.3 并让应用内检查更新具备线上清单 |
 | Step 26 | `settings` / 发布 | 更新弹窗新增“绕过 F-Droid 更新检查”明确提示与“暂不更新/仍从官网更新”等高按钮；升级 `1.2.4+1035`（Commit `2be5511`，CI Run `50024062185`），APK `24,626,912` 字节、SHA-256 `ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94`；同步 Release/R2/官网/`version.json` | 满足 F-Droid 自更新显式同意政策（策略 A），并保持单 APK 可复现构建 |
+| Step 27 | AtomGit / 官网下载 | 创建 AtomGit 公开镜像仓库与 `v1.2.4` Release 附件，匿名直链校验通过；中文官网主按钮切换为 AtomGit 国内镜像，官方主源保留 Cloudflare R2/GitHub，`version.json` 仍指向 R2 | 为国内用户提供免费直连下载镜像，同时保持官方主源与更新清单稳定 |
 
 ---
 

@@ -43,6 +43,7 @@ flutter_rust_bridge_codegen generate
 - `website/version.json` 部署为 `https://latchapp.top/version.json`，字段：`version`、`versionCode`、`apkUrl`（HTTPS）、`sha256`、`notes`。
 - 每次 CI 发布新版本并将 APK 上传 R2 后，更新 `website/version.json` 与官网下载链接版本参数（`?v=X.Y.Z`），同步到 `/var/www/latchapp.top/` 后验证 `curl -fsS https://latchapp.top/version.json` 返回新版本与正确 SHA-256。
 - 应用内“设置 → 检查更新”读取该清单，下载后核对 SHA-256 并调起 Android 系统安装器；首次安装未知应用需用户在系统设置中允许，返回应用后自动继续安装。
+- 国内镜像：AtomGit 仓库 `https://atomgit.com/qq_47968354/latch` 保存源码快照与最新正式版 Release 附件（APK + `.sha256`）；官网中文页默认“国内镜像下载（AtomGit）”、英文页提供 “China mirror (AtomGit)”，官方主源保持 Cloudflare R2（`dl.latchapp.top`）与 GitHub Releases，`website/version.json` 的 `apkUrl` 不指向 AtomGit。每次发布需同步 AtomGit 附件并更新官网链接中的版本路径 `/vX.Y.Z/`。
 
 触发条件：`push` 到 `master`/`main`、指向 `master`/`main` 的 Pull Request，以及手动 `workflow_dispatch`。
 

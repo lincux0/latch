@@ -49,6 +49,7 @@
 | 项目 | 内容 |
 |---|---|
 | 安装包 | [`app-release.apk`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk) / [`app-release.apk.sha256`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk.sha256) |
+| 国内镜像 | [AtomGit Releases](https://atomgit.com/qq_47968354/latch/releases/tag/v1.2.4)（与官方主源文件一致，可核对 SHA-256） |
 | 版本 / 构建号 | `1.2.4` / `1035` |
 | 包名 / 架构 | `com.latch.latch` / 仅 `arm64-v8a`（Android 7.0+） |
 | APK SHA-256 | `ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94` |
