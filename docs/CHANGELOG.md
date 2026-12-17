@@ -2,7 +2,7 @@
 
 ## v1.2.7（2026-12-17）
 
-- **正式发布**：`v1.2.7`（versionCode `1038`），提交 `89e8bc7`，CI Run `50078951230`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,803,460 字节，SHA-256 `f57718b914bafe551a1faca6ce5e325cc7a7fdbdf039b647bf6fd7aaeff02880`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载与 `https://latchapp.top/version.json` 同步完成。
+- **正式发布**：`v1.2.7`（versionCode `1038`），提交 `89e8bc7`，CI Run `50078951230`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,803,460 字节，SHA-256 `f57718b914bafe551a1faca6ce5e325cc7a7fdbdf039b647bf6fd7aaeff02880`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载、AtomGit 国内镜像 Release `v1.2.7`（匿名直链校验一致，旧 `v1.2.6` 附件已清理）与 `https://latchapp.top/version.json` 同步完成。
 - **后台监控修复**：监控轮询单次超时 5s→10s，连续 3 次失败才向 UI 推送错误；SSH 连接已关闭时仅触发重连、不再推送原始超时错误；前台恢复探测超时 800ms→3s，`MonitorPage` 在回到前台且监控流出错、关闭或采样过期时自动重新订阅；Android 保活服务在 `onStartCommand` 再次确保 `PARTIAL_WAKE_LOCK` 持有，减少后台监控流中断。
 - **底部导航整体扁平化**：`NavigationBar` 高度 80→64dp，整个底部 Dock 更扁；选中胶囊高度恢复为与导航栏等高，与外部 Dock 上下左右均保持 6dp 等距边距。
 - **关于页检查更新样式统一**：关于页“检查更新”行改为与版本号/开发者/GitHub 行一致的 `bodyMedium` 单行文字与线性图标样式，移除“当前版本”副标题。
