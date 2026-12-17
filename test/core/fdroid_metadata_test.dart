@@ -55,7 +55,15 @@ void main() {
       final recipe = File('tool/fdroid/com.latch.latch.yml').readAsStringSync();
       expect(recipe, contains("versionName: '$versionName'"));
       expect(recipe, contains('versionCode: $versionCode'));
-      expect(recipe, contains('commit: v$versionName'));
+      expect(recipe, isNot(contains('commit: v$versionName')));
+      expect(
+        RegExp(
+          r'^\s+commit: [0-9a-f]{40,64}\s*$',
+          multiLine: true,
+        ).hasMatch(recipe),
+        isTrue,
+        reason: 'Builds.commit must be the full commit hash, not a tag',
+      );
       expect(
         recipe,
         contains(

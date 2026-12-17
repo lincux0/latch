@@ -33,14 +33,14 @@ cargo check --manifest-path rust/Cargo.toml --locked
 3. 推送分支并确认 GitLab CI 的 `fdroid lint`、构建与可复现校验通过；如果 CI 失败，按日志修正配方。
 4. 创建 Merge Request，标题使用 `New app: Latch`，说明应用功能、独特价值、现有用户情况、隐私说明和构建测试结果。
 
-当前配方已对齐包含 F-Droid 支持的 `1.2.3` 版本（versionCode `1034`，tag `v1.2.3`）。正式提交 MR 前确认该 tag 与 GitHub Release 的签名 `app-release.apk` 已发布；后续版本按下方同步清单更新 `versionName`、`versionCode`、`commit`、`CurrentVersion`、`CurrentVersionCode` 与对应 changelog。
+当前配方已对齐包含 F-Droid 支持的 `1.2.3` 版本（versionCode `1034`，完整 commit `c78621f29477d8c4075a937e11231beeac094e83a7e4ecc9432af3a3c2ae1c0b`，tag `v1.2.3`）。`Builds.commit` 必须使用完整 commit hash，不能写 tag 或分支名；本仓库使用 SHA-256 Git 对象格式，所以是 64 位十六进制。正式提交 MR 前确认该 tag 与 GitHub Release 的签名 `app-release.apk` 已发布；后续版本按下方同步清单更新 `versionName`、`versionCode`、`commit`、`CurrentVersion`、`CurrentVersionCode` 与对应 changelog。
 
 ## 每次发布新版本时的同步清单
 
 1. 更新 `pubspec.yaml` 的 `version: X.Y.Z+<新 versionCode>` 与 `lib/core/app_info.dart` 默认版本。
 2. 在 `fastlane/metadata/android/en-US/changelogs/<新 versionCode>.txt` 和 `zh-CN/changelogs/<新 versionCode>.txt` 添加更新日志（各不超过 500 字符；旧文件不必删除）。
 3. 推送版本提交到 `master`，等待 Android ARM64 CI 使用生产签名构建并发布 GitHub Release `vX.Y.Z`。
-4. 用发布 tag 更新 `tool/fdroid/com.latch.latch.yml` 的版本字段、`commit` 与 `CurrentVersion*`；`Binaries` 中的 `%v` 会自动匹配 tag。
+4. 用发布 tag 对应的完整 commit hash 更新 `tool/fdroid/com.latch.latch.yml` 的版本字段、`commit` 与 `CurrentVersion*`；不要使用 tag 或分支名。`Binaries` 中的 `%v` 会自动匹配 tag。
 5. 在 fdroiddata fork 的 CI 中确认可复现校验通过后，再提交或更新 Merge Request。
 6. 将新 APK 与 `.sha256` 同步上传到 Cloudflare R2 Bucket `latch-downloads` 的 `downloads/` 路径（自定义域名 `https://dl.latchapp.top/downloads/`；APK 使用 `application/vnd.android.package-archive` + `Content-Disposition: attachment`，`.sha256` 使用 `text/plain`），保留 `/var/www/latchapp.top/downloads/` 本机备份。
 7. 更新 `website/version.json`（`version`、`versionCode`、`apkUrl`、`sha256`、`notes`）、官网下载链接的 `?v=X.Y.Z` 版本参数并部署到 `/var/www/latchapp.top/`，验证 `https://latchapp.top/version.json` 可供应用内“检查更新”读取。
@@ -50,4 +50,5 @@ cargo check --manifest-path rust/Cargo.toml --locked
 - F-Droid 构建的未签名 APK 只供 F-Droid 服务端验证和签名使用，不要分发给用户。
 - 生产签名证书 SHA-256（小写无冒号）：`3471c226841e610c986d2d7d1c6df82c0cf7c4249aab7ce0b649fcbd605e001c`。
 - 如果可复现校验失败，F-Droid 会跳过该版本发布，因此每次新版本都需要确认 fdroiddata CI 的可复现结果。
-- F-Droid 官方 Inclusion Policy 还要求应用公开活跃开发至少 3 个月（有已有用户等例外）；该政策与审核时间需在提交 MR 前确认。
+- F-Droid 官方 Inclusion Policy 当前要求应用在公开仓库中活跃开发至少 6 个月（已证实有用户、作者已在 F-Droid 维护其他应用、仅用于活动等例外）；本仓库 2026-12-15 才公开，正常最早约 2027-06-15 满足期限，提前提交需在 MR 中说明例外依据。
+- 应用内自更新会下载并安装 APK；F-Droid Inclusion Policy 要求此类行为必须由用户显式选择，并清楚说明会绕过 F-Droid 的更新检查。若审核要求，需为 F-Droid 提供不含自更新与 `REQUEST_INSTALL_PACKAGES` 的构建变体与对应参考 APK。

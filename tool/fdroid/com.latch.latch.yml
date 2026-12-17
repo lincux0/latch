@@ -22,7 +22,7 @@ AllowedAPKSigningKeys: 3471c226841e610c986d2d7d1c6df82c0cf7c4249aab7ce0b649fcbd6
 Builds:
   - versionName: '1.2.3'
     versionCode: 1034
-    commit: v1.2.3
+    commit: c78621f29477d8c4075a937e11231beeac094e83a7e4ecc9432af3a3c2ae1c0b
     sudo:
       - apt-get update
       - apt-get install -y --no-install-recommends openjdk-17-jdk-headless rustup
@@ -40,10 +40,10 @@ Builds:
       - web
       - windows
     prebuild:
-      - flutterVersion=$(sed -n -E 's/.*flutter-version: ([0-9.]+).*/\1/p' .github/workflows/build_android.yml | head -n 1)
+      - 'flutterVersion=$(sed -n -E ''s/.*flutter-version: ([0-9.]+).*/\1/p'' .github/workflows/build_android.yml | head -n 1)'
       - '[[ $flutterVersion ]]'
       - git -C $$flutter$$ checkout -f "$flutterVersion"
-      - rustVersion=$(sed -n -E 's/^channel = "([^"]+)"/\1/p' rust-toolchain.toml)
+      - 'rustVersion=$(sed -n -E ''s/^channel = "([^"]+)"/\1/p'' rust-toolchain.toml)'
       - '[[ $rustVersion ]]'
       - rustup toolchain install "$rustVersion" --profile minimal
       - rustup target add --toolchain "$rustVersion" aarch64-linux-android
@@ -67,7 +67,7 @@ Builds:
       - export PUB_CACHE=$(pwd)/.pub-cache
       - export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
       - export PATH=$JAVA_HOME/bin:$$flutter$$/bin:$PATH
-      - export LATCH_RUST_TOOLCHAIN=$(sed -n -E 's/^channel = "([^"]+)"/\1/p' rust-toolchain.toml)
+      - 'export LATCH_RUST_TOOLCHAIN=$(sed -n -E ''s/^channel = "([^"]+)"/\1/p'' rust-toolchain.toml)'
       - export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
       - export CARGO_NET_OFFLINE=true
       - bash tool/fdroid/build_apk.sh
