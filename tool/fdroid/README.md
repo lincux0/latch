@@ -42,7 +42,7 @@ cargo check --manifest-path rust/Cargo.toml --locked
 3. 推送版本提交到 `master`，等待 Android ARM64 CI 使用生产签名构建并发布 GitHub Release `vX.Y.Z`。
 4. 用发布 tag 更新 `tool/fdroid/com.latch.latch.yml` 的版本字段、`commit` 与 `CurrentVersion*`；`Binaries` 中的 `%v` 会自动匹配 tag。
 5. 在 fdroiddata fork 的 CI 中确认可复现校验通过后，再提交或更新 Merge Request。
-6. 将新 APK 与 `.sha256` 同步到官网站点目录 `/var/www/latchapp.top/downloads/`，更新官网链接中的版本参数。
+6. 将新 APK 与 `.sha256` 同步上传到 Cloudflare R2 Bucket `latch-downloads` 的 `downloads/` 路径（自定义域名 `https://dl.latchapp.top/downloads/`；APK 使用 `application/vnd.android.package-archive` + `Content-Disposition: attachment`，`.sha256` 使用 `text/plain`），保留 `/var/www/latchapp.top/downloads/` 本机备份，并更新官网链接中的版本参数。
 
 ## 签名与升级注意事项
 

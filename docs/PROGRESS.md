@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 23`（1.2.2 UI 细节修复与液态玻璃修复已发布；F-Droid 提交前准备随 `v1.2.2` 一并进入主线并完成标签发布，尚未提交 fdroiddata MR）
+- **当前所处阶段**：`Step 24`（v1.2.2 已发布；官网 APK 下载已迁移至 Cloudflare R2 自定义域名 `dl.latchapp.top`；F-Droid 提交前准备已完成，尚未提交 fdroiddata MR）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -366,6 +366,12 @@
 - [x] **本地验证**：`flutter pub get --enforce-lockfile`、`flutter analyze --no-pub` 无问题；Flutter `flutter test --no-pub` 136 passed（新增设置添加主机、单层空状态与液态玻璃透明度测试）；Rust `cargo test --locked` 83 passed、`cargo check` 通过；YAML/Bash/`git diff --check` 通过。未执行本地 Gradle/APK 构建。
 - [x] **v1.2.2 正式发布**：`pubspec.yaml` 升级为 `1.2.2+1033`、`AppInfo` fallback 同步为 `1.2.2`（Commit `18b810c`）；F-Droid 配方与 Fastlane `1033` 更新日志同步到 `v1.2.2` 并随发布提交进入 tag；推送 `master` 触发 CI Run `49978735442`（#33）全绿，`Configure signing channel` 选择 `production`，`aapt` 核对 `com.latch.latch` / versionCode `1033` / versionName `1.2.2`，Android 16 / API 36 模拟器烟雾测试通过（PID `2337` 存活 20 秒、首页可见、无致命日志）；自动创建 Release `v1.2.2`（APK SHA-256 `4872f00d99246691850e428cb5008036ef0017ae850c6fa5b4268b4e97e88b9f`），下载校验通过；Tag `v1.2.2` 指向 `18b810c`，包含 F-Droid 准备提交 `76daa9c`、`0aaba47` 与 UI 提交 `56e9d46`。
 
+## Step 24：官网 APK 下载迁移至 Cloudflare R2 自定义域名
+
+- [x] **R2 Bucket 与对象**：Cloudflare 账号内创建 `latch-downloads` Bucket，上传 `downloads/app-release.apk`（v1.2.2，24,298,296 字节，`application/vnd.android.package-archive`、`Content-Disposition: attachment`、`Cache-Control: public, max-age=86400`）与 `downloads/app-release.apk.sha256`（`text/plain; charset=utf-8`、`Cache-Control: public, max-age=3600`）。
+- [x] **自定义域名与缓存**：绑定 R2 自定义域名 `dl.latchapp.top`（自动创建 proxied CNAME → `public.r2.dev` 并签发证书），创建 `http_request_cache_settings` Cache Rule 对 `dl.latchapp.top/downloads/*` 启用 24 小时边缘缓存（TTL 遵循源站，浏览器缓存遵循源站）；验证 IPv4/IPv6 均返回 200、GET 边缘缓存命中 `HIT`。
+- [x] **官网链接切换**：中英文官网“下载 APK”与“SHA-256”按钮改为 `https://dl.latchapp.top/downloads/app-release.apk?v=1.2.2` 与 `...apk.sha256?v=1.2.2`，保留本机 `/var/www/latchapp.top/downloads/` 备份；完整下载文件大小 24,298,296 字节、SHA-256 `4872f00d99246691850e428cb5008036ef0017ae850c6fa5b4268b4e97e88b9f` 与 Release 一致；公网主站经 Cloudflare 代理返回 200。
+
 ---
 
 ## 关键设计决策与 FFI 变更记录
@@ -434,6 +440,7 @@
 | Step 22 | F-Droid / 构建 / 元数据 | Gradle 增加 `LATCH_FDROID_BUILD=true` 未签名构建通道（保留正式发布签名门禁）；新增 Fastlane 中英文元数据、`tool/fdroid/build_apk.sh`、配方草案与一致性测试 | 采用可复现构建 + 上游生产签名方案，避免现有用户切换 F-Droid 时因签名不同而卸载重装 |
 | Step 23 | `hosts` / `settings` / `about` / 导航 | 移除首页 FAB 并将首页右上角与卡片更多菜单改为纯图标；关于页新增 GitHub 地址；设置页顶部新增“添加主机”入口；移除空状态外环与导航墨水深影，选中胶囊三页签居中 | 按反馈精简首页操作层级并修复导航与空状态灰色虚影，保持现有业务与 Key 稳定 |
 | Step 23 | `widgets` / 液态玻璃 / 发布 | `LiquidGlass` 恢复实时模糊并将填充透明度降至亮色 0.58/0.34、暗色 0.50/0.26；版本号升至 `1.2.2+1033`，F-Droid 配方与 Fastlane 1033 日志随版本同步，CI 自动发布 `v1.2.2` | 让液态玻璃效果真实可见，同时将 F-Droid 提交准备随 1.2.2 一并进入正式发布 |
+| Step 24 | Cloudflare R2 / 官网下载 | 创建 `latch-downloads` Bucket 并上传 v1.2.2 APK 与校验文件；绑定 `dl.latchapp.top` 自定义域名并配置 `/downloads/*` 边缘缓存；官网下载按钮切换到 R2 域名 | 避免所有用户从单台美国源站直连下载，利用 Cloudflare 边缘缓存与 IPv4/IPv6 双栈改善下载体验 |
 
 ---
 
