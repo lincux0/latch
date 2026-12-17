@@ -1,7 +1,7 @@
 {
-  "version": "1.2.4",
-  "versionCode": 1035,
-  "apkUrl": "https://dl.latchapp.top/downloads/app-release.apk?v=1.2.4",
-  "sha256": "ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94",
-  "notes": "检查更新弹窗新增明确提示：从官网更新会绕过 F-Droid 更新检查，F-Droid 用户建议通过 F-Droid 客户端更新；取消与继续按钮同等易点，仅在明确选择“仍从官网更新”后下载并安装。"
+  "version": "1.2.5",
+  "versionCode": 1036,
+  "apkUrl": "https://dl.latchapp.top/downloads/app-release.apk?v=1.2.5",
+  "sha256": "c44ec76e4ceb3fe8c0cee93963f20a50b571316affcdd184ec841c510b1d2de3",
+  "notes": "安全与隐私：加固 sed/perl/awk 命令风险识别，应用内更新强制校验 64 位 SHA-256，公网 IP 属地查询改为默认关闭；稳定性：监控断线自动重订阅并支持重试，SSH 待连接可取消，Agent 审批按提示类型发送正确载荷，修复 OpenCode CLI 回退并清理无响应 PTY。"
 }

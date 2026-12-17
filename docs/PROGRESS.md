@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 27`（v1.2.4 已发布；F-Droid MR !62769 待 2027-06-15 后重提；AtomGit 国内镜像仓库与 Release 已配置，官网双入口已上线）
+- **当前所处阶段**：`Step 30`（v1.2.5 已发布；P1/P2 审查修复已合入；F-Droid MR !62769 待 2027-06-15 后重提；AtomGit 国内镜像仓库与 Release 已配置，官网双入口已上线）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -400,6 +400,15 @@
 
 ---
 
+## Step 30：P1/P2 审查修复发布（v1.2.5）与官网/R2 同步
+
+- [x] **审查修复内容**：合入 P1/P2 审查修复与 4.3 工程安全硬化——`sed`/`perl`/`awk` 命令风险识别加固、应用内更新强制 64 位 SHA-256 校验、主机公网 IP 属地查询改为默认关闭的隐私开关、监控流断线重订阅与重试、内存详情同时采集 CPU/内存 Top 进程、SSH 待连接可取消与无响应 Agent PTY 回收、OpenCode CLI 探测回退与只读 SQLite/zstd/tmux 加固、Agent 审批按提示类型发送载荷、删除主机清理 `AgentLastViewedStore`、Android `allowBackup="false"` 与敏感页面 `FLAG_SECURE`、PR 临时签名证书校验与 Release 防静默覆盖、固定 `cargo-ndk 4.1.2`。
+- [x] **本地验证**：`flutter analyze --no-pub` 无问题；`flutter test --no-pub` 152 项全绿；`cargo test --manifest-path rust/Cargo.toml --locked` 86 项全绿；`cargo check --locked` 通过；`test/core/fdroid_metadata_test.dart` 与 `test/core/app_info_test.dart` 通过。
+- [x] **v1.2.5 正式发布**：`pubspec.yaml` 升级为 `1.2.5+1036`、`AppInfo` fallback 同步为 `1.2.5`（Commit `18d3233`）；Fastlane `1036` 中英文更新日志同步，F-Droid 配方版本同步为 `1.2.5/1036`、`commit` 指向完整 64 位发布提交 `18d32335b13ca56ddb14d4d136703f615dc0ad885c5aaaad450634c86c6c1330`；推送 `master` 触发 CI Run `50055628317` 全绿，解析 `1.2.5 (versionCode 1036)`、选择 `production` 渠道、`aapt`/`apksigner` 校验通过；Android 16 / API 36 模拟器烟雾测试通过；自动创建 Release `v1.2.5`，APK `24,737,684` 字节、SHA-256 `c44ec76e4ceb3fe8c0cee93963f20a50b571316affcdd184ec841c510b1d2de3`；Tag `v1.2.5` 指向 `18d3233`。
+- [x] **官网/R2 同步**：上传 v1.2.5 APK 与 `.sha256` 至 R2 并核对公网完整下载 SHA-256 与大小；本机 `/var/www/latchapp.top/downloads/` 同步备份；中英文官网切换 `?v=1.2.5` 与 AtomGit `/v1.2.5/` 链接；`website/version.json` 更新为 `1.2.5/1036` 并部署，公网返回 200 且内容校验一致。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -472,6 +481,7 @@
 | Step 25 | 发布 / 官网 | 升级 `1.2.3+1034`（Commit `c78621f`，CI Run `50011540509`），Release/R2/本机备份与 `website/version.json` 同步；APK `24,626,912` 字节、SHA-256 `74d4c98f594339ae1e06b593762c6748cb9c9c421b4aedb5caeba61606f7583d` | 发布 1.2.3 并让应用内检查更新具备线上清单 |
 | Step 26 | `settings` / 发布 | 更新弹窗新增“绕过 F-Droid 更新检查”明确提示与“暂不更新/仍从官网更新”等高按钮；升级 `1.2.4+1035`（Commit `2be5511`，CI Run `50024062185`），APK `24,626,912` 字节、SHA-256 `ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94`；同步 Release/R2/官网/`version.json` | 满足 F-Droid 自更新显式同意政策（策略 A），并保持单 APK 可复现构建 |
 | Step 27 | AtomGit / 官网下载 | 创建 AtomGit 公开镜像仓库与 `v1.2.4` Release 附件，匿名直链校验通过；中文官网主按钮切换为 AtomGit 国内镜像，官方主源保留 Cloudflare R2/GitHub，`version.json` 仍指向 R2 | 为国内用户提供免费直连下载镜像，同时保持官方主源与更新清单稳定 |
+| Step 30 | 发布 / 修复 | 合入 P1/P2 审查修复（隐私/更新/监控/Agent/CI/Android 加固）；升级 `1.2.5+1036`（Commit `18d3233`，CI Run `50055628317`），APK `24,737,684` 字节、SHA-256 `c44ec76e4ceb3fe8c0cee93963f20a50b571316affcdd184ec841c510b1d2de3`；同步 Release/R2/官网/`version.json` | 修复审查发现的安全、隐私与可靠性问题并发布 1.2.5 |
 | Step 28 | P1 审查修复（隐私 / 更新 / 监控 / 风控） | 主机地区查询改为默认关闭且过滤非公网 IP 并补齐隐私披露；应用内更新强制 64 位 SHA-256（后台线程校验、失败清理缓存重下与下载期禁止返回键关闭）；监控流断线重连后自动重建并支持手动重试；Rust 风控加固 `sed`/`perl`/`awk` 绕过检测（Rust 84/84、Flutter 150/150 全绿） | 修复独立代码审查识别的 4 项 P1 隐私、安全与可靠性缺陷 |
 | Step 29 | P2 修复与 4.3 工程安全硬化 | 修复 OpenCode Python 探测阻断 `opencode session list` 回退、监控内存详情进程按 CPU 截断、`SessionActor` 连接挂起阻塞断开与 `detach_agent` 无响应 PTY 残留、外部 PR 临时证书校验失败、Agent 审批按提示类型/菜单发送载荷；同步落实 SQLite `?mode=ro`、zstd 子进程回收、`tmux set-option` 清理、`cargo-ndk 4.1.2` 固定与 Release 防静默覆盖、`MainActivity` 捕获顺序与表单临时 `FLAG_SECURE`、`allowBackup="false"`、`HostCard.busy` 及删除主机清理 `AgentLastViewedStore`（Rust 86/86、Flutter 152/152 全绿） | 关闭审查报告全部 5 项 P2 与 4.3 非破坏性工程/安全硬化项 |
 
