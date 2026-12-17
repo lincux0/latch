@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf1df">
+  <meta name="description" content="Latch 是为 Android 打造的 VPS 管理工具。在手机上实时监控服务器、通过 SSH 执行命令，接续远程 CLI Agent 会话。">
+  <title>Latch — 把服务器装进口袋</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/latch.svg">
+  <link rel="preload" as="image" href="./assets/mountains.webp">
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script src="./site.js?v=3" defer></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <defs>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v15m-6-6 6 6 6-6"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13A9.1 9.1 0 0 1 11 3a9.1 9.1 0 1 0 10 10Z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 4 5.5 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.5-4-9s1.4-6.5 4-9Z"/></symbol>
+      <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.57.1.78-.25.78-.55v-2.14c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.16.08 1.77 1.18 1.77 1.18 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.76 0c2.19-1.49 3.15-1.18 3.15-1.18.63 1.58.24 2.75.12 3.04.73.8 1.18 1.83 1.18 3.09 0 4.42-2.7 5.39-5.26 5.67.41.36.78 1.06.78 2.14v3.16c0 .3.21.66.79.55A11.5 11.5 0 0 0 12 .7Z"/></symbol>
+      <symbol id="i-android" viewBox="0 0 24 24"><path d="m5.3 4.5 2 3.3m11.4-3.3-2 3.3"/><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M1 17.8a11 11 0 0 1 22 0Zm6-4.2a1 1 0 1 0 0-2 1 1 0 0 0 0 2m10 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m10 8.5 5 3.5-5 3.5z" fill="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+      <symbol id="i-console" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 15.5A9.5 9.5 0 0 0 12 2.8C6.4 2.8 2.5 6.7 2.5 11.7a8 8 0 0 0 2.2 5.7L4 21.2l4.7-1.3a10.1 10.1 0 0 0 11.3-4.4Z"/><path d="M8 12h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.6"/></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+      <symbol id="i-memory" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M3 15h18M7 10v1m5-1v1m5-1v1M7 18v2m5-2v2m5-2v2"/></symbol>
+      <symbol id="i-disk" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></symbol>
+      <symbol id="i-network" viewBox="0 0 24 24"><path d="M7 20V4L3 8m4-4 4 4m6-4v16l-4-4m4 4 4-4"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7m1-13v6h-6"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 3 6v6c0 4 5 8 9 10 4-2 9-6 9-10V6zM8 12l3 3 5-6"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+      <symbol id="i-bars" viewBox="0 0 24 24"><path d="M3 19v-2m5 2v-6m5 6V9m5 10V5" stroke-width="3.2"/></symbol>
+      <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19h.1" stroke-width="2.5"/></symbol>
+      <symbol id="i-battery" viewBox="0 0 24 24"><rect x="1" y="6" width="19" height="12" rx="3"/><path d="M23 10v4"/><rect x="4" y="9" width="13" height="6" rx=".7" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    </defs>
+  </svg>
+  <a class="skip" href="#features">跳至产品功能</a>
+  <main>
+    <section id="top" class="hero" aria-labelledby="headline">
+      <div class="panorama" aria-hidden="true"><div class="hills"></div><div class="mist"></div><div class="moonlight"></div></div>
+      <header class="wrap mast">
+        <a class="brand" href="#top"><img width="54" height="54" src="./assets/latch.svg" alt="">Latch</a>
+        <nav id="nav" aria-label="站内导航">
+          <a href="#features">产品功能</a>
+          <a href="#security">安全设计</a>
+          <a href="#faq">常见问题</a>
+        </nav>
+        <div class="tools">
+          <a class="icon-btn lang" href="./en/" hreflang="en" aria-label="切换到英语" title="English"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg></a>
+          <button id="theme" class="icon-btn" aria-label="切换夜间模式" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+          <a class="github" href="https://github.com/lincux0/latch" aria-label="前往 Latch GitHub 仓库"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <button id="menu" class="icon-btn" aria-label="导航菜单" aria-controls="nav" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
+      </header>
+      <div class="wrap stage">
+        <div class="pitch">
+          <a class="release" href="https://github.com/lincux0/latch/releases/latest"><span class="status"></span> Latch for Android <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <h1 id="headline">把服务器<br><em>装进口袋<span>。</span></em></h1>
+          <p>在手机上监控 VPS、执行 SSH 命令，<br>随时接续远程 AI 编程会话。</p>
+          <div class="actions">
+            <a class="primary" href="#download"><svg class="icon" aria-hidden="true"><use href="#i-android"/></svg> 下载 Android 版</a>
+            <a class="demo" href="#features"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg> 功能演示</a>
+          </div>
+        </div>
+        <div class="device-stage">
+          <div class="floating">
+            <div class="phone" role="group" aria-label="Latch 交互预览，全部为示例数据">
+              <div class="display">
+                <div class="status-bar">9:41 <span><svg class="icon" aria-hidden="true"><use href="#i-bars"/></svg><svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg><svg class="icon" aria-hidden="true"><use href="#i-battery"/></svg></span></div>
+                <div class="host"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg><div>Tokyo-01<small>root@192.0.2.10</small></div><span class="online"><b></b>已连接</span></div>
+                <div class="phone-pages">
+                  <div class="mini monitor" data-screen="0">
+                    <div class="uptime">运行 28 天 6 小时<span>刚刚更新</span></div>
+                    <div class="metrics">
+                      <div class="meter mint">
+                        <div><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg>CPU / 负载</div><strong>24.6<small>%</small></strong>
+                        <svg data-graph="0" viewBox="0 0 140 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+                      </div>
+                      <div class="meter blue">
+                        <div><svg class="icon" aria-hidden="true"><use href="#i-memory"/></svg>内存 / Swap</div><strong>58.2<small>%</small></strong>
+                        <svg data-graph="1" viewBox="0 0 140 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+                      </div>
+                      <div class="meter gold">
+                        <div><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>磁盘</div><strong>36.8<small>%</small></strong>
+                        <svg data-graph="2" viewBox="0 0 140 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+                      </div>
+                      <div class="meter purple">
+                        <div><svg class="icon" aria-hidden="true"><use href="#i-network"/></svg>网络吞吐</div><strong>8.42<small> MB/s</small></strong>
+                        <svg data-graph="3" viewBox="0 0 140 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+                      </div>
+                    </div>
+                    <div class="services">
+                      <strong>关键服务 <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></strong>
+                      <div><span><b></b>Nginx</span><span><b></b>Docker</span><span><b></b>SSH</span><span><b></b>Redis</span><span><b></b>MySQL</span></div>
+                    </div>
+                  </div>
+                  <div hidden class="mini terminal" data-screen="1">
+                    <h3>命令台</h3>
+                    <div class="code"><strong>$ uptime</strong><p>up 28 days, 6:12, 1 user<br>load average: 0.24, 0.18, 0.16</p><small>✓ 已完成 · 68 ms</small></div>
+                    <div class="code"><strong>$ df -h /</strong><p>Size　 Used　 Avail　 Use%<br> 80G　 29G　 51G　 37%</p><small>✓ 已完成 · 42 ms</small></div>
+                    <div class="input">输入命令… <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></div>
+                  </div>
+                  <div hidden class="mini agent" data-screen="2">
+                    <h3>Claude Code</h3>
+                    <small>网站性能优化 · tmux</small>
+                    <div class="bubble">看一下首页加载慢的原因。</div>
+                    <strong>Claude Code</strong>
+                    <p>首屏图片体积偏大。我已生成 WebP 版本，可以先在预览环境对比加载速度。</p>
+                    <div class="code">+ assets/hero.webp<br>~ index.html</div>
+                    <div class="input">输入指令或消息… <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></div>
+                  </div>
+                </div>
+                <div class="dock" role="group" aria-label="切换手机预览">
+                  <button data-switch="0" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg>监控</button>
+                  <button data-switch="1" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-console"/></svg>命令台</button>
+                  <button data-switch="2" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>Agent</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <a class="descend" href="#features" aria-label="向下浏览"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></a>
+    </section>
+
+    <section class="wrap features section" id="features" aria-labelledby="features-title">
+      <div class="intro">
+        <div class="eyebrow">产品功能</div>
+        <h2 id="features-title">一台手机，<br>三种运维方式。</h2>
+        <div class="choices" role="group" aria-label="功能演示">
+          <button data-switch="0" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg><span>实时监控<span class="detail"><span>追踪 CPU、内存、磁盘和网络趋势，快速定位占用资源的进程。</span></span></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+          <button data-switch="1" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-console"/></svg><span>SSH 命令台<span class="detail"><span>按命令查看输出和耗时。遇到需要深入分析的结果，可以转交给 Agent。</span></span></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+          <button data-switch="2" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>CLI Agent<span class="detail"><span>通过 tmux 接续远程编程会话，跟进工作进度，处理待确认的操作。</span></span></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+        </div>
+      </div>
+      <div class="showcase">
+        <div class="panel">
+          <div class="panel-head"><span class="status"></span> Tokyo-01 <small>交互演示 · 示例数据</small></div>
+          <div class="panel-body" data-screen="0">
+            <div class="readout"><span>CPU 使用率</span><strong id="cpu">24.6<small>%</small></strong></div>
+            <svg data-graph="4" class="graph" viewBox="0 0 480 130" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="time"><span>60 秒前</span><span>现在</span></div>
+            <div class="process"><strong>进程</strong><strong>内存</strong><strong>CPU</strong>
+              <span>nginx</span><span>124 MB</span><span>12.1%</span>
+              <span>node</span><span>368 MB</span><span>6.4%</span>
+              <span>redis-server</span><span>42 MB</span><span>3.8%</span>
+            </div>
+          </div>
+          <div class="panel-body" data-screen="1" hidden>
+            <h3>检查磁盘用量</h3>
+            <div class="code"><strong>$ df -h /</strong>
+              <div><p>Filesystem　Size　Used　Avail　Use%<br>/dev/vda1　 80G　 29G　 51G　 37%</p><small>✓ 退出码 0 · 42 ms</small></div>
+            </div>
+            <button class="panel-action" id="handoff">转交 Agent <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+          </div>
+          <div class="panel-body" data-screen="2" hidden>
+            <h3>Claude Code <small>· tmux</small></h3>
+            <div class="bubble">帮我分析一下磁盘用量。</div>
+            <strong>Claude Code</strong>
+            <p>根分区还有 51 GB 可用空间，目前使用了 37%。如果想跟踪增长趋势，可以从日志目录开始。</p>
+            <button class="panel-action" id="restart"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg> 返回监控</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="security" id="security" aria-labelledby="security-title">
+      <div class="wrap section">
+        <div class="scanner" aria-hidden="true">
+          <svg viewBox="0 0 360 360" fill="none">
+            <circle cx="180" cy="180" r="160" stroke="currentColor" opacity=".2"/>
+            <circle class="ticks" cx="180" cy="180" r="147" stroke="currentColor" opacity=".6" stroke-width="6" stroke-dasharray="1 9.26"/>
+            <g stroke="currentColor" stroke-width="4.5" stroke-linecap="round">
+              <path d="M180 156c-12 0-22 10-22 23 0 32-6 53-25 77m69-75c0-10-4-17-10-21m-2 111c15-32 18-44 21-63"/>
+              <path d="M180 176c1 50-10 75-22 90m-39-27c12-19 19-35 19-62a42 42 0 0 1 84 0m0 15c-1 20-4 36-8 51"/>
+              <path d="M102 222c10-18 15-25 15-46a63 63 0 0 1 126 0c0 26-3 47-10 65m-61 35 7-12m15-63c0 10-4 28-10 43"/>
+              <path d="M88 202c5-7 9-18 9-29 0-46 36-81 83-81 47 0 84 36 84 83 0 13 0 26-3 37M93 131c-4 3-10 17-11 21m29-45a102 102 0 0 1 132-7m16 17c12 14 19 33 20 51"/>
+            </g>
+          </svg>
+          <div class="scan"></div>
+        </div>
+        <div class="intro">
+          <div class="eyebrow">安全设计</div>
+          <h2 id="security-title">从连接到执行，<br>关键操作由你确认。</h2>
+          <dl>
+            <dt><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>主机指纹核验</dt>
+            <dd>首次连接前确认 SHA-256 指纹。已知主机指纹发生变化时，Latch 会阻止连接。</dd>
+            <dt><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>凭证安全存储</dt>
+            <dd>密码和私钥保存在系统安全存储中，连接读取前通过生物识别或锁屏凭据验证身份。</dd>
+            <dt><svg class="icon" aria-hidden="true"><use href="#i-console"/></svg>命令分级确认</dt>
+            <dd>按命令风险提示确认。识别为高危的操作，需要滑动确认或通过生物识别才能执行。</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section faq" id="faq" aria-labelledby="faq-title">
+      <div class="intro"><div class="eyebrow">常见问题</div><h2 id="faq-title">开始之前。</h2></div>
+      <div>
+        <details><summary>支持哪些设备？<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>当前提供 Android 7.0 及以上、ARM64 架构的 APK。暂未提供 iOS 安装包。</p></details>
+        <details><summary>需要在 VPS 上安装额外的软件吗？<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>监控和命令台使用 SSH 连接 Linux 主机，无需安装 Latch 服务端。监控依赖 Linux 系统工具，Agent 会话还需要 tmux 和对应的 CLI。</p></details>
+        <details><summary>可以接入哪些 AI 编程助手？<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>支持 OpenCode、Claude Code、Codex 和 Antigravity。请先在远程主机上安装并登录对应的 CLI。部分会话发现功能依赖 Python 3、SQLite 或 zstd。</p></details>
+        <details><summary>切到后台后还能保持连接吗？<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>有活跃连接时，Latch 会尝试通过 Android 前台服务保持连接。系统限时、省电策略和网络变化都可能造成中断。持续采样会增加耗电。</p></details>
+        <details><summary>如何下载并核对安装包？<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>从 <a href="https://github.com/lincux0/latch/releases/latest">GitHub Releases</a> 下载最新正式版（当前为 <code>v1.2.0</code>）的 app-release.apk 和 app-release.apk.sha256。安装前请核对文件摘要与签名证书。</p></details>
+      </div>
+    </section>
+
+    <footer id="download">
+      <div class="wrap">
+        <h2>带上 Latch，随时出发。</h2>
+        <p>Android 7.0+　·　ARM64　·　APK</p>
+        <div class="actions">
+          <a class="primary" href="https://github.com/lincux0/latch/releases/latest/download/app-release.apk"><svg class="icon" aria-hidden="true"><use href="#i-android"/></svg> 下载 APK</a>
+          <a class="text-link" href="https://github.com/lincux0/latch/releases/latest">发布说明 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="text-link" href="https://github.com/lincux0/latch/releases/latest/download/app-release.apk.sha256">SHA-256 <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></a>
+        </div>
+        <small>开源项目 · Apache-2.0 许可 · 当前版本 v1.2.0</small>
+        <div class="end">
+          <a class="brand" href="#top"><img width="54" height="54" src="./assets/latch.svg" alt="">Latch</a>
+          <a href="https://github.com/lincux0/latch"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a href="#top">回到顶部 ↑</a>
+        </div>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

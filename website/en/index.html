@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf1df">
+  <meta name="description" content="Latch is a VPS operations app for Android. Monitor servers in real time, run SSH commands, and resume remote CLI Agent sessions from your phone.">
+  <title>Latch — Your servers, in your pocket</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/latch.svg">
+  <link rel="preload" as="image" href="../assets/mountains.webp">
+  <link rel="stylesheet" href="../style.css?v=3">
+  <script src="../site.js?v=3" defer></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <defs>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v15m-6-6 6 6 6-6"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13A9.1 9.1 0 0 1 11 3a9.1 9.1 0 1 0 10 10Z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 4 5.5 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.5-4-9s1.4-6.5 4-9Z"/></symbol>
+      <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.57.1.78-.25.78-.55v-2.14c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.16.08 1.77 1.18 1.77 1.18 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.76 0c2.19-1.49 3.15-1.18 3.15-1.18.63 1.58.24 2.75.12 3.04.73.8 1.18 1.83 1.18 3.09 0 4.42-2.7 5.39-5.26 5.67.41.36.78 1.06.78 2.14v3.16c0 .3.21.66.79.55A11.5 11.5 0 0 0 12 .7Z"/></symbol>
+      <symbol id="i-android" viewBox="0 0 24 24"><path d="m5.3 4.5 2 3.3m11.4-3.3-2 3.3"/><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M1 17.8a11 11 0 0 1 22 0Zm6-4.2a1 1 0 1 0 0-2 1 1 0 0 0 0 2m10 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m10 8.5 5 3.5-5 3.5z" fill="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+      <symbol id="i-console" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 15.5A9.5 9.5 0 0 0 12 2.8C6.4 2.8 2.5 6.7 2.5 11.7a8 8 0 0 0 2.2 5.7L4 21.2l4.7-1.3a10.1 10.1 0 0 0 11.3-4.4Z"/><path d="M8 12h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.6"/></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+      <symbol id="i-memory" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M3 15h18M7 10v1m5-1v1m5-1v1M7 18v2m5-2v2m5-2v2"/></symbol>
+      <symbol id="i-disk" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></symbol>
+      <symbol id="i-network" viewBox="0 0 24 24"><path d="M7 20V4L3 8m4-4 4 4m6-4v16l-4-4m4 4 4-4"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7m1-13v6h-6"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 3 6v6c0 4 5 8 9 10 4-2 9-6 9-10V6zM8 12l3 3 5-6"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+      <symbol id="i-bars" viewBox="0 0 24 24"><path d="M3 19v-2m5 2v-6m5 6V9m5 10V5" stroke-width="3.2"/></symbol>
+      <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19h.1" stroke-width="2.5"/></symbol>
+      <symbol id="i-battery" viewBox="0 0 24 24"><rect x="1" y="6" width="19" height="12" rx="3"/><path d="M23 10v4"/><rect x="4" y="9" width="13" height="6" rx=".7" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    </defs>
+  </svg>
+  <a class="skip" href="#features">Skip to features</a>
+  <main>
+    <section id="top" class="hero" aria-labelledby="headline">
+      <div class="panorama" aria-hidden="true"><div class="hills"></div><div class="mist"></div><div class="moonlight"></div></div>
+      <header class="wrap mast">
+        <a class="brand" href="#top"><img width="54" height="54" src="../assets/latch.svg" alt="">Latch</a>
+        <nav id="nav" aria-label="Site navigation">
+          <a href="#features">Features</a>
+          <a href="#security">Security</a>
+          <a href="#faq">FAQ</a>
+          <a href="../" hreflang="zh-CN">中文</a>
+        </nav>
+        <div class="tools">
+          <a class="icon-btn lang" href="../" hreflang="zh-CN" aria-label="Switch to Chinese" title="中文"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg></a>
+          <button id="theme" class="icon-btn" aria-label="Toggle dark mode" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+          <a class="github" href="https://github.com/lincux0/latch" aria-label="Open the Latch GitHub repository"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <button id="menu" class="icon-btn" aria-label="Navigation menu" aria-controls="nav" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
+      </header>
+      <div class="wrap stage">
+        <div class="pitch">
+          <a class="release" href="https://github.com/lincux0/latch/releases/latest"><span class="status"></span> Latch for Android <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <h1 id="headline">Your servers,<br><em>in your pocket<span>.</span></em></h1>
+          <p>Monitor your VPS and run SSH commands<br>from your phone, and resume remote AI coding sessions anytime.</p>
+          <div class="actions">
+            <a class="primary" href="#download"><svg class="icon" aria-hidden="true"><use href="#i-android"/></svg> Download for Android</a>
+            <a class="demo" href="#features"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg> Feature demo</a>
+          </div>
+        </div>
+        <div class="device-stage">
+          <div class="floating">
+            <div class="phone" role="group" aria-label="Latch interactive preview with sample data">
+              <div class="display">
+                <div class="status-bar">9:41 <span><svg class="icon" aria-hidden="true"><use href="#i-bars"/></svg><svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg><svg class="icon" aria-hidden="true"><use href="#i-battery"/></svg></span></div>
+                <div class="host"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg><div>Tokyo-01<small>root@192.0.2.10</small></div><span class="online"><b></b>Connected</span></div>
+                <div class="phone-pages">
+                  <div class="mini monitor" data-screen="0">
+                    <div class="uptime">Uptime 28d 6h<span>Updated just now</span></div>
+                    <div class="metrics">
+                      <div class="meter mint">
+                        <div><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg>CPU / Load</div><strong>24.6<small>%</small></strong>
+                        <svg data-graph="0" viewBox="0 0 140 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+                      </div>
+                      <div class="meter blue">
+                        <div><svg class="icon" aria-hidden="true"><use href="#i-memory"/></svg>Memory / Swap</div><strong>58.2<small>%</small></strong>
+                        <svg data-graph="1" viewBox="0 0 140 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+                      </div>
+                      <div class="meter gold">
+                        <div><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Disk</div><strong>36.8<small>%</small></strong>
+                        <svg data-graph="2" viewBox="0 0 140 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+                      </div>
+                      <div class="meter purple">
+                        <div><svg class="icon" aria-hidden="true"><use href="#i-network"/></svg>Network</div><strong>8.42<small> MB/s</small></strong>
+                        <svg data-graph="3" viewBox="0 0 140 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+                      </div>
+                    </div>
+                    <div class="services">
+                      <strong>Key services <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></strong>
+                      <div><span><b></b>Nginx</span><span><b></b>Docker</span><span><b></b>SSH</span><span><b></b>Redis</span><span><b></b>MySQL</span></div>
+                    </div>
+                  </div>
+                  <div hidden class="mini terminal" data-screen="1">
+                    <h3>Command deck</h3>
+                    <div class="code"><strong>$ uptime</strong><p>up 28 days, 6:12, 1 user<br>load average: 0.24, 0.18, 0.16</p><small>✓ Done · 68 ms</small></div>
+                    <div class="code"><strong>$ df -h /</strong><p>Size　 Used　 Avail　 Use%<br> 80G　 29G　 51G　 37%</p><small>✓ Done · 42 ms</small></div>
+                    <div class="input">Type a command… <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></div>
+                  </div>
+                  <div hidden class="mini agent" data-screen="2">
+                    <h3>Claude Code</h3>
+                    <small>Website performance · tmux</small>
+                    <div class="bubble">Why is the homepage loading so slowly?</div>
+                    <strong>Claude Code</strong>
+                    <p>The hero images are too large. I generated WebP versions; we can compare loading speed in the preview environment.</p>
+                    <div class="code">+ assets/hero.webp<br>~ index.html</div>
+                    <div class="input">Type an instruction or message… <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></div>
+                  </div>
+                </div>
+                <div class="dock" role="group" aria-label="Switch phone preview">
+                  <button data-switch="0" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg>Monitor</button>
+                  <button data-switch="1" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-console"/></svg>Console</button>
+                  <button data-switch="2" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>Agent</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <a class="descend" href="#features" aria-label="Scroll down"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></a>
+    </section>
+
+    <section class="wrap features section" id="features" aria-labelledby="features-title">
+      <div class="intro">
+        <div class="eyebrow">Features</div>
+        <h2 id="features-title">One phone,<br>three ways to operate.</h2>
+        <div class="choices" role="group" aria-label="Feature demo">
+          <button data-switch="0" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg><span>Live monitoring<span class="detail"><span>Track CPU, memory, disk, and network trends and quickly find resource-heavy processes.</span></span></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+          <button data-switch="1" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-console"/></svg><span>SSH console<span class="detail"><span>Review output and timing per command, and hand results to an Agent when deeper analysis is needed.</span></span></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+          <button data-switch="2" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>CLI Agent<span class="detail"><span>Resume remote coding sessions over tmux, follow progress, and handle pending approvals.</span></span></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+        </div>
+      </div>
+      <div class="showcase">
+        <div class="panel">
+          <div class="panel-head"><span class="status"></span> Tokyo-01 <small>Interactive demo · Sample data</small></div>
+          <div class="panel-body" data-screen="0">
+            <div class="readout"><span>CPU usage</span><strong id="cpu">24.6<small>%</small></strong></div>
+            <svg data-graph="4" class="graph" viewBox="0 0 480 130" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="time"><span>60s ago</span><span>Now</span></div>
+            <div class="process"><strong>Process</strong><strong>Memory</strong><strong>CPU</strong>
+              <span>nginx</span><span>124 MB</span><span>12.1%</span>
+              <span>node</span><span>368 MB</span><span>6.4%</span>
+              <span>redis-server</span><span>42 MB</span><span>3.8%</span>
+            </div>
+          </div>
+          <div class="panel-body" data-screen="1" hidden>
+            <h3>Check disk usage</h3>
+            <div class="code"><strong>$ df -h /</strong>
+              <div><p>Filesystem　Size　Used　Avail　Use%<br>/dev/vda1　 80G　 29G　 51G　 37%</p><small>✓ Exit code 0 · 42 ms</small></div>
+            </div>
+            <button class="panel-action" id="handoff">Hand off to Agent <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+          </div>
+          <div class="panel-body" data-screen="2" hidden>
+            <h3>Claude Code <small>· tmux</small></h3>
+            <div class="bubble">Help me analyze disk usage.</div>
+            <strong>Claude Code</strong>
+            <p>The root volume has 51 GB free and is 37% used. To track growth, start with the log directories.</p>
+            <button class="panel-action" id="restart"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg> Back to monitoring</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="security" id="security" aria-labelledby="security-title">
+      <div class="wrap section">
+        <div class="scanner" aria-hidden="true">
+          <svg viewBox="0 0 360 360" fill="none">
+            <circle cx="180" cy="180" r="160" stroke="currentColor" opacity=".2"/>
+            <circle class="ticks" cx="180" cy="180" r="147" stroke="currentColor" opacity=".6" stroke-width="6" stroke-dasharray="1 9.26"/>
+            <g stroke="currentColor" stroke-width="4.5" stroke-linecap="round">
+              <path d="M180 156c-12 0-22 10-22 23 0 32-6 53-25 77m69-75c0-10-4-17-10-21m-2 111c15-32 18-44 21-63"/>
+              <path d="M180 176c1 50-10 75-22 90m-39-27c12-19 19-35 19-62a42 42 0 0 1 84 0m0 15c-1 20-4 36-8 51"/>
+              <path d="M102 222c10-18 15-25 15-46a63 63 0 0 1 126 0c0 26-3 47-10 65m-61 35 7-12m15-63c0 10-4 28-10 43"/>
+              <path d="M88 202c5-7 9-18 9-29 0-46 36-81 83-81 47 0 84 36 84 83 0 13 0 26-3 37M93 131c-4 3-10 17-11 21m29-45a102 102 0 0 1 132-7m16 17c12 14 19 33 20 51"/>
+            </g>
+          </svg>
+          <div class="scan"></div>
+        </div>
+        <div class="intro">
+          <div class="eyebrow">Security</div>
+          <h2 id="security-title">From connection to execution,<br>you stay in control.</h2>
+          <dl>
+            <dt><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Host key verification</dt>
+            <dd>Verify the SHA-256 fingerprint before the first connection. If a known host key changes, Latch blocks the connection.</dd>
+            <dt><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Secure credential storage</dt>
+            <dd>Passwords and private keys stay in system secure storage and are only read after biometric or device-lock authentication.</dd>
+            <dt><svg class="icon" aria-hidden="true"><use href="#i-console"/></svg>Risk-aware confirmations</dt>
+            <dd>Commands are classified by risk; high-risk operations require slide-to-confirm or biometric approval.</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section faq" id="faq" aria-labelledby="faq-title">
+      <div class="intro"><div class="eyebrow">FAQ</div><h2 id="faq-title">Before you start.</h2></div>
+      <div>
+        <details><summary>Which devices are supported?<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>Latch is available as an APK for Android 7.0+ on arm64-v8a. An iOS build is not available yet.</p></details>
+        <details><summary>Do I need to install anything on my VPS?<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>Monitoring and the command console connect over SSH to Linux hosts and require no Latch server agent. Monitoring relies on standard Linux tools; Agent sessions also need tmux and the corresponding CLI.</p></details>
+        <details><summary>Which AI coding assistants are supported?<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>OpenCode, Claude Code, Codex, and Antigravity. Install and sign in to the CLI on the remote host first. Some session discovery features depend on Python 3, SQLite, or zstd.</p></details>
+        <details><summary>Can connections stay alive in the background?<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>With active connections, Latch tries to keep them alive through an Android foreground service. System limits, battery optimizations, and network changes can still interrupt them. Continuous polling increases battery usage.</p></details>
+        <details><summary>How do I download and verify the APK?<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>Download the latest official release (currently <code>v1.2.0</code>) — app-release.apk and app-release.apk.sha256 — from <a href="https://github.com/lincux0/latch/releases/latest">GitHub Releases</a>. Verify the checksum and signing certificate before installing.</p></details>
+      </div>
+    </section>
+
+    <footer id="download">
+      <div class="wrap">
+        <h2>Take Latch wherever you go.</h2>
+        <p>Android 7.0+　·　ARM64　·　APK</p>
+        <div class="actions">
+          <a class="primary" href="https://github.com/lincux0/latch/releases/latest/download/app-release.apk"><svg class="icon" aria-hidden="true"><use href="#i-android"/></svg> Download APK</a>
+          <a class="text-link" href="https://github.com/lincux0/latch/releases/latest">Release notes <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="text-link" href="https://github.com/lincux0/latch/releases/latest/download/app-release.apk.sha256">SHA-256 <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></a>
+        </div>
+        <small>Open source · Apache-2.0 · Current version v1.2.0</small>
+        <div class="end">
+          <a class="brand" href="#top"><img width="54" height="54" src="../assets/latch.svg" alt="">Latch</a>
+          <a href="https://github.com/lincux0/latch"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a href="../" hreflang="zh-CN">中文</a>
+          <a href="#top">Back to top ↑</a>
+        </div>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>
