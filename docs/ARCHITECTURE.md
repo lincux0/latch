@@ -62,7 +62,7 @@ Single SSHv2 connection (russh + ring)
 | 状态与界面 | `flutter_riverpod 3.5.0`、`material_ui 1.1.0`、`fl_chart 1.3.2` |
 | 安全与系统 | `flutter_secure_storage 11.2.0`、`local_auth 3.0.3` |
 | FFI | `flutter_rust_bridge 2.13.0`（codegen 同版本） |
-| Rust 核心 | Rust stable（建议 1.100.0）、`tokio 1.54.2`、`russh 0.66.1`、`vt100 0.18.1`、`zeroize 1.9.2`、`dashmap 6.2.1` |
+| Rust 核心 | Rust 1.100.0（`rust-toolchain.toml` 固定）、`tokio 1.54.2`、`russh 0.66.1`、`vt100 0.18.1`、`zeroize 1.9.2`、`dashmap 6.2.1` |
 | Android 构建 | AGP 9.3.1、Gradle 9.5.0、Kotlin 2.4.20、JDK 17、compile/target SDK 36、minSdk 24、NDK r28c（`28.2.13676358`） |
 | 主题 | 默认跟随系统明暗；提供 OLED 深色（`#0B0F14`）与高对比亮色主题，采用 FlClash 风格四级填充层级（见 `UI_SPEC.md`） |
 

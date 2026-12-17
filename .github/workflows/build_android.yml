@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  LATCH_RUST_TOOLCHAIN: "1.100.0"
+
 concurrency:
   group: android-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -49,7 +52,7 @@ jobs:
           fi
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
@@ -93,13 +96,16 @@ jobs:
       - name: Resolve version from pubspec.yaml
         id: version
         run: |
-          VERSION_NAME=$(awk '/^version:/ {print $2}' pubspec.yaml | cut -d+ -f1)
-          if [ -z "$VERSION_NAME" ]; then
-            echo "pubspec.yaml version is missing" >&2
+          VERSION_SPEC=$(awk '/^version:/ {print $2}' pubspec.yaml)
+          if [[ ! "$VERSION_SPEC" =~ ^([^+]+)\+([0-9]+)$ ]]; then
+            echo "pubspec.yaml version must use <versionName>+<numeric versionCode>, got: ${VERSION_SPEC:-<missing>}" >&2
             exit 1
           fi
+          VERSION_NAME="${BASH_REMATCH[1]}"
+          VERSION_CODE="${BASH_REMATCH[2]}"
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "Resolved version: $VERSION_NAME"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: $VERSION_NAME (versionCode $VERSION_CODE)"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -119,7 +125,7 @@ jobs:
           echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
       - name: Set up Rust for Android arm64
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: aarch64-linux-android
 
@@ -225,7 +231,8 @@ jobs:
       - name: Build Android arm64 APK
         run: |
           VERSION_NAME="${{ steps.version.outputs.name }}"
-          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          VERSION_CODE="${{ steps.version.outputs.code }}"
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           if [ "${{ steps.signing.outputs.channel }}" = "internal" ]; then
             export LATCH_INTERNAL_BUILD=true
           fi
@@ -238,7 +245,7 @@ jobs:
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
           VERSION_NAME="${{ steps.version.outputs.name }}"
-          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          VERSION_CODE="${{ steps.version.outputs.code }}"
           test -f "$APK"
           ./tool/verify_apk_native_libs.sh "$APK" arm64-v8a
           AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt 2>/dev/null | sort -V | tail -n 1)
@@ -334,7 +341,7 @@ jobs:
           TAG="v${VERSION_NAME}"
           TITLE="Latch Android arm64 · v${VERSION_NAME}"
           NOTES="自动构建自 commit ${GITHUB_SHA}。
-          - Version: ${VERSION_NAME} (versionCode $((1000 + GITHUB_RUN_NUMBER)))
+          - Version: ${VERSION_NAME} (versionCode ${{ steps.version.outputs.code }})
           - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
           - APK: app-release.apk (arm64-v8a, production-signed com.latch.latch)
           - SHA-256: app-release.apk.sha256"

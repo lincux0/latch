@@ -99,9 +99,9 @@ class Rustup {
 
     final res = runCommand("rustup", ['toolchain', 'list']);
 
-    // To list all non-custom toolchains, we need to filter out lines that
-    // don't start with "stable", "beta", or "nightly".
-    final nonCustom = RegExp(r'^(stable|beta|nightly)');
+    // To list all non-custom toolchains, keep official stable/beta/nightly
+    // channels and version-pinned toolchains such as "1.100.0".
+    final nonCustom = RegExp(r'^(stable|beta|nightly|\d+\.\d+(?:\.\d+)?)');
     final lines = res.stdout
         .toString()
         .split('\n')

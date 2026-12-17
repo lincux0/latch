@@ -5,7 +5,7 @@
 ## 开发环境
 
 - Flutter **3.50.3** / Dart **3.14.3**
-- Rust stable（含 `cargo`）
+- Rust **1.100.0**（由根目录 `rust-toolchain.toml` 固定，含 `cargo` / `rustup`）
 - Android 构建（仅云端或具备完整环境时）：JDK 17、Android SDK（compile/target 36）、NDK `28.2.13676358`、`cargo-ndk`、Rust target `aarch64-linux-android`
 - 低配开发机请把 Gradle/APK 构建交给 GitHub Actions，不要依赖本地构建验证。
 
