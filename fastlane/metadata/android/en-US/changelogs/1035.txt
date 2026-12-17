@@ -1,0 +1,2 @@
+- The update dialog now includes an explicit notice that downloading from the official website bypasses F-Droid update checks; F-Droid users are advised to update in the F-Droid client.
+- Decline and continue actions are equally accessible; download and installation start only after explicitly choosing “仍从官网更新” (Update from website).
