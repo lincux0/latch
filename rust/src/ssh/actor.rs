@@ -19,13 +19,14 @@ use crate::agent::{
     build_attach_command, clamp_rows, clamp_virtual_width, spawn_agent_pty, AgentPtyCommand,
 };
 use crate::api::types::{
-    AgentUiEvent, CommandBlockResult, ConnectionState, HostConfig, HostKeyProbe, SystemMetrics,
+    AgentUiEvent, CommandBlockResult, CommandStreamEvent, ConnectionState, HostConfig,
+    HostKeyProbe, SystemMetrics,
 };
 use crate::frb_generated::StreamSink;
 use crate::monitor::{parse_sample, MonitorCalculator, MONITOR_SAMPLE_SCRIPT};
 use crate::security::SecretAuth;
 
-use super::exec::{execute_command, execute_command_until};
+use super::exec::{execute_command, execute_command_until, execute_command_until_stream};
 use super::hostkey::{
     fingerprint_of, host_key_allows_authentication, verify_host_key, HostKeyVerdict,
 };
@@ -170,6 +171,12 @@ pub(crate) enum SessionCommand {
         command: String,
         timeout_secs: u64,
         reply: oneshot::Sender<Result<CommandBlockResult>>,
+    },
+    ExecStream {
+        command: String,
+        timeout_secs: u64,
+        sink: StreamSink<CommandStreamEvent>,
+        reply: oneshot::Sender<Result<()>>,
     },
     SubscribeMonitor {
         subscription_id: String,
@@ -475,6 +482,14 @@ impl SessionActor {
                 reply,
             } => {
                 self.spawn_exec(command, timeout_secs, reply);
+            }
+            SessionCommand::ExecStream {
+                command,
+                timeout_secs,
+                sink,
+                reply,
+            } => {
+                self.spawn_exec_stream(command, timeout_secs, sink, reply);
             }
             SessionCommand::SubscribeMonitor {
                 subscription_id,
@@ -894,6 +909,78 @@ impl SessionActor {
                 });
             }
             let _ = reply.send(result);
+        });
+        self.exec_tasks.push(task);
+    }
+
+    fn spawn_exec_stream(
+        &mut self,
+        command: String,
+        timeout_secs: u64,
+        sink: StreamSink<CommandStreamEvent>,
+        reply: oneshot::Sender<Result<()>>,
+    ) {
+        if !matches!(self.fsm.state(), ConnectionState::Connected) {
+            let _ = sink.add(CommandStreamEvent::Failed(
+                "host is not connected".to_owned(),
+            ));
+            let _ = reply.send(Ok(()));
+            return;
+        }
+        let Some(handle) = self.handle.clone() else {
+            let _ = sink.add(CommandStreamEvent::Failed(
+                "SSH handle is not available".to_owned(),
+            ));
+            let _ = reply.send(Ok(()));
+            return;
+        };
+        let event_tx = self.event_tx.clone();
+        let generation = self.generation;
+        let semaphore = Arc::clone(&self.exec_semaphore);
+        let queue_semaphore = Arc::clone(&self.exec_queue_semaphore);
+        let started = Instant::now();
+        let deadline = started + Duration::from_secs(timeout_secs.clamp(1, 300));
+        let task = tokio::spawn(async move {
+            let _permit =
+                match acquire_exec_slot(semaphore, queue_semaphore, started, deadline).await {
+                    Ok(permit) => permit,
+                    Err(error) => {
+                        let _ = sink.add(CommandStreamEvent::Failed(format!("{error:#}")));
+                        let _ = reply.send(Ok(()));
+                        return;
+                    }
+                };
+            let result = execute_command_until_stream(
+                handle.as_ref(),
+                command,
+                started,
+                deadline,
+                |stderr, data| {
+                    let event = if stderr {
+                        CommandStreamEvent::Stderr(data)
+                    } else {
+                        CommandStreamEvent::Stdout(data)
+                    };
+                    let _ = sink.add(event);
+                },
+            )
+            .await;
+            let closed = handle.is_closed();
+            if closed {
+                let _ = event_tx.send(BackendEvent::Disconnected {
+                    generation,
+                    reason: "exec channel lost".to_owned(),
+                });
+            }
+            match result {
+                Ok(block) => {
+                    let _ = sink.add(CommandStreamEvent::Finished(block));
+                }
+                Err(error) => {
+                    let _ = sink.add(CommandStreamEvent::Failed(format!("{error:#}")));
+                }
+            }
+            let _ = reply.send(Ok(()));
         });
         self.exec_tasks.push(task);
     }
@@ -1665,6 +1752,25 @@ impl SessionHandle {
             .send(SessionCommand::Exec {
                 command,
                 timeout_secs,
+                reply,
+            })
+            .await
+            .map_err(|_| anyhow!("session actor stopped"))?;
+        response.await.map_err(|_| anyhow!("session actor stopped"))?
+    }
+
+    pub async fn exec_stream(
+        &self,
+        command: String,
+        timeout_secs: u64,
+        sink: StreamSink<CommandStreamEvent>,
+    ) -> Result<()> {
+        let (reply, response) = oneshot::channel();
+        self.tx
+            .send(SessionCommand::ExecStream {
+                command,
+                timeout_secs,
+                sink,
                 reply,
             })
             .await

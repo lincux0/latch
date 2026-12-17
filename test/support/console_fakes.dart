@@ -18,6 +18,12 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
   Completer<void>? agentListGate;
   Completer<void>? executeGate;
   Object? executeError;
+  Stream<CommandStreamEventView> Function(
+    String hostId,
+    String command,
+    bool confirmed,
+  )?
+  executeStreamHandler;
 
   bool get metricsHasListener => metricsController.hasListener;
   int? lastMetricsIntervalMs;
@@ -201,6 +207,43 @@ class FakeHostConsoleGateway implements HostConsoleGateway {
           durationMs: 42,
           truncated: false,
         );
+  }
+
+  @override
+  Stream<CommandStreamEventView> executeCommandStream(
+    String hostId,
+    String command, {
+    int timeoutSecs = 30,
+    bool confirmed = false,
+  }) async* {
+    executed.add((command: command, confirmed: confirmed));
+    final gate = executeGate;
+    if (gate != null) {
+      await gate.future;
+    }
+    final error = executeError;
+    if (error != null) {
+      throw error;
+    }
+    final handler = executeStreamHandler;
+    if (handler != null) {
+      yield* handler(hostId, command, confirmed);
+      return;
+    }
+    final block =
+        commandResults[command] ??
+        CommandBlockView(
+          command: command,
+          exitCode: 0,
+          stdout: 'ok: $command',
+          stderr: '',
+          durationMs: 42,
+          truncated: false,
+        );
+    yield CommandStreamEventView(
+      kind: CommandStreamEventKind.finished,
+      block: block,
+    );
   }
 
   @override

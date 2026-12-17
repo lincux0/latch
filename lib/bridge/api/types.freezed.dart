@@ -463,6 +463,455 @@ as String,
 }
 
 /// @nodoc
+mixin _$CommandStreamEvent {
+
+ Object get field0;
+
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as CommandStreamEvent;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CommandStreamEvent&&const DeepCollectionEquality().equals(other.field0, _this.field0));
+}
+
+
+@override
+int get hashCode {
+  final _this = this as CommandStreamEvent;
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.field0));
+}
+
+@override
+String toString() {
+  final _this = this as CommandStreamEvent;
+  return 'CommandStreamEvent(field0: ${_this.field0})';
+}
+
+
+}
+
+/// @nodoc
+class $CommandStreamEventCopyWith<$Res>  {
+$CommandStreamEventCopyWith(CommandStreamEvent _, $Res Function(CommandStreamEvent) __);
+}
+
+
+/// Adds pattern-matching-related methods to [CommandStreamEvent].
+extension CommandStreamEventPatterns on CommandStreamEvent {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( CommandStreamEvent_Stdout value)?  stdout,TResult Function( CommandStreamEvent_Stderr value)?  stderr,TResult Function( CommandStreamEvent_Finished value)?  finished,TResult Function( CommandStreamEvent_Failed value)?  failed,required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case CommandStreamEvent_Stdout() when stdout != null:
+return stdout(_that);case CommandStreamEvent_Stderr() when stderr != null:
+return stderr(_that);case CommandStreamEvent_Finished() when finished != null:
+return finished(_that);case CommandStreamEvent_Failed() when failed != null:
+return failed(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( CommandStreamEvent_Stdout value)  stdout,required TResult Function( CommandStreamEvent_Stderr value)  stderr,required TResult Function( CommandStreamEvent_Finished value)  finished,required TResult Function( CommandStreamEvent_Failed value)  failed,}){
+final _that = this;
+switch (_that) {
+case CommandStreamEvent_Stdout():
+return stdout(_that);case CommandStreamEvent_Stderr():
+return stderr(_that);case CommandStreamEvent_Finished():
+return finished(_that);case CommandStreamEvent_Failed():
+return failed(_that);}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( CommandStreamEvent_Stdout value)?  stdout,TResult? Function( CommandStreamEvent_Stderr value)?  stderr,TResult? Function( CommandStreamEvent_Finished value)?  finished,TResult? Function( CommandStreamEvent_Failed value)?  failed,}){
+final _that = this;
+switch (_that) {
+case CommandStreamEvent_Stdout() when stdout != null:
+return stdout(_that);case CommandStreamEvent_Stderr() when stderr != null:
+return stderr(_that);case CommandStreamEvent_Finished() when finished != null:
+return finished(_that);case CommandStreamEvent_Failed() when failed != null:
+return failed(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( Uint8List field0)?  stdout,TResult Function( Uint8List field0)?  stderr,TResult Function( CommandBlockResult field0)?  finished,TResult Function( String field0)?  failed,required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case CommandStreamEvent_Stdout() when stdout != null:
+return stdout(_that.field0);case CommandStreamEvent_Stderr() when stderr != null:
+return stderr(_that.field0);case CommandStreamEvent_Finished() when finished != null:
+return finished(_that.field0);case CommandStreamEvent_Failed() when failed != null:
+return failed(_that.field0);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( Uint8List field0)  stdout,required TResult Function( Uint8List field0)  stderr,required TResult Function( CommandBlockResult field0)  finished,required TResult Function( String field0)  failed,}) {final _that = this;
+switch (_that) {
+case CommandStreamEvent_Stdout():
+return stdout(_that.field0);case CommandStreamEvent_Stderr():
+return stderr(_that.field0);case CommandStreamEvent_Finished():
+return finished(_that.field0);case CommandStreamEvent_Failed():
+return failed(_that.field0);}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( Uint8List field0)?  stdout,TResult? Function( Uint8List field0)?  stderr,TResult? Function( CommandBlockResult field0)?  finished,TResult? Function( String field0)?  failed,}) {final _that = this;
+switch (_that) {
+case CommandStreamEvent_Stdout() when stdout != null:
+return stdout(_that.field0);case CommandStreamEvent_Stderr() when stderr != null:
+return stderr(_that.field0);case CommandStreamEvent_Finished() when finished != null:
+return finished(_that.field0);case CommandStreamEvent_Failed() when failed != null:
+return failed(_that.field0);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+
+
+class CommandStreamEvent_Stdout extends CommandStreamEvent {
+  const CommandStreamEvent_Stdout(this.field0): super._();
+  
+
+@override final  Uint8List field0;
+
+/// Create a copy of CommandStreamEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$CommandStreamEvent_StdoutCopyWith<CommandStreamEvent_Stdout> get copyWith => _$CommandStreamEvent_StdoutCopyWithImpl<CommandStreamEvent_Stdout>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is CommandStreamEvent_Stdout&&const DeepCollectionEquality().equals(other.field0, field0));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(field0));
+}
+
+@override
+String toString() {
+    return 'CommandStreamEvent.stdout(field0: $field0)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $CommandStreamEvent_StdoutCopyWith<$Res> implements $CommandStreamEventCopyWith<$Res> {
+  factory $CommandStreamEvent_StdoutCopyWith(CommandStreamEvent_Stdout value, $Res Function(CommandStreamEvent_Stdout) _then) = _$CommandStreamEvent_StdoutCopyWithImpl;
+@useResult
+$Res call({
+ Uint8List field0
+});
+
+
+
+
+}
+/// @nodoc
+class _$CommandStreamEvent_StdoutCopyWithImpl<$Res>
+    implements $CommandStreamEvent_StdoutCopyWith<$Res> {
+  _$CommandStreamEvent_StdoutCopyWithImpl(this._self, this._then);
+
+  final CommandStreamEvent_Stdout _self;
+  final $Res Function(CommandStreamEvent_Stdout) _then;
+
+/// Create a copy of CommandStreamEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+  return _then(CommandStreamEvent_Stdout(
+null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
+as Uint8List,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class CommandStreamEvent_Stderr extends CommandStreamEvent {
+  const CommandStreamEvent_Stderr(this.field0): super._();
+  
+
+@override final  Uint8List field0;
+
+/// Create a copy of CommandStreamEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$CommandStreamEvent_StderrCopyWith<CommandStreamEvent_Stderr> get copyWith => _$CommandStreamEvent_StderrCopyWithImpl<CommandStreamEvent_Stderr>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is CommandStreamEvent_Stderr&&const DeepCollectionEquality().equals(other.field0, field0));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(field0));
+}
+
+@override
+String toString() {
+    return 'CommandStreamEvent.stderr(field0: $field0)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $CommandStreamEvent_StderrCopyWith<$Res> implements $CommandStreamEventCopyWith<$Res> {
+  factory $CommandStreamEvent_StderrCopyWith(CommandStreamEvent_Stderr value, $Res Function(CommandStreamEvent_Stderr) _then) = _$CommandStreamEvent_StderrCopyWithImpl;
+@useResult
+$Res call({
+ Uint8List field0
+});
+
+
+
+
+}
+/// @nodoc
+class _$CommandStreamEvent_StderrCopyWithImpl<$Res>
+    implements $CommandStreamEvent_StderrCopyWith<$Res> {
+  _$CommandStreamEvent_StderrCopyWithImpl(this._self, this._then);
+
+  final CommandStreamEvent_Stderr _self;
+  final $Res Function(CommandStreamEvent_Stderr) _then;
+
+/// Create a copy of CommandStreamEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+  return _then(CommandStreamEvent_Stderr(
+null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
+as Uint8List,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class CommandStreamEvent_Finished extends CommandStreamEvent {
+  const CommandStreamEvent_Finished(this.field0): super._();
+  
+
+@override final  CommandBlockResult field0;
+
+/// Create a copy of CommandStreamEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$CommandStreamEvent_FinishedCopyWith<CommandStreamEvent_Finished> get copyWith => _$CommandStreamEvent_FinishedCopyWithImpl<CommandStreamEvent_Finished>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is CommandStreamEvent_Finished&&(identical(other.field0, field0) || other.field0 == field0));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,field0);
+}
+
+@override
+String toString() {
+    return 'CommandStreamEvent.finished(field0: $field0)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $CommandStreamEvent_FinishedCopyWith<$Res> implements $CommandStreamEventCopyWith<$Res> {
+  factory $CommandStreamEvent_FinishedCopyWith(CommandStreamEvent_Finished value, $Res Function(CommandStreamEvent_Finished) _then) = _$CommandStreamEvent_FinishedCopyWithImpl;
+@useResult
+$Res call({
+ CommandBlockResult field0
+});
+
+
+
+
+}
+/// @nodoc
+class _$CommandStreamEvent_FinishedCopyWithImpl<$Res>
+    implements $CommandStreamEvent_FinishedCopyWith<$Res> {
+  _$CommandStreamEvent_FinishedCopyWithImpl(this._self, this._then);
+
+  final CommandStreamEvent_Finished _self;
+  final $Res Function(CommandStreamEvent_Finished) _then;
+
+/// Create a copy of CommandStreamEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+  return _then(CommandStreamEvent_Finished(
+null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
+as CommandBlockResult,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class CommandStreamEvent_Failed extends CommandStreamEvent {
+  const CommandStreamEvent_Failed(this.field0): super._();
+  
+
+@override final  String field0;
+
+/// Create a copy of CommandStreamEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$CommandStreamEvent_FailedCopyWith<CommandStreamEvent_Failed> get copyWith => _$CommandStreamEvent_FailedCopyWithImpl<CommandStreamEvent_Failed>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is CommandStreamEvent_Failed&&(identical(other.field0, field0) || other.field0 == field0));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,field0);
+}
+
+@override
+String toString() {
+    return 'CommandStreamEvent.failed(field0: $field0)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $CommandStreamEvent_FailedCopyWith<$Res> implements $CommandStreamEventCopyWith<$Res> {
+  factory $CommandStreamEvent_FailedCopyWith(CommandStreamEvent_Failed value, $Res Function(CommandStreamEvent_Failed) _then) = _$CommandStreamEvent_FailedCopyWithImpl;
+@useResult
+$Res call({
+ String field0
+});
+
+
+
+
+}
+/// @nodoc
+class _$CommandStreamEvent_FailedCopyWithImpl<$Res>
+    implements $CommandStreamEvent_FailedCopyWith<$Res> {
+  _$CommandStreamEvent_FailedCopyWithImpl(this._self, this._then);
+
+  final CommandStreamEvent_Failed _self;
+  final $Res Function(CommandStreamEvent_Failed) _then;
+
+/// Create a copy of CommandStreamEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+  return _then(CommandStreamEvent_Failed(
+null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+/// @nodoc
 mixin _$ConnectionState {
 
 

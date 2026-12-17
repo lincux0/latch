@@ -161,6 +161,49 @@ class CommandBlockView {
   }
 }
 
+enum CommandStreamEventKind { stdout, stderr, finished, failed }
+
+class CommandStreamEventView {
+  const CommandStreamEventView({
+    required this.kind,
+    this.bytes = const <int>[],
+    this.block,
+    this.error,
+  });
+
+  factory CommandStreamEventView.fromBridge(
+    frb_types.CommandStreamEvent event,
+  ) {
+    return switch (event) {
+      frb_types.CommandStreamEvent_Stdout(:final field0) =>
+        CommandStreamEventView(
+          kind: CommandStreamEventKind.stdout,
+          bytes: field0,
+        ),
+      frb_types.CommandStreamEvent_Stderr(:final field0) =>
+        CommandStreamEventView(
+          kind: CommandStreamEventKind.stderr,
+          bytes: field0,
+        ),
+      frb_types.CommandStreamEvent_Finished(:final field0) =>
+        CommandStreamEventView(
+          kind: CommandStreamEventKind.finished,
+          block: CommandBlockView.fromBridge(field0),
+        ),
+      frb_types.CommandStreamEvent_Failed(:final field0) =>
+        CommandStreamEventView(
+          kind: CommandStreamEventKind.failed,
+          error: field0,
+        ),
+    };
+  }
+
+  final CommandStreamEventKind kind;
+  final List<int> bytes;
+  final CommandBlockView? block;
+  final String? error;
+}
+
 class TmuxSessionView {
   const TmuxSessionView({
     required this.name,
@@ -410,6 +453,13 @@ abstract interface class HostConsoleGateway {
     bool confirmed = false,
   });
 
+  Stream<CommandStreamEventView> executeCommandStream(
+    String hostId,
+    String command, {
+    int timeoutSecs = 30,
+    bool confirmed = false,
+  });
+
   Future<List<TmuxSessionView>> listTmuxSessions(String hostId);
 
   Future<TmuxSessionView> ensureTmuxSession(
@@ -631,6 +681,23 @@ class RustHostConsoleGateway implements HostConsoleGateway {
       confirmed: confirmed,
     );
     return CommandBlockView.fromBridge(result);
+  }
+
+  @override
+  Stream<CommandStreamEventView> executeCommandStream(
+    String hostId,
+    String command, {
+    int timeoutSecs = 30,
+    bool confirmed = false,
+  }) {
+    return frb_session
+        .executeCommandStream(
+          hostId: hostId,
+          command: command,
+          timeoutSecs: BigInt.from(timeoutSecs),
+          confirmed: confirmed,
+        )
+        .map(CommandStreamEventView.fromBridge);
   }
 
   @override

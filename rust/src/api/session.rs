@@ -3,8 +3,8 @@ use flutter_rust_bridge::frb;
 
 use super::types::{
     AgentConversationMessage, AgentEnvironment, AgentSessionInfo, AgentUiEvent, AuthPayload,
-    CommandBlockResult, ConnectionState, HostConfig, HostKeyProbe, RiskCheckResult, SystemMetrics,
-    TmuxSessionInfo,
+    CommandBlockResult, CommandStreamEvent, ConnectionState, HostConfig, HostKeyProbe,
+    RiskCheckResult, SystemMetrics, TmuxSessionInfo,
 };
 
 pub async fn probe_host_key(host: String, port: u16) -> anyhow::Result<HostKeyProbe> {
@@ -106,6 +106,20 @@ pub async fn execute_command_block(
         .get(&host_id)
         .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
     handle.exec(command, timeout_secs).await
+}
+
+pub async fn execute_command_stream(
+    host_id: String,
+    command: String,
+    timeout_secs: u64,
+    confirmed: bool,
+    sink: StreamSink<CommandStreamEvent>,
+) -> anyhow::Result<()> {
+    crate::security::ensure_execution_allowed(&command, confirmed)?;
+    let handle = crate::ssh::global_registry()
+        .get(&host_id)
+        .ok_or_else(|| anyhow::anyhow!("host session has not been initialized"))?;
+    handle.exec_stream(command, timeout_secs, sink).await
 }
 
 pub async fn host_fingerprint(host_id: String) -> anyhow::Result<Option<String>> {

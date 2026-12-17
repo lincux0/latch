@@ -24,6 +24,32 @@ pub async fn execute_command_until<H: Handler>(
     started: Instant,
     deadline: Instant,
 ) -> anyhow::Result<CommandBlockResult> {
+    execute_command_until_with(handle, command, started, deadline, |_, _| {}).await
+}
+
+pub async fn execute_command_until_stream<H: Handler, F>(
+    handle: &Handle<H>,
+    command: String,
+    started: Instant,
+    deadline: Instant,
+    emit: F,
+) -> anyhow::Result<CommandBlockResult>
+where
+    F: FnMut(bool, Vec<u8>),
+{
+    execute_command_until_with(handle, command, started, deadline, emit).await
+}
+
+async fn execute_command_until_with<H: Handler, F>(
+    handle: &Handle<H>,
+    command: String,
+    started: Instant,
+    deadline: Instant,
+    mut emit: F,
+) -> anyhow::Result<CommandBlockResult>
+where
+    F: FnMut(bool, Vec<u8>),
+{
     let mut channel = match timeout_at(deadline, handle.channel_open_session()).await {
         Err(_) => bail!(
             "command timed out after {} ms",
@@ -58,9 +84,17 @@ pub async fn execute_command_until<H: Handler>(
                     started.elapsed().as_millis()
                 ));
             }
-            Ok(Some(ChannelMsg::Data { data })) => collector.push_stdout(&data),
+            Ok(Some(ChannelMsg::Data { data })) => {
+                let accepted = collector.push_stdout(&data);
+                if accepted > 0 {
+                    emit(false, data[..accepted].to_vec());
+                }
+            }
             Ok(Some(ChannelMsg::ExtendedData { data, ext })) if ext == 1 => {
-                collector.push_stderr(&data)
+                let accepted = collector.push_stderr(&data);
+                if accepted > 0 {
+                    emit(true, data[..accepted].to_vec());
+                }
             }
             Ok(Some(ChannelMsg::ExitStatus { exit_status })) => {
                 exit_code = Some(i32::try_from(exit_status).unwrap_or(255));
@@ -101,26 +135,27 @@ impl OutputCollector {
         }
     }
 
-    fn push_stdout(&mut self, data: &[u8]) {
-        self.push(false, data);
+    fn push_stdout(&mut self, data: &[u8]) -> usize {
+        self.push(false, data)
     }
 
-    fn push_stderr(&mut self, data: &[u8]) {
-        self.push(true, data);
+    fn push_stderr(&mut self, data: &[u8]) -> usize {
+        self.push(true, data)
     }
 
-    fn push(&mut self, stderr: bool, data: &[u8]) {
+    fn push(&mut self, stderr: bool, data: &[u8]) -> usize {
         let used = self.stdout.len() + self.stderr.len();
         let remaining = self.limit.saturating_sub(used);
         if data.len() > remaining {
             self.truncated = true;
         }
-        let slice = &data[..data.len().min(remaining)];
+        let accepted = data.len().min(remaining);
         if stderr {
-            self.stderr.extend_from_slice(slice);
+            self.stderr.extend_from_slice(&data[..accepted]);
         } else {
-            self.stdout.extend_from_slice(slice);
+            self.stdout.extend_from_slice(&data[..accepted]);
         }
+        accepted
     }
 
     fn finish(self, command: String, exit_code: i32, duration_ms: u64) -> CommandBlockResult {
@@ -142,8 +177,9 @@ mod tests {
     #[test]
     fn output_is_capped_and_marks_truncated() {
         let mut collector = OutputCollector::new(10);
-        collector.push_stdout(b"12345678");
-        collector.push_stderr(b"abcde");
+        assert_eq!(collector.push_stdout(b"12345678"), 8);
+        assert_eq!(collector.push_stderr(b"abcde"), 2);
+        assert_eq!(collector.push_stdout(b"x"), 0);
         let result = collector.finish("cmd".to_owned(), 0, 1);
         assert_eq!(result.stdout, "12345678");
         assert_eq!(result.stderr, "ab");

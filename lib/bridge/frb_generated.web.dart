@@ -33,6 +33,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<CommandStreamEvent>
+  dco_decode_StreamSink_command_stream_event_Sse(dynamic raw);
+
+  @protected
   RustStreamSink<ConnectionState> dco_decode_StreamSink_connection_state_Sse(
     dynamic raw,
   );
@@ -73,6 +77,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AuthPayload dco_decode_box_autoadd_auth_payload(dynamic raw);
 
   @protected
+  CommandBlockResult dco_decode_box_autoadd_command_block_result(dynamic raw);
+
+  @protected
   HostConfig dco_decode_box_autoadd_host_config(dynamic raw);
 
   @protected
@@ -80,6 +87,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CommandBlockResult dco_decode_command_block_result(dynamic raw);
+
+  @protected
+  CommandStreamEvent dco_decode_command_stream_event(dynamic raw);
 
   @protected
   ConnectionState dco_decode_connection_state(dynamic raw);
@@ -164,6 +174,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<CommandStreamEvent>
+  sse_decode_StreamSink_command_stream_event_Sse(SseDeserializer deserializer);
+
+  @protected
   RustStreamSink<ConnectionState> sse_decode_StreamSink_connection_state_Sse(
     SseDeserializer deserializer,
   );
@@ -206,6 +220,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AuthPayload sse_decode_box_autoadd_auth_payload(SseDeserializer deserializer);
 
   @protected
+  CommandBlockResult sse_decode_box_autoadd_command_block_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HostConfig sse_decode_box_autoadd_host_config(SseDeserializer deserializer);
 
   @protected
@@ -213,6 +232,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CommandBlockResult sse_decode_command_block_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommandStreamEvent sse_decode_command_stream_event(
     SseDeserializer deserializer,
   );
 
@@ -311,6 +335,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_command_stream_event_Sse(
+    RustStreamSink<CommandStreamEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_connection_state_Sse(
     RustStreamSink<ConnectionState> self,
     SseSerializer serializer,
@@ -365,6 +395,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_command_block_result(
+    CommandBlockResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_host_config(
     HostConfig self,
     SseSerializer serializer,
@@ -376,6 +412,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_command_block_result(
     CommandBlockResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_command_stream_event(
+    CommandStreamEvent self,
     SseSerializer serializer,
   );
 

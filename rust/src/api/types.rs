@@ -47,6 +47,14 @@ pub struct CommandBlockResult {
 }
 
 #[derive(Debug, Clone)]
+pub enum CommandStreamEvent {
+    Stdout(Vec<u8>),
+    Stderr(Vec<u8>),
+    Finished(CommandBlockResult),
+    Failed(String),
+}
+
+#[derive(Debug, Clone)]
 pub enum AgentUiEvent {
     Attached,
     RawPtyChunk(Vec<u8>),

@@ -17,6 +17,7 @@ import '../../../widgets/pill_badge.dart';
 import '../../../widgets/surface_card.dart';
 import '../../hosts/models/host_profile.dart';
 import '../models/command_history.dart';
+import '../models/terminal_output.dart';
 
 enum _ActionType { serviceLogs, diskUsage, listeningPorts, restartService }
 
@@ -76,6 +77,11 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
   int _nextId = 1;
   int _draftRevision = 0;
   bool _running = false;
+  _CommandEntry? _runningEntry;
+  StreamSubscription<CommandStreamEventView>? _activeStreamSubscription;
+  Completer<void>? _activeStreamDone;
+  ByteConversionSink? _activeUtf8Sink;
+  Timer? _streamRefreshTimer;
 
   @override
   void initState() {
@@ -89,9 +95,34 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
 
   @override
   void dispose() {
+    _streamRefreshTimer?.cancel();
+    _activeUtf8Sink = null;
+    _runningEntry = null;
+    final done = _activeStreamDone;
+    if (done != null && !done.isCompleted) {
+      done.complete();
+    }
+    unawaited(_activeStreamSubscription?.cancel());
     _commandController.removeListener(_onDraftChanged);
     _commandController.dispose();
     super.dispose();
+  }
+
+  void _onActiveOutput(String text) {
+    final entry = _runningEntry;
+    if (entry == null || text.isEmpty) {
+      return;
+    }
+    entry.feedOutput(text);
+    if (!mounted || _streamRefreshTimer != null) {
+      return;
+    }
+    _streamRefreshTimer = Timer(const Duration(milliseconds: 50), () {
+      _streamRefreshTimer = null;
+      if (mounted) {
+        setState(() {});
+      }
+    });
   }
 
   @override
@@ -109,6 +140,8 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     );
     final entries = _history.entries;
     final evicted = _history.evictedCount;
+    final liveEntry = _runningEntry;
+    final hasAnyEntry = liveEntry != null || entries.isNotEmpty;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final inputBottomPadding = bottomInset + 108;
     return Stack(
@@ -203,7 +236,7 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                 const SizedBox(height: AppSpacing.sm),
               ],
               Expanded(
-                child: entries.isEmpty
+                child: !hasAnyEntry
                     ? Padding(
                         padding: EdgeInsets.only(bottom: bottomInset + 76),
                         child: const EmptyState(
@@ -252,17 +285,30 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                                 AppSpacing.md,
                                 inputBottomPadding,
                               ),
-                              itemCount: entries.length,
+                              itemCount:
+                                  entries.length + (liveEntry != null ? 1 : 0),
                               separatorBuilder: (_, _) =>
                                   const SizedBox(height: AppSpacing.sm),
                               itemBuilder: (context, index) {
-                                final entry = entries[index];
+                                final _CommandEntry entry;
+                                final bool isLatest;
+                                if (liveEntry != null && index == 0) {
+                                  entry = liveEntry;
+                                  isLatest = true;
+                                } else {
+                                  final historyIndex = liveEntry != null
+                                      ? index - 1
+                                      : index;
+                                  entry = entries[historyIndex];
+                                  isLatest =
+                                      liveEntry == null && historyIndex == 0;
+                                }
                                 return _CommandBlockCard(
                                   key: ValueKey<String>(
                                     'command-block-${entry.id}',
                                   ),
                                   entry: entry,
-                                  isLatest: index == 0,
+                                  isLatest: isLatest,
                                   collapseTrigger: _nextId,
                                   onHandoff: () => widget.onHandoffToAgent(
                                     _buildHandoffContext(entry),
@@ -370,35 +416,106 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
         break;
     }
 
-    setState(() => _running = true);
+    final entry = _CommandEntry(
+      id: _nextId++,
+      risk: risk,
+      command: command,
+    );
+    setState(() {
+      _running = true;
+      _runningEntry = entry;
+    });
+    final done = Completer<void>();
+    _activeStreamDone = done;
+    final decoderSink = const Utf8Decoder(allowMalformed: true)
+        .startChunkedConversion(_ChunkedStringSink(_onActiveOutput));
+    _activeUtf8Sink = decoderSink;
+    CommandBlockView? finishedBlock;
+    String? failure;
+    StreamSubscription<CommandStreamEventView>? subscription;
     try {
-      final block = await gateway.executeCommand(
-        widget.host.id,
-        command,
-        confirmed: risk.level == CommandRiskLevel.highRisk,
-      );
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _history.add(_CommandEntry(id: _nextId++, risk: risk, block: block));
-        if (fromInput &&
-            _draftRevision == submittedRevision &&
-            _commandController.text == submittedText) {
-          _commandController.clear();
-        }
-      });
+      subscription = gateway
+          .executeCommandStream(
+            widget.host.id,
+            command,
+            confirmed: risk.level == CommandRiskLevel.highRisk,
+          )
+          .listen(
+            (event) {
+              switch (event.kind) {
+                case CommandStreamEventKind.stdout:
+                case CommandStreamEventKind.stderr:
+                  decoderSink.add(event.bytes);
+                case CommandStreamEventKind.finished:
+                  finishedBlock = event.block;
+                case CommandStreamEventKind.failed:
+                  failure = event.error ?? '执行失败';
+              }
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              failure = error.toString();
+            },
+            onDone: () {
+              if (!done.isCompleted) {
+                done.complete();
+              }
+            },
+            cancelOnError: false,
+          );
+      _activeStreamSubscription = subscription;
+      await done.future;
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text('执行失败：$error')));
-      }
+      failure = error.toString();
     } finally {
-      if (mounted) {
-        setState(() => _running = false);
+      if (identical(_activeStreamSubscription, subscription)) {
+        _activeStreamSubscription = null;
+      }
+      if (identical(_activeStreamDone, done)) {
+        _activeStreamDone = null;
+      }
+      if (!done.isCompleted) {
+        done.complete();
       }
     }
+    if (!mounted) {
+      return;
+    }
+    if (identical(_activeUtf8Sink, decoderSink)) {
+      _activeUtf8Sink = null;
+      decoderSink.close();
+    }
+    _streamRefreshTimer?.cancel();
+    _streamRefreshTimer = null;
+    if (failure != null || finishedBlock == null) {
+      setState(() {
+        if (identical(_runningEntry, entry)) {
+          _runningEntry = null;
+        }
+        _running = false;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('执行失败：${failure ?? '连接已中断'}')));
+      return;
+    }
+    final block = finishedBlock!;
+    entry.block = block;
+    entry.running = false;
+    if (entry.output.isEmpty && block.combinedOutput.isNotEmpty) {
+      entry.feedOutput(block.combinedOutput);
+    }
+    setState(() {
+      if (identical(_runningEntry, entry)) {
+        _runningEntry = null;
+      }
+      _history.add(entry);
+      _running = false;
+      if (fromInput &&
+          _draftRevision == submittedRevision &&
+          _commandController.text == submittedText) {
+        _commandController.clear();
+      }
+    });
   }
 
   Future<bool?> _showMutatingConfirm(String command, CommandRiskView risk) {
@@ -449,7 +566,7 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
   }
 
   static String _buildHandoffContext(_CommandEntry entry) {
-    final block = entry.block;
+    final block = entry.block!;
     final stdout = block.stdout.length > 1200
         ? block.stdout.substring(block.stdout.length - 1200)
         : block.stdout;
@@ -473,21 +590,59 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
 }
 
 int _commandEntryBytes(_CommandEntry entry) {
-  return utf8.encode(entry.block.command).length +
-      utf8.encode(entry.block.stdout).length +
-      utf8.encode(entry.block.stderr).length;
+  final block = entry.block;
+  return utf8.encode(block?.command ?? entry.command).length +
+      utf8.encode(block?.stdout ?? '').length +
+      utf8.encode(block?.stderr ?? '').length;
+}
+
+class _ChunkedStringSink extends StringConversionSink {
+  _ChunkedStringSink(this._onChunk);
+
+  final void Function(String chunk) _onChunk;
+
+  @override
+  void add(String str) {
+    if (str.isNotEmpty) {
+      _onChunk(str);
+    }
+  }
+
+  @override
+  void addSlice(String str, int start, int end, bool isLast) {
+    if (start < end) {
+      _onChunk(str.substring(start, end));
+    }
+    if (isLast) {
+      close();
+    }
+  }
+
+  @override
+  void close() {}
 }
 
 class _CommandEntry {
-  const _CommandEntry({
+  _CommandEntry({
     required this.id,
     required this.risk,
-    required this.block,
+    required this.command,
   });
 
   final int id;
   final CommandRiskView risk;
-  final CommandBlockView block;
+  final String command;
+  CommandBlockView? block;
+  bool running = true;
+  int outputVersion = 0;
+  final TerminalOutputBuffer _terminal = TerminalOutputBuffer();
+
+  void feedOutput(String chunk) {
+    _terminal.feed(chunk);
+    outputVersion++;
+  }
+
+  String get output => _terminal.text;
 }
 
 class _CommandBlockCard extends StatefulWidget {
@@ -520,6 +675,7 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
   final ScrollController _outputScrollController = ScrollController();
   late bool _expanded;
   bool _searchVisible = false;
+  int _lastOutputVersion = -1;
 
   @override
   void initState() {
@@ -554,10 +710,25 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
     final text = context.latchText;
     final entry = widget.entry;
     final block = entry.block;
-    final statusColor = block.failed ? colors.danger : colors.success;
-    final hasOutput = block.combinedOutput.trim().isNotEmpty;
-    final output = _filteredOutput(block);
+    final running = entry.running || block == null;
+    final statusColor = running
+        ? colors.accent
+        : (block.failed ? colors.danger : colors.success);
+    final hasOutput = entry.output.trim().isNotEmpty;
+    final output = _filteredOutput(entry);
     final outputLines = output.isEmpty ? 0 : output.split('\n').length;
+    if (running && entry.outputVersion != _lastOutputVersion) {
+      _lastOutputVersion = entry.outputVersion;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_outputScrollController.hasClients) {
+          return;
+        }
+        final position = _outputScrollController.position;
+        if (position.hasContentDimensions) {
+          _outputScrollController.jumpTo(position.maxScrollExtent);
+        }
+      });
+    }
 
     return SurfaceCard(
       padding: EdgeInsets.zero,
@@ -581,7 +752,7 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                       children: <Widget>[
                         Expanded(
                           child: Text(
-                            block.command,
+                            entry.command,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.mono(
@@ -632,7 +803,7 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                           padding: EdgeInsets.zero,
                           onPressed: () async {
                             await Clipboard.setData(
-                              ClipboardData(text: block.command),
+                              ClipboardData(text: entry.command),
                             );
                             if (!context.mounted) {
                               return;
@@ -678,19 +849,27 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                           label: _riskLabel(entry.risk.level),
                           color: _riskColor(entry.risk.level, colors),
                         ),
-                        PillBadge(
-                          label: _formatDuration(block.durationMs),
-                          color: colors.textSecondary,
-                          monospace: true,
-                        ),
-                        PillBadge(
-                          label: 'exit ${block.exitCode}',
-                          color: statusColor,
-                          monospace: true,
-                        ),
+                        if (running)
+                          PillBadge(
+                            label: '运行中',
+                            color: colors.accent,
+                            monospace: true,
+                          )
+                        else ...<Widget>[
+                          PillBadge(
+                            label: _formatDuration(block.durationMs),
+                            color: colors.textSecondary,
+                            monospace: true,
+                          ),
+                          PillBadge(
+                            label: 'exit ${block.exitCode}',
+                            color: statusColor,
+                            monospace: true,
+                          ),
+                        ],
                       ],
                     ),
-                    if (_expanded && hasOutput) ...<Widget>[
+                    if (_expanded && (hasOutput || running)) ...<Widget>[
                       const SizedBox(height: AppSpacing.xs),
                       if (_searchVisible) ...<Widget>[
                         TextField(
@@ -732,7 +911,9 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                             child: SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
                               child: Text(
-                                output.isEmpty ? '(无匹配结果)' : output,
+                                output.isEmpty
+                                    ? (running ? '等待输出…' : '(无匹配结果)')
+                                    : output,
                                 softWrap: false,
                                 style: AppTextStyles.mono(
                                   size: _outputFontSize,
@@ -744,7 +925,7 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                           ),
                         ),
                       ),
-                      if (block.truncated) ...<Widget>[
+                      if (block != null && block.truncated) ...<Widget>[
                         const SizedBox(height: AppSpacing.xxs),
                         Text(
                           '输出已截断（单次上限 512KB）',
@@ -754,7 +935,7 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
                         ),
                       ],
                     ],
-                    if (block.failed) ...<Widget>[
+                    if (block != null && block.failed) ...<Widget>[
                       const SizedBox(height: AppSpacing.xs),
                       SizedBox(
                         width: double.infinity,
@@ -780,12 +961,12 @@ class _CommandBlockCardState extends State<_CommandBlockCard> {
     );
   }
 
-  String _filteredOutput(CommandBlockView block) {
+  String _filteredOutput(_CommandEntry entry) {
     final query = _searchController.text.trim().toLowerCase();
     if (query.isEmpty) {
-      return block.combinedOutput;
+      return entry.output;
     }
-    final matches = block.combinedOutput
+    final matches = entry.output
         .split('\n')
         .where((line) => line.toLowerCase().contains(query))
         .toList(growable: false);

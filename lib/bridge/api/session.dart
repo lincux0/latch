@@ -79,6 +79,18 @@ Future<CommandBlockResult> executeCommandBlock({
   confirmed: confirmed,
 );
 
+Stream<CommandStreamEvent> executeCommandStream({
+  required String hostId,
+  required String command,
+  required BigInt timeoutSecs,
+  required bool confirmed,
+}) => RustLib.instance.api.crateApiSessionExecuteCommandStream(
+  hostId: hostId,
+  command: command,
+  timeoutSecs: timeoutSecs,
+  confirmed: confirmed,
+);
+
 Future<String?> hostFingerprint({required String hostId}) =>
     RustLib.instance.api.crateApiSessionHostFingerprint(hostId: hostId);
 

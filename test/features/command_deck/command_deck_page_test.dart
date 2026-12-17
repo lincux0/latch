@@ -142,6 +142,106 @@ void main() {
     },
   );
 
+  testWidgets(
+    'streams command output live with cleaned progress and ANSI sequences',
+    (tester) async {
+      final controller = StreamController<CommandStreamEventView>();
+      gateway.executeStreamHandler = (hostId, command, confirmed) =>
+          controller.stream;
+      await pumpDeck(tester);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('command-input-field')),
+        'opencode upgrade',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('run-command-button')),
+      );
+      await tester.pump();
+      expect(find.text('运行中'), findsOneWidget);
+      expect(find.text('等待输出…'), findsOneWidget);
+
+      final progress = utf8.encode(
+        'Upgrade\nDownloading 10%\rDownloading 100%\n\x1b[?25l',
+      );
+      controller.add(
+        CommandStreamEventView(
+          kind: CommandStreamEventKind.stdout,
+          bytes: progress.sublist(0, 8),
+        ),
+      );
+      controller.add(
+        CommandStreamEventView(
+          kind: CommandStreamEventKind.stdout,
+          bytes: progress.sublist(8),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(find.text('运行中'), findsOneWidget);
+      expect(find.textContaining('Downloading 100%'), findsOneWidget);
+      expect(find.textContaining('?25'), findsNothing);
+
+      controller.add(
+        const CommandStreamEventView(
+          kind: CommandStreamEventKind.finished,
+          block: CommandBlockView(
+            command: 'opencode upgrade',
+            exitCode: 0,
+            stdout: 'Upgrade\nDownloading 100%\n',
+            stderr: '',
+            durationMs: 1200,
+            truncated: false,
+          ),
+        ),
+      );
+      unawaited(controller.close());
+      await pumpSheet(tester);
+      expect(find.text('运行中'), findsNothing);
+      expect(find.text('exit 0'), findsOneWidget);
+      expect(find.textContaining('Downloading 100%'), findsOneWidget);
+    },
+  );
+
+  testWidgets('stream failure removes pending block and reports error', (
+    tester,
+  ) async {
+    final controller = StreamController<CommandStreamEventView>();
+    gateway.executeStreamHandler = (hostId, command, confirmed) =>
+        controller.stream;
+    await pumpDeck(tester);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('command-input-field')),
+      'sleep 100',
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('run-command-button')));
+    await tester.pump();
+    controller.add(
+      CommandStreamEventView(
+        kind: CommandStreamEventKind.stdout,
+        bytes: utf8.encode('partial output\n'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.textContaining('partial output'), findsOneWidget);
+
+    controller.add(
+      const CommandStreamEventView(
+        kind: CommandStreamEventKind.failed,
+        error: 'command timed out after 30000 ms',
+      ),
+    );
+    unawaited(controller.close());
+    await pumpSheet(tester);
+    expect(find.textContaining('执行失败：command timed out'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('command-block-1')),
+      findsNothing,
+    );
+    expect(find.text('运行中'), findsNothing);
+  });
+
   testWidgets('empty command output hides output box and toggle', (
     tester,
   ) async {

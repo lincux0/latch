@@ -28,8 +28,8 @@ Single SSHv2 connection (russh + ring)
 | 目录 | 职责 |
 |---|---|
 | `lib/core/` | Gateway 适配、前台恢复与后台保活、检查更新（`update/`）、凭证安全存储、设置、设计 Token 与主题 |
-| `lib/features/` | 主机管理（含公网 IP 属地查询）、工作台、监控、命令台、Agent 控制台、设置、检查更新与外观 |
-| `rust/src/ssh/` | SessionRegistry、SessionActor、连接状态机、主机指纹校验、exec 通道 |
+| `lib/features/` | 主机管理（含公网 IP 属地查询）、工作台、监控、命令台（流式输出与终端序列清洗）、Agent 控制台、设置与外观（检查更新集成在关于页） |
+| `rust/src/ssh/` | SessionRegistry、SessionActor、连接状态机、主机指纹校验、exec 通道（含流式输出事件） |
 | `rust/src/security/` | 命令风险词法分析、确认门禁与 `SecretAuth` |
 | `rust/src/agent/` | tmux 管理、PTY 任务、vt100 解析、审批识别、多 Agent 探测与对话解析 |
 | `rust/src/monitor/` | POSIX 聚合脚本、`/proc` 解析与差值计算 |
@@ -39,7 +39,9 @@ Single SSHv2 connection (russh + ring)
 - 每台主机仅建立一条 SSH 连接，监控、命令和 Agent 通道共用；长时间执行的命令和监控循环都在可取消的后台任务中运行，不阻塞 Actor 的断开、重连和输入调度。
 - 主机状态通过 5 态重连状态机与指数退避协调，连接代次用于隔离旧结果；PTY 附着与输入在超时/断线/切换会话时取消并忽略迟到结果。
 - 凭证使用版本化引用 `latch.credential.v2.<hostId>.<ref>`，主机列表写入失败会清理新凭证并回滚；删除失败进入待清理重试队列。旧 `latch.credential.v1` 首次加载自动迁移并保留迁移前备份。
-- 主机卡片地区标签由“设置 → 显示主机地区”开关控制（默认关闭）；开启后通过 `HostGeoLookup` 过滤非公网地址，仅对公网 IP 异步查询 `ipwho.is` 属地并在内存缓存（不落盘、失败静默隐藏）。检查更新读取 `https://latchapp.top/version.json`（强制要求有效 SHA-256），下载 APK 到应用缓存并在原生后台线程核对 SHA-256 后通过 Android `FileProvider` + 系统安装器安装。
+- 主机卡片地区标签由“设置 → 显示主机地区”开关控制（默认关闭）；开启后通过 `HostGeoLookup` 过滤非公网地址，仅对公网 IP 异步查询 `ipwho.is` 属地并在内存缓存（不落盘、失败静默隐藏）。
+- 命令台通过 `execute_command_stream`（FRB `StreamSink<CommandStreamEvent>`）实时接收 stdout/stderr 增量与最终 `CommandBlockResult`：Rust 在 SSH exec 读取循环中按 512KB 总上限分块推送，Dart 使用增量 UTF-8 解码与 `TerminalOutputBuffer` 清洗 ANSI/回车覆盖/退格/清行等控制序列后渲染，原始结果仍保留用于搜索与转交 Agent。
+- 关于页提供检查更新入口，读取 `https://latchapp.top/version.json`（强制要求有效 SHA-256），下载 APK 到应用缓存并在原生后台线程核对 SHA-256 后通过 Android `FileProvider` + 系统安装器安装。
 
 ## CLI Agent 支持
 
