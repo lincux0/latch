@@ -4,11 +4,42 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/surface_card.dart';
+import '../../hosts/presentation/host_form_sheet.dart';
+import '../../hosts/state/host_controllers.dart';
 import 'about_page.dart';
 import 'appearance_page.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
+
+  Future<void> _addHost(BuildContext context, WidgetRef ref) async {
+    final submission = await showHostFormSheet(context);
+    if (submission == null || !context.mounted) {
+      return;
+    }
+    try {
+      await ref.read(hostListProvider.future);
+      await ref
+          .read(hostListProvider.notifier)
+          .saveHost(
+            profile: submission.profile,
+            credential: submission.credential,
+          );
+      if (!context.mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('主机已添加')));
+    } catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('保存主机失败：$error')));
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -23,6 +54,22 @@ class SettingsPage extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
         children: <Widget>[
+          SurfaceCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              key: const ValueKey<String>('settings-add-host-tile'),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              leading: Icon(Icons.add_rounded, color: colors.accent),
+              title: Text('添加主机', style: text.titleMedium),
+              subtitle: Text('配置新的 VPS SSH 连接与安全凭证', style: text.bodySmall),
+              trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+              onTap: () => _addHost(context, ref),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
           SurfaceCard(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.md,

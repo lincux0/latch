@@ -113,6 +113,10 @@ void main() {
       find.byKey(const ValueKey<String>('theme-toggle-button')),
       findsNothing,
     );
+    expect(
+      find.byKey(const ValueKey<String>('settings-add-host-tile')),
+      findsOneWidget,
+    );
     expect(find.text('设备状态采样间隔'), findsOneWidget);
     expect(find.text('回车键发送命令'), findsOneWidget);
     expect(find.text('快捷动作'), findsOneWidget);
@@ -172,6 +176,13 @@ void main() {
           .data,
       'zavier',
     );
+    expect(find.byKey(const ValueKey<String>('about-github')), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey<String>('about-github-url')))
+          .data,
+      'https://github.com/lincux0/latch',
+    );
   });
 
   testWidgets('connected host card uses symmetric horizontal margins', (
@@ -204,6 +215,26 @@ void main() {
     expect(leftGap, closeTo(rightGap, 0.5));
     expect(card.right - menu.right, closeTo(rightGap, 0.5));
     expect(find.text('42 ms'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('add-host-button')), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    final menuButton = tester.widget<PopupMenuButton<String>>(
+      find.byKey(const ValueKey<String>('host-menu-h1')),
+    );
+    expect(
+      menuButton.style?.backgroundColor?.resolve(<WidgetState>{}),
+      Colors.transparent,
+    );
+    final settingsButton = tester.widget<IconButton>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('settings-button')),
+        matching: find.byType(IconButton),
+      ),
+    );
+    expect(
+      settingsButton.style?.backgroundColor?.resolve(<WidgetState>{}),
+      isNull,
+    );
   });
 
   testWidgets('empty state adds a host through the bottom sheet form', (
@@ -252,10 +283,7 @@ void main() {
     expect(find.text('deploy@203.0.113.10:2222'), findsNothing);
     expect(find.text('Ubuntu 24.04'), findsOneWidget);
     expect(find.text('快捷连接'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey<String>('add-host-button')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey<String>('add-host-button')), findsNothing);
 
     final hosts = await HostRepository(store).loadHosts();
     expect(hosts, hasLength(1));
@@ -265,6 +293,54 @@ void main() {
       biometrics,
     ).readCredential(hosts.single.id, reference: hosts.single.credentialRef);
     expect(saved?.secret, 'super-secret');
+  });
+
+  testWidgets('add host action lives in settings and saves a new host', (
+    tester,
+  ) async {
+    await seedHost(knownFingerprint: 'SHA256:known');
+    await pumpLatchApp(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('add-host-button')), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    await tester.tap(find.byKey(const ValueKey<String>('settings-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('settings-add-host-tile')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('host-name-field')),
+      findsOneWidget,
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('host-name-field')),
+      '伦敦节点',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('host-address-field')),
+      '203.0.113.30',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('host-username-field')),
+      'deploy',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('host-secret-field')),
+      'super-secret',
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('save-host-button')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('save-host-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('主机已添加'), findsOneWidget);
+    final hosts = await HostRepository(store).loadHosts();
+    expect(hosts.map((host) => host.name), contains('伦敦节点'));
   });
 
   testWidgets(

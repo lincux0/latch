@@ -11,7 +11,7 @@ class LiquidGlass extends StatelessWidget {
     required this.child,
     this.enabled = true,
     this.borderRadius = const BorderRadius.all(Radius.circular(AppRadii.card)),
-    this.blurSigma = 22,
+    this.blurSigma = 26,
     this.padding = EdgeInsets.zero,
     this.color,
     this.border,
@@ -46,7 +46,7 @@ class LiquidGlass extends StatelessWidget {
     final glassBorder =
         border ??
         Border.all(
-          color: Colors.white.withValues(alpha: colors.isDark ? 0.075 : 0.8),
+          color: Colors.white.withValues(alpha: colors.isDark ? 0.16 : 0.9),
         );
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: borderRadius, boxShadow: shadow),
@@ -62,8 +62,8 @@ class LiquidGlass extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: <Color>[
-                  base.withValues(alpha: colors.isDark ? 0.91 : 0.92),
-                  base.withValues(alpha: colors.isDark ? 0.79 : 0.84),
+                  base.withValues(alpha: colors.isDark ? 0.50 : 0.58),
+                  base.withValues(alpha: colors.isDark ? 0.26 : 0.34),
                 ],
               ),
             ),

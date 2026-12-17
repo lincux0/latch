@@ -141,7 +141,7 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
             children: [
               Positioned.fill(
                 child: Padding(
-                  padding: const EdgeInsets.all(7),
+                  padding: const EdgeInsets.symmetric(vertical: 7),
                   child: AnimatedAlign(
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
@@ -149,6 +149,9 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
                     curve: AppMotion.curve,
                     alignment: AlignmentDirectional(_index - 1.0, 0),
                     child: FractionallySizedBox(
+                      key: const ValueKey<String>(
+                        'workspace-navigation-indicator',
+                      ),
                       widthFactor: 1 / 3,
                       heightFactor: 1,
                       child: DecoratedBox(
@@ -168,6 +171,9 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
                 height: 72,
                 labelPadding: const EdgeInsets.only(top: 1, bottom: 5),
                 elevation: 0,
+                overlayColor: const WidgetStatePropertyAll<Color>(
+                  Colors.transparent,
+                ),
                 backgroundColor: Colors.transparent,
                 destinations: const <NavigationDestination>[
                   NavigationDestination(

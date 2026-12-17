@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/app_info.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/connection_status_banner.dart';
 import '../../../widgets/empty_state.dart';
 import '../../../widgets/skeleton_block.dart';
@@ -64,9 +63,6 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     final runtimes = ref.watch(hostConnectionProvider);
     final hosts = hostsAsync.value;
     final reconnecting = _findReconnectingHost(hosts, runtimes);
-    final canAddHost =
-        hostsAsync is AsyncData<List<HostProfile>> &&
-        hostsAsync.value.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -110,14 +106,6 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
-      floatingActionButton: canAddHost
-          ? FloatingActionButton.extended(
-              key: const ValueKey<String>('add-host-button'),
-              onPressed: () => _openForm(),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('添加主机'),
-            )
-          : null,
       body: Column(
         children: <Widget>[
           SafeArea(
@@ -203,7 +191,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
             AppSpacing.md,
             AppSpacing.md,
             AppSpacing.md,
-            104,
+            AppSpacing.lg,
           ),
           itemCount: hosts.length,
           separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
@@ -283,12 +271,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     if (host != null && _busyHostIds.contains(host.id)) {
       return;
     }
-    final submission = await AppBottomSheet.show<HostFormSubmission>(
-      context: context,
-      title: host == null ? '添加主机' : '编辑主机',
-      subtitle: '配置 SSH 连接与安全凭证',
-      child: HostFormSheet(initialHost: host),
-    );
+    final submission = await showHostFormSheet(context, host: host);
     if (submission == null || !mounted) {
       return;
     }
@@ -439,14 +422,10 @@ class _AppBarAction extends StatelessWidget {
       tooltip: tooltip,
       onPressed: onPressed,
       style: IconButton.styleFrom(
-        backgroundColor: colors.accent.withValues(alpha: 0.10),
         foregroundColor: colors.accent,
-        disabledBackgroundColor: colors.surfaceRaised.withValues(alpha: 0.5),
+        disabledForegroundColor: colors.textMuted,
         minimumSize: const Size(40, 40),
         padding: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.control),
-        ),
       ),
       icon: icon,
     );

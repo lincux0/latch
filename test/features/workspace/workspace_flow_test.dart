@@ -135,6 +135,7 @@ void main() {
 
     final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
     expect(nav.height, 72);
+    expect(nav.overlayColor?.resolve(<WidgetState>{}), Colors.transparent);
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
     expect(scaffold.extendBody, isTrue);
     final glass = find.byKey(
@@ -144,6 +145,23 @@ void main() {
       find.descendant(of: glass, matching: find.byType(BackdropFilter)),
       findsOneWidget,
     );
+
+    void expectNavigationCentered(String label) {
+      final indicator = tester.getRect(
+        find.byKey(const ValueKey<String>('workspace-navigation-indicator')),
+      );
+      final navRect = tester.getRect(find.byType(NavigationBar));
+      final labelRect = tester.getRect(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(label),
+        ),
+      );
+      expect(indicator.center.dx, closeTo(labelRect.center.dx, 0.6));
+      expect(indicator.center.dy, closeTo(navRect.center.dy, 0.6));
+    }
+
+    expectNavigationCentered('监控');
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(HostWorkspacePage)),
@@ -159,6 +177,8 @@ void main() {
       find.byKey(const ValueKey<String>('workspace-tab-command')),
     );
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expectNavigationCentered('命令台');
     final commandBar = tester.getRect(
       find.byKey(const ValueKey<String>('command-input-bar')),
     );
@@ -167,7 +187,8 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('workspace-tab-agent')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 300));
+    expectNavigationCentered('Agent');
     final agentBar = tester.getRect(
       find.byKey(const ValueKey<String>('agent-input-bar')),
     );

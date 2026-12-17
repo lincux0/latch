@@ -67,7 +67,7 @@ apksigner verify --print-certs app-release.apk   # requires Android SDK build-to
 ## Quick Start
 
 1. Prepare a Linux VPS reachable via SSH with a password or private key; a dedicated low-privilege account is recommended. Agent sessions require `tmux` and the corresponding CLI (see the [Agent support matrix](docs/ARCHITECTURE.md#cli-agent-支持)).
-2. Install the APK and open the home screen. Tap “Add your first host” (or “Add host” at the bottom right when hosts already exist), then enter the name, address, port, username, and credentials.
+2. Install the APK and open the home screen. Tap “Add your first host”, or open “Settings” from the top-right gear icon and tap “Add host” when hosts already exist, then enter the name, address, port, username, and credentials.
 3. Tap connect or “Connect all VPS” and complete the system biometric check (falls back to the device lock screen PIN/password when biometrics are unavailable).
 4. Verify and trust the host's SHA-256 fingerprint on first connection, then use the bottom navigation to switch between **Monitor / Command Deck / Agent**.
 

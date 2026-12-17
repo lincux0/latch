@@ -87,6 +87,20 @@ class AboutPage extends StatelessWidget {
                     ),
                   ),
                 ),
+                Divider(height: 1, color: colors.border),
+                ListTile(
+                  key: const ValueKey<String>('about-github'),
+                  leading: Icon(
+                    Icons.code_rounded,
+                    color: colors.textSecondary,
+                  ),
+                  title: Text('GitHub', style: text.bodyMedium),
+                  subtitle: Text(
+                    AppInfo.githubUrl,
+                    key: const ValueKey<String>('about-github-url'),
+                    style: text.bodySmall,
+                  ),
+                ),
               ],
             ),
           ),

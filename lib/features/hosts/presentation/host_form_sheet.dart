@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/security/credential_vault.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../widgets/app_bottom_sheet.dart';
 import '../models/host_profile.dart';
 
 class HostFormSubmission {
@@ -9,6 +10,18 @@ class HostFormSubmission {
 
   final HostProfile profile;
   final HostCredential? credential;
+}
+
+Future<HostFormSubmission?> showHostFormSheet(
+  BuildContext context, {
+  HostProfile? host,
+}) {
+  return AppBottomSheet.show<HostFormSubmission>(
+    context: context,
+    title: host == null ? '添加主机' : '编辑主机',
+    subtitle: '配置 SSH 连接与安全凭证',
+    child: HostFormSheet(initialHost: host),
+  );
 }
 
 class HostFormSheet extends StatefulWidget {

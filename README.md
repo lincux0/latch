@@ -67,7 +67,7 @@ apksigner verify --print-certs app-release.apk   # 需 Android SDK build-tools
 ## 快速开始
 
 1. 准备可 SSH 登录的 Linux VPS 与密码/私钥；建议使用独立低权限账号。Agent 会话需预装 `tmux` 与对应 CLI（详见 [Agent 支持矩阵](docs/ARCHITECTURE.md#cli-agent-支持)）。
-2. 安装 APK，打开首页点击“添加第一台主机”（已有主机时使用右下角“添加主机”），填写名称、地址、端口、用户名与凭证。
+2. 安装 APK，打开首页点击“添加第一台主机”（已有主机时进入右上角“设置”→“添加主机”），填写名称、地址、端口、用户名与凭证。
 3. 点击连接按钮或右上角“连接全部 VPS”，按提示完成系统生物识别（未录入时回退锁屏密码/PIN）。
 4. 首次连接核对并信任主机 SHA-256 指纹后进入工作台；在底部导航切换 **监控 / 命令台 / Agent**。
 

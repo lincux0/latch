@@ -116,7 +116,7 @@ class HostCard extends ConsumerWidget {
                   padding: EdgeInsets.zero,
                   iconSize: 18,
                   style: IconButton.styleFrom(
-                    backgroundColor: colors.surfaceRaised,
+                    backgroundColor: Colors.transparent,
                     foregroundColor: colors.textSecondary,
                     minimumSize: const Size(32, 32),
                     padding: EdgeInsets.zero,
