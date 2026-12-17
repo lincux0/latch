@@ -1,5 +1,12 @@
 # 变更日志
 
+## v1.2.4（2026-12-17）
+
+- **正式发布**：`v1.2.4`（versionCode `1035`），提交 `2be5511`，CI Run `50024062185`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,626,912 字节，SHA-256 `ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过（PID `2405` 存活 20 秒、首页可见、日志无致命异常）；官网/R2 下载与 `https://latchapp.top/version.json` 同步完成。
+- **自更新合规提示（策略 A）**：检查更新的新版本弹窗新增醒目提示，明确说明从官网下载安装包会绕过 F-Droid 的更新检查，建议通过 F-Droid 安装的用户改用 F-Droid 客户端更新。
+- **显式选择**：取消按钮改为“暂不更新”、继续按钮改为“仍从官网更新”，二者等高且均可直接点击；仅在用户明确选择“仍从官网更新”后才下载 APK 并调起系统安装器，单纯检查更新不会下载任何文件。
+- **测试与元数据**：补充弹窗提示与取消不触发下载的组件测试；F-Droid 配方版本同步为 `1.2.4`/`1035`、完整 commit 指向发布提交，Fastlane `1035` 中英文更新日志同步；本地 `fdroid readmeta`/`fdroid lint` 通过，Flutter `flutter test` 146 项全绿。
+
 ## v1.2.3（2026-12-17）
 
 - **正式发布**：`v1.2.3`（versionCode `1034`），提交 `c78621f`，CI Run `50011540509`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,626,912 字节，SHA-256 `74d4c98f594339ae1e06b593762c6748cb9c9c421b4aedb5caeba61606f7583d`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过（PID `2293` 存活 20 秒、首页可见、日志无致命异常）；官网/R2 下载与 `https://latchapp.top/version.json` 同步完成。

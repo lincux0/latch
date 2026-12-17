@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 25`（v1.2.3 已发布；官网 APK 下载与 `version.json` 检查更新清单已同步；F-Droid 配方已对齐 `1.2.3/1034`，尚未提交 fdroiddata MR）
+- **当前所处阶段**：`Step 26`（v1.2.4 已发布；更新弹窗明示官网更新绕过 F-Droid 更新检查；F-Droid 配方已对齐 `1.2.4/1035`，正在提交 fdroiddata MR）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -382,6 +382,13 @@
 - [x] **v1.2.3 正式发布**：`pubspec.yaml` 升级为 `1.2.3+1034`、`AppInfo` fallback 同步为 `1.2.3`（Commit `c78621f`）；F-Droid 配方与 Fastlane `1034` 中英文更新日志同步；`master` 推送触发 CI Run `50011540509` 全绿，`Resolve version` 解析 `1.2.3 (versionCode 1034)`，`Configure signing channel` 选择 `production`，`aapt`/`apksigner` 核对 `com.latch.latch` / versionCode `1034` / versionName `1.2.3` 与生产证书，Android 16 / API 36 模拟器烟雾测试通过（PID `2293` 存活 20 秒、首页可见、无致命日志）；自动创建 Release `v1.2.3`，APK `24,626,912` 字节、SHA-256 `74d4c98f594339ae1e06b593762c6748cb9c9c421b4aedb5caeba61606f7583d`；Tag `v1.2.3` 指向 `c78621f`，Release 说明已更新。
 - [x] **官网/R2 同步**：上传 v1.2.3 APK 与 `.sha256` 至 R2 `latch-downloads/downloads/`，公网完整下载文件大小与 SHA-256 与 Release 一致；本机 `/var/www/latchapp.top/downloads/` 同步备份；官网中英文页面下载链接切换为 `?v=1.2.3` 并部署；新增 `website/version.json`（version `1.2.3`、versionCode `1034`、apkUrl、sha256、notes）并部署到 `https://latchapp.top/version.json`，公网返回 200 且内容校验一致。
 
+## Step 26：自更新合规提示（策略 A）与 v1.2.4 发布
+
+- [x] **F-Droid 自更新合规（策略 A）**：`_UpdateDialog` 在版本说明下方新增醒目提示，明确说明继续操作将从官网下载安装包并绕过 F-Droid 的更新检查，建议 F-Droid 用户改用 F-Droid 客户端更新；取消按钮改为“暂不更新”、继续按钮改为“仍从官网更新”，两者均为 44dp 高按钮、同等易点；只有点击“仍从官网更新”后才调用下载与安装，单纯检查更新不下载任何文件。
+- [x] **测试**：`flutter analyze --no-pub` 无问题；`flutter test --no-pub` 146 passed（新增更新提示文案、按钮文案及点击“暂不更新”不触发下载/安装的组件测试）；`test/core/fdroid_metadata_test.dart` 通过；使用 fdroidserver 2.4.6 运行 `fdroid readmeta` 与 `fdroid lint com.latch.latch` 通过。
+- [x] **v1.2.4 正式发布**：`pubspec.yaml` 升级为 `1.2.4+1035`、`AppInfo` fallback 同步为 `1.2.4`（Commit `2be5511`）；F-Droid 配方与 Fastlane `1035` 中英文更新日志同步，配方 `commit` 更新为完整 64 位发布提交哈希 `2be5511962823b5fba9b5c5f2d48d2ae19ba56fcb5a273fce12289659b8e67b7`；推送 `master` 触发 CI Run `50024062185` 全绿，解析 `1.2.4 (versionCode 1035)`、选择 `production` 渠道、`aapt`/`apksigner` 校验通过；Android 16 / API 36 模拟器烟雾测试通过（PID `2405` 存活 20 秒、首页可见、无致命日志）；自动创建 Release `v1.2.4`，APK `24,626,912` 字节、SHA-256 `ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94`；Tag `v1.2.4` 指向 `2be5511`。
+- [x] **官网/R2 同步**：上传 v1.2.4 APK 与 `.sha256` 至 R2 并核对公网完整下载 SHA-256；本机 `/var/www/latchapp.top/downloads/` 同步备份；中英文官网切换 `?v=1.2.4`；`website/version.json` 更新为 `1.2.4/1035` 并部署，公网返回 200。
+
 ---
 
 ## 关键设计决策与 FFI 变更记录
@@ -454,6 +461,7 @@
 | Step 25 | `hosts` / `workspace` / `widgets` / `theme` | 主机卡片改实心浮岛并取消图标底色/底部按钮，整卡点击进控制台，断开移入更多菜单；接入 `ipwho.is` 属地查询显示国旗；导航内容区四边 6dp；液态玻璃降至亮色 0.44/0.20、暗色 0.36/0.16；全局及控件级 popup/dropdown elevation 0 与透明阴影 | 按反馈消除卡片/导航/下拉视觉问题并保留快捷连接与既有业务门禁 |
 | Step 25 | `agent_console` / settings / Android | Markdown 增补表格/围栏代码/任务列表/删除线；后台保活开启时前台恢复等待重连后自动重新附着；设置新增检查更新读取 `version.json`，Dart 下载 + Kotlin FileProvider/SHA-256/系统安装器，关于页 GitHub 改为访问按钮 | 提升 Agent 阅读与后台恢复体验，并提供可用且带校验的站内更新路径 |
 | Step 25 | 发布 / 官网 | 升级 `1.2.3+1034`（Commit `c78621f`，CI Run `50011540509`），Release/R2/本机备份与 `website/version.json` 同步；APK `24,626,912` 字节、SHA-256 `74d4c98f594339ae1e06b593762c6748cb9c9c421b4aedb5caeba61606f7583d` | 发布 1.2.3 并让应用内检查更新具备线上清单 |
+| Step 26 | `settings` / 发布 | 更新弹窗新增“绕过 F-Droid 更新检查”明确提示与“暂不更新/仍从官网更新”等高按钮；升级 `1.2.4+1035`（Commit `2be5511`，CI Run `50024062185`），APK `24,626,912` 字节、SHA-256 `ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94`；同步 Release/R2/官网/`version.json` | 满足 F-Droid 自更新显式同意政策（策略 A），并保持单 APK 可复现构建 |
 
 ---
 

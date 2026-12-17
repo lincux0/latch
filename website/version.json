@@ -1,7 +1,7 @@
 {
-  "version": "1.2.3",
-  "versionCode": 1034,
-  "apkUrl": "https://dl.latchapp.top/downloads/app-release.apk?v=1.2.3",
-  "sha256": "74d4c98f594339ae1e06b593762c6748cb9c9c421b4aedb5caeba61606f7583d",
-  "notes": "主机卡片改为实心浮岛并新增公网 IP 属地国旗；点击卡片进入控制台，断开连接移入菜单；修复导航选中胶囊边距与下拉菜单灰影；加大液态玻璃透明度；Agent 对话支持表格、代码块语言、行内代码与任务列表，并在开启后台保活时恢复前台自动重新附着；设置新增检查更新与安装，关于页 GitHub 改为访问按钮。"
+  "version": "1.2.4",
+  "versionCode": 1035,
+  "apkUrl": "https://dl.latchapp.top/downloads/app-release.apk?v=1.2.4",
+  "sha256": "ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94",
+  "notes": "检查更新弹窗新增明确提示：从官网更新会绕过 F-Droid 更新检查，F-Droid 用户建议通过 F-Droid 客户端更新；取消与继续按钮同等易点，仅在明确选择“仍从官网更新”后下载并安装。"
 }
