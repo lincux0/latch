@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [master, main]
   workflow_dispatch:
+    inputs:
+      allow_overwrite_release:
+        description: "Allow overwriting existing GitHub Release assets for the same tag/commit"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -136,7 +142,7 @@ jobs:
           key: android-arm64
 
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
+        run: cargo install cargo-ndk --version 4.1.2 --locked
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -193,6 +199,7 @@ jobs:
               echo "LATCH_RELEASE_STORE_TYPE=$LATCH_RELEASE_STORE_TYPE"
             } >> "$GITHUB_ENV"
             echo "channel=production" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=production" >> "$GITHUB_OUTPUT"
             echo "release=true" >> "$GITHUB_OUTPUT"
           else
             if [ -n "$LATCH_INTERNAL_KEYSTORE_BASE64" ] && [ -n "$LATCH_INTERNAL_STORE_PASSWORD" ] && [ -n "$LATCH_INTERNAL_KEY_ALIAS" ] && [ -n "$LATCH_INTERNAL_KEY_PASSWORD" ]; then
@@ -206,11 +213,13 @@ jobs:
                 echo "LATCH_INTERNAL_KEY_PASSWORD=$LATCH_INTERNAL_KEY_PASSWORD"
                 echo "LATCH_INTERNAL_STORE_TYPE=$LATCH_INTERNAL_STORE_TYPE"
               } >> "$GITHUB_ENV"
+              echo "signing_mode=internal" >> "$GITHUB_OUTPUT"
             elif [ "$EVENT_NAME" = "pull_request" ]; then
               EPHEMERAL_PASSWORD=$(openssl rand -base64 32 | tr -d '\n')
               EPHEMERAL_KEYSTORE="$RUNNER_TEMP/latch-ephemeral-pr.keystore"
-              openssl req -x509 -newkey rsa:2048 -sha256 -days 2 -nodes                 -subj "/CN=Latch PR Ephemeral"                 -keyout "$RUNNER_TEMP/latch-pr-key.pem" -out "$RUNNER_TEMP/latch-pr-cert.pem" >/dev/null 2>&1
-              openssl pkcs12 -export -name latch-internal                 -inkey "$RUNNER_TEMP/latch-pr-key.pem" -in "$RUNNER_TEMP/latch-pr-cert.pem"                 -out "$EPHEMERAL_KEYSTORE" -passout "pass:$EPHEMERAL_PASSWORD" >/dev/null 2>&1
+              openssl req -x509 -newkey rsa:2048 -sha256 -days 2 -nodes -subj "/CN=Latch PR Ephemeral" -keyout "$RUNNER_TEMP/latch-pr-key.pem" -out "$RUNNER_TEMP/latch-pr-cert.pem" >/dev/null 2>&1
+              EPHEMERAL_CERT_SHA256=$(openssl x509 -in "$RUNNER_TEMP/latch-pr-cert.pem" -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr '[:upper:]' '[:lower:]')
+              openssl pkcs12 -export -name latch-internal -inkey "$RUNNER_TEMP/latch-pr-key.pem" -in "$RUNNER_TEMP/latch-pr-cert.pem" -out "$EPHEMERAL_KEYSTORE" -passout "pass:$EPHEMERAL_PASSWORD" >/dev/null 2>&1
               rm -f "$RUNNER_TEMP/latch-pr-key.pem" "$RUNNER_TEMP/latch-pr-cert.pem"
               chmod 600 "$EPHEMERAL_KEYSTORE"
               {
@@ -220,6 +229,8 @@ jobs:
                 echo "LATCH_INTERNAL_KEY_PASSWORD=$EPHEMERAL_PASSWORD"
                 echo "LATCH_INTERNAL_STORE_TYPE=PKCS12"
               } >> "$GITHUB_ENV"
+              echo "signing_mode=ephemeral" >> "$GITHUB_OUTPUT"
+              echo "ephemeral_cert_sha256=$EPHEMERAL_CERT_SHA256" >> "$GITHUB_OUTPUT"
             else
               echo "Internal signing secrets are not configured; refusing internal build." >&2
               exit 1
@@ -256,7 +267,10 @@ jobs:
           FULL_BADGING=$("$AAPT" dump badging "$APK")
           PACKAGE_LINE=$(printf '%s\n' "$FULL_BADGING" | head -n 1)
           echo "$PACKAGE_LINE"
-          if [ "${{ steps.signing.outputs.channel }}" = "internal" ]; then
+          if [ "${{ steps.signing.outputs.signing_mode }}" = "ephemeral" ]; then
+            EXPECTED_PACKAGE="com.latch.latch.internal"
+            EXPECTED_CERT_SHA256="${{ steps.signing.outputs.ephemeral_cert_sha256 }}"
+          elif [ "${{ steps.signing.outputs.channel }}" = "internal" ]; then
             EXPECTED_PACKAGE="com.latch.latch.internal"
             EXPECTED_CERT_SHA256="5b115999cf248363bd24f370fafd9921eea49186abae110dd5fff8dbd85d7b33"
           else
@@ -336,6 +350,7 @@ jobs:
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main') && steps.signing.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ALLOW_OVERWRITE_RELEASE: ${{ inputs.allow_overwrite_release }}
         run: |
           VERSION_NAME="${{ steps.version.outputs.name }}"
           TAG="v${VERSION_NAME}"
@@ -363,6 +378,10 @@ jobs:
             fi
           fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [ "${ALLOW_OVERWRITE_RELEASE}" != "true" ]; then
+              echo "Release ${TAG} already exists; refusing to overwrite assets without workflow_dispatch allow_overwrite_release=true" >&2
+              exit 1
+            fi
             gh release upload "$TAG" "${ASSETS[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES"
           elif [ "$TAG_EXISTS" = "true" ]; then
