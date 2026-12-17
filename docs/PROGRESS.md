@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 26`（v1.2.4 已发布；更新弹窗明示官网更新绕过 F-Droid 更新检查；F-Droid 配方已对齐 `1.2.4/1035`，正在提交 fdroiddata MR）
+- **当前所处阶段**：`Step 26`（v1.2.4 已发布；更新弹窗明示官网更新绕过 F-Droid 更新检查；F-Droid 配方已对齐 `1.2.4/1035`，已提交 fdroiddata MR !62769（等待维护者触发 CI/审核））
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -388,6 +388,7 @@
 - [x] **测试**：`flutter analyze --no-pub` 无问题；`flutter test --no-pub` 146 passed（新增更新提示文案、按钮文案及点击“暂不更新”不触发下载/安装的组件测试）；`test/core/fdroid_metadata_test.dart` 通过；使用 fdroidserver 2.4.6 运行 `fdroid readmeta` 与 `fdroid lint com.latch.latch` 通过。
 - [x] **v1.2.4 正式发布**：`pubspec.yaml` 升级为 `1.2.4+1035`、`AppInfo` fallback 同步为 `1.2.4`（Commit `2be5511`）；F-Droid 配方与 Fastlane `1035` 中英文更新日志同步，配方 `commit` 更新为完整 64 位发布提交哈希 `2be5511962823b5fba9b5c5f2d48d2ae19ba56fcb5a273fce12289659b8e67b7`；推送 `master` 触发 CI Run `50024062185` 全绿，解析 `1.2.4 (versionCode 1035)`、选择 `production` 渠道、`aapt`/`apksigner` 校验通过；Android 16 / API 36 模拟器烟雾测试通过（PID `2405` 存活 20 秒、首页可见、无致命日志）；自动创建 Release `v1.2.4`，APK `24,626,912` 字节、SHA-256 `ddc92d00662ac174f3b779d6d6e5d8a07bd614f781514242cfe005bc69501e94`；Tag `v1.2.4` 指向 `2be5511`。
 - [x] **官网/R2 同步**：上传 v1.2.4 APK 与 `.sha256` 至 R2 并核对公网完整下载 SHA-256；本机 `/var/www/latchapp.top/downloads/` 同步备份；中英文官网切换 `?v=1.2.4`；`website/version.json` 更新为 `1.2.4/1035` 并部署，公网返回 200。
+- [x] **F-Droid MR 提交**：创建公开 fork `https://gitlab.com/lincux0/fdroiddata`（id `90427970`），分支 `com.latch.latch` 提交仅包含 `metadata/com.latch.latch.yml`（commit `df52055668acbd952e867976e1fc596a3c791f3e`），创建 Merge Request：`https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62769`（`New app: Latch`，变更 1 个文件、无冲突）。MR 说明中引用现有用户证据（GitHub Releases `v1.2.0`–`v1.2.3` 的 APK/校验文件下载计数，以及官网 R2/CDN 近 7 天来自中国大陆、韩国、澳大利亚等地区的 APK 下载请求）申请公开开发 6 个月政策例外，并说明 `v1.2.4` 自更新弹窗的显式告知与确认流程；本地 `fdroid readmeta`/`fdroid lint` 通过。GitLab fork 因账号身份验证限制无法运行 CI（流水线 `3212202416`/`3212207043` 无 job 失败），已按 MR 模板在 MR 留言请 F-Droid 维护者触发 CI。
 
 ---
 

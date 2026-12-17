@@ -33,7 +33,7 @@ cargo check --manifest-path rust/Cargo.toml --locked
 3. 推送分支并确认 GitLab CI 的 `fdroid lint`、构建与可复现校验通过；如果 CI 失败，按日志修正配方。
 4. 创建 Merge Request，标题使用 `New app: Latch`，说明应用功能、独特价值、现有用户情况、隐私说明和构建测试结果。
 
-当前配方已对齐包含 F-Droid 支持的 `1.2.4` 版本（versionCode `1035`，完整 commit `2be5511962823b5fba9b5c5f2d48d2ae19ba56fcb5a273fce12289659b8e67b7`，tag `v1.2.4`）。`Builds.commit` 必须使用完整 commit hash，不能写 tag 或分支名；本仓库使用 SHA-256 Git 对象格式，所以是 64 位十六进制。正式提交 MR 前确认该 tag 与 GitHub Release 的签名 `app-release.apk` 已发布；后续版本按下方同步清单更新 `versionName`、`versionCode`、`commit`、`CurrentVersion`、`CurrentVersionCode` 与对应 changelog。
+当前配方已对齐包含 F-Droid 支持的 `1.2.4` 版本（versionCode `1035`，完整 commit `2be5511962823b5fba9b5c5f2d48d2ae19ba56fcb5a273fce12289659b8e67b7`，tag `v1.2.4`）。 已提交 MR：`https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62769`（fork `lincux0/fdroiddata` 分支 `com.latch.latch`）。GitLab 要求 fork 账号完成身份验证才能运行 CI，当前流水线无 job 失败；已按 F-Droid MR 模板在 MR 留言请维护者触发 CI。`Builds.commit` 必须使用完整 commit hash，不能写 tag 或分支名；本仓库使用 SHA-256 Git 对象格式，所以是 64 位十六进制。正式提交 MR 前确认该 tag 与 GitHub Release 的签名 `app-release.apk` 已发布；后续版本按下方同步清单更新 `versionName`、`versionCode`、`commit`、`CurrentVersion`、`CurrentVersionCode` 与对应 changelog。
 
 ## 每次发布新版本时的同步清单
 
