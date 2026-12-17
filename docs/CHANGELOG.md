@@ -1,5 +1,14 @@
 # 变更日志
 
+## v1.2.7（2026-12-17）
+
+- **正式发布**：`v1.2.7`（versionCode `1038`），提交 `89e8bc7`，CI Run `50078951230`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,803,460 字节，SHA-256 `f57718b914bafe551a1faca6ce5e325cc7a7fdbdf039b647bf6fd7aaeff02880`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载与 `https://latchapp.top/version.json` 同步完成。
+- **后台监控修复**：监控轮询单次超时 5s→10s，连续 3 次失败才向 UI 推送错误；SSH 连接已关闭时仅触发重连、不再推送原始超时错误；前台恢复探测超时 800ms→3s，`MonitorPage` 在回到前台且监控流出错、关闭或采样过期时自动重新订阅；Android 保活服务在 `onStartCommand` 再次确保 `PARTIAL_WAKE_LOCK` 持有，减少后台监控流中断。
+- **底部导航整体扁平化**：`NavigationBar` 高度 80→64dp，整个底部 Dock 更扁；选中胶囊高度恢复为与导航栏等高，与外部 Dock 上下左右均保持 6dp 等距边距。
+- **关于页检查更新样式统一**：关于页“检查更新”行改为与版本号/开发者/GitHub 行一致的 `bodyMedium` 单行文字与线性图标样式，移除“当前版本”副标题。
+- **主机卡片国旗与延迟**：开启“显示主机地区”且解析成功后，主机卡片左上角以无背景国旗 emoji 替代服务器图标，未开启或解析失败仍显示服务器图标；移除状态行中的原地区标签；首页每 2 秒读取已连接主机最后一次 SSH 握手延迟并更新状态胶囊，延迟标签按 >5000ms 橙色、2000-5000ms 灰色、≤2000ms 绿色区分状态。
+- **测试与文档**：新增后台监控恢复重订阅、延迟刷新与三档颜色阈值、主机地区国旗/服务器图标切换等测试；`flutter analyze --no-pub` 无问题、`flutter test --no-pub` 165 项全绿；Rust `cargo test --locked` 87 项全绿、`cargo check --locked` 通过；同步更新 `docs/UI_SPEC.md` 与 `docs/ARCHITECTURE.md`。
+
 ## v1.2.6（2026-12-17）
 
 - **正式发布**：`v1.2.6`（versionCode `1037`），提交 `62ba174`，CI Run `50069567445`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,803,764 字节，SHA-256 `b9617b43234926547e17b8fc4281544f871393b6d7095c22fea3ca7c36a10d4b`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载、AtomGit 国内镜像 Release `v1.2.6`（匿名直链校验一致，旧 `v1.2.5` 附件已清理）与 `https://latchapp.top/version.json` 同步完成。

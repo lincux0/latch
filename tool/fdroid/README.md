@@ -33,7 +33,7 @@ cargo check --manifest-path rust/Cargo.toml --locked
 3. 推送分支并确认 GitLab CI 的 `fdroid lint`、构建与可复现校验通过；如果 CI 失败，按日志修正配方。
 4. 创建 Merge Request，标题使用 `New app: Latch`，说明应用功能、独特价值、现有用户情况、隐私说明和构建测试结果。
 
-当前配方已对齐包含 F-Droid 支持的 `1.2.6` 版本（versionCode `1037`，完整 commit `62ba174c414c5bd35ff9800ff48f1357faeb2eb657670fcb6e9278f43b9aee1a`，tag `v1.2.6`）。 已提交 MR：`https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62769`（fork `lincux0/fdroiddata` 分支 `com.latch.latch`），但于 2026-12-17 被维护者 `Licaon_Kter` 以 Inclusion Policy Quality point 6（公开活跃开发至少 6 个月）关闭，现有用户证据例外未获接受。本仓库 2026-12-15 公开，最早应于 **2027-06-15** 后用最新版本配方重新提交 MR。GitLab 还要求 fork 账号完成身份验证才能运行 CI；届时按 MR 模板留言请维护者触发 CI。`Builds.commit` 必须使用完整 commit hash，不能写 tag 或分支名；本仓库使用 SHA-256 Git 对象格式，所以是 64 位十六进制。正式提交 MR 前确认该 tag 与 GitHub Release 的签名 `app-release.apk` 已发布；后续版本按下方同步清单更新 `versionName`、`versionCode`、`commit`、`CurrentVersion`、`CurrentVersionCode` 与对应 changelog。
+当前配方已对齐包含 F-Droid 支持的 `1.2.7` 版本（versionCode `1038`，完整 commit `89e8bc7988abfd5eef1ba09275754cad08bb3f3d3ecaf29944889dd7e1155739`，tag `v1.2.7`）。 已提交 MR：`https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62769`（fork `lincux0/fdroiddata` 分支 `com.latch.latch`），但于 2026-12-17 被维护者 `Licaon_Kter` 以 Inclusion Policy Quality point 6（公开活跃开发至少 6 个月）关闭，现有用户证据例外未获接受。本仓库 2026-12-15 公开，最早应于 **2027-06-15** 后用最新版本配方重新提交 MR。GitLab 还要求 fork 账号完成身份验证才能运行 CI；届时按 MR 模板留言请维护者触发 CI。`Builds.commit` 必须使用完整 commit hash，不能写 tag 或分支名；本仓库使用 SHA-256 Git 对象格式，所以是 64 位十六进制。正式提交 MR 前确认该 tag 与 GitHub Release 的签名 `app-release.apk` 已发布；后续版本按下方同步清单更新 `versionName`、`versionCode`、`commit`、`CurrentVersion`、`CurrentVersionCode` 与对应 changelog。
 
 ## 每次发布新版本时的同步清单
 

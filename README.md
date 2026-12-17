@@ -44,15 +44,15 @@
 
 ## 下载与校验
 
-当前最新正式版为 **[v1.2.6](https://github.com/lincux0/latch/releases/tag/v1.2.6)**：
+当前最新正式版为 **[v1.2.7](https://github.com/lincux0/latch/releases/tag/v1.2.7)**：
 
 | 项目 | 内容 |
 |---|---|
 | 安装包 | [`app-release.apk`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk) / [`app-release.apk.sha256`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk.sha256) |
-| 国内镜像 | [AtomGit Releases](https://atomgit.com/qq_47968354/latch/releases/tag/v1.2.6)（与官方主源文件一致，可核对 SHA-256） |
-| 版本 / 构建号 | `1.2.6` / `1037` |
+| 国内镜像 | [AtomGit Releases](https://atomgit.com/qq_47968354/latch/releases/tag/v1.2.7)（与官方主源文件一致，可核对 SHA-256） |
+| 版本 / 构建号 | `1.2.7` / `1038` |
 | 包名 / 架构 | `com.latch.latch` / 仅 `arm64-v8a`（Android 7.0+） |
-| APK SHA-256 | `b9617b43234926547e17b8fc4281544f871393b6d7095c22fea3ca7c36a10d4b` |
+| APK SHA-256 | `f57718b914bafe551a1faca6ce5e325cc7a7fdbdf039b647bf6fd7aaeff02880` |
 
 > **仅支持 64 位 ARM（arm64-v8a）**，其他架构设备无法安装；暂未提供 iOS 安装包。
 

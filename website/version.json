@@ -1,7 +1,7 @@
 {
-  "version": "1.2.6",
-  "versionCode": 1037,
-  "apkUrl": "https://dl.latchapp.top/downloads/app-release.apk?v=1.2.6",
-  "sha256": "b9617b43234926547e17b8fc4281544f871393b6d7095c22fea3ca7c36a10d4b",
-  "notes": "命令台支持实时流式输出，并自动清洗 ANSI 控制序列、回车覆盖与进度条刷新，执行过程清晰可读；“检查更新”入口移至“关于”页面；底部导航栏高度提升且选中胶囊更扁平轻量；Agent 工作过程左侧仅保留线性图标。"
+  "version": "1.2.7",
+  "versionCode": 1038,
+  "apkUrl": "https://dl.latchapp.top/downloads/app-release.apk?v=1.2.7",
+  "sha256": "f57718b914bafe551a1faca6ce5e325cc7a7fdbdf039b647bf6fd7aaeff02880",
+  "notes": "修复后台监控流超时中断并增强恢复；整个底部导航栏更扁平且选中胶囊四边等距；关于页“检查更新”样式与其他行一致；开启“显示主机地区”后主机卡片以国旗替代服务器图标；首页握手延迟自动刷新并按阈值变色。"
 }
