@@ -1,16 +1,22 @@
-# Latch
+<p align="center">
+  <img src="assets/branding/app_icon.png" alt="Latch app icon" width="120" height="120" />
+</p>
 
-[简体中文](README.md) · **English**
+<h1 align="center">Latch</h1>
 
-[![CI](https://github.com/lincux0/latch/actions/workflows/build_android.yml/badge.svg?branch=master)](https://github.com/lincux0/latch/actions/workflows/build_android.yml)
-[![Release](https://img.shields.io/github/v/release/lincux0/latch?style=flat-square&label=release)](https://github.com/lincux0/latch/releases/latest)
-[![License](https://img.shields.io/github/license/lincux0/latch?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/Android-7.0%2B%20%C2%B7%20arm64--v8a-3DDC84?style=flat-square&logo=android&logoColor=white)](#download--verification)
-[![Website](https://img.shields.io/badge/website-latchapp.top-0F766E?style=flat-square)](https://latchapp.top)
+<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong></p>
 
-**Your servers, in your pocket.** Latch is a native Android VPS operations and CLI Agent console built with Flutter and Rust (`flutter_rust_bridge` v2). It brings live monitoring, a safer command deck, and remote AI coding sessions into one mobile workspace.
+<p align="center">
+  <a href="https://github.com/lincux0/latch/actions/workflows/build_android.yml"><img src="https://github.com/lincux0/latch/actions/workflows/build_android.yml/badge.svg?branch=master" alt="CI" /></a>
+  <a href="https://github.com/lincux0/latch/releases/latest"><img src="https://img.shields.io/github/v/release/lincux0/latch?style=flat-square&amp;label=release" alt="Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/lincux0/latch?style=flat-square" alt="License" /></a>
+  <a href="#download--verification"><img src="https://img.shields.io/badge/Android-7.0%2B%20%C2%B7%20arm64--v8a-3DDC84?style=flat-square&amp;logo=android&amp;logoColor=white" alt="Platform" /></a>
+  <a href="https://latchapp.top"><img src="https://img.shields.io/badge/website-latchapp.top-0F766E?style=flat-square" alt="Website" /></a>
+</p>
 
-**Website**: [latchapp.top](https://latchapp.top) ([English](https://latchapp.top/en/)) · **Download**: [Latest release](https://github.com/lincux0/latch/releases/latest) · **Docs**: [docs/](docs/)
+<p align="center"><strong>Your servers, in your pocket.</strong> Latch is a native Android VPS operations and CLI Agent console built with Flutter and Rust (<code>flutter_rust_bridge</code> v2). It brings live monitoring, a safer command deck, and remote AI coding sessions into one mobile workspace.</p>
+
+<p align="center"><strong>Website</strong>: <a href="https://latchapp.top">latchapp.top</a> (<a href="https://latchapp.top/en/">English</a>) · <strong>Download</strong>: <a href="https://github.com/lincux0/latch/releases/latest">Latest release</a> · <strong>Docs</strong>: <a href="docs/">docs/</a></p>
 
 ## Screenshots
 

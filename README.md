@@ -1,16 +1,22 @@
-# Latch
+<p align="center">
+  <img src="assets/branding/app_icon.png" alt="Latch app icon" width="120" height="120" />
+</p>
 
-**简体中文** · [English](README.en.md)
+<h1 align="center">Latch</h1>
 
-[![CI](https://github.com/lincux0/latch/actions/workflows/build_android.yml/badge.svg?branch=master)](https://github.com/lincux0/latch/actions/workflows/build_android.yml)
-[![Release](https://img.shields.io/github/v/release/lincux0/latch?style=flat-square&label=release)](https://github.com/lincux0/latch/releases/latest)
-[![License](https://img.shields.io/github/license/lincux0/latch?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/Android-7.0%2B%20%C2%B7%20arm64--v8a-3DDC84?style=flat-square&logo=android&logoColor=white)](#下载与校验)
-[![Website](https://img.shields.io/badge/website-latchapp.top-0F766E?style=flat-square)](https://latchapp.top)
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 
-**把服务器装进口袋。** Latch 是基于 Flutter + Rust（`flutter_rust_bridge` v2）的 Android 原生 VPS 运维与 CLI Agent 控制台，将实时监控、安全命令台和远程 AI 编程会话集中在一个移动工作台。
+<p align="center">
+  <a href="https://github.com/lincux0/latch/actions/workflows/build_android.yml"><img src="https://github.com/lincux0/latch/actions/workflows/build_android.yml/badge.svg?branch=master" alt="CI" /></a>
+  <a href="https://github.com/lincux0/latch/releases/latest"><img src="https://img.shields.io/github/v/release/lincux0/latch?style=flat-square&amp;label=release" alt="Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/lincux0/latch?style=flat-square" alt="License" /></a>
+  <a href="#下载与校验"><img src="https://img.shields.io/badge/Android-7.0%2B%20%C2%B7%20arm64--v8a-3DDC84?style=flat-square&amp;logo=android&amp;logoColor=white" alt="Platform" /></a>
+  <a href="https://latchapp.top"><img src="https://img.shields.io/badge/website-latchapp.top-0F766E?style=flat-square" alt="Website" /></a>
+</p>
 
-**官网**：[latchapp.top](https://latchapp.top)（[English](https://latchapp.top/en/)） · **下载**：[最新正式版](https://github.com/lincux0/latch/releases/latest) · **文档**：[docs/](docs/)
+<p align="center"><strong>把服务器装进口袋。</strong> Latch 是基于 Flutter + Rust（<code>flutter_rust_bridge</code> v2）的 Android 原生 VPS 运维与 CLI Agent 控制台，将实时监控、安全命令台和远程 AI 编程会话集中在一个移动工作台。</p>
+
+<p align="center"><strong>官网</strong>：<a href="https://latchapp.top">latchapp.top</a>（<a href="https://latchapp.top/en/">English</a>） · <strong>下载</strong>：<a href="https://github.com/lincux0/latch/releases/latest">最新正式版</a> · <strong>文档</strong>：<a href="docs/">docs/</a></p>
 
 ## 界面截图
 
