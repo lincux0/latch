@@ -131,6 +131,11 @@ def parse_iso_ms(value):
         return 0
 
 
+def open_sqlite_readonly(path):
+    uri = "file:%s?mode=ro" % urllib.parse.quote(path, safe="/")
+    return sqlite3.connect(uri, uri=True, timeout=3)
+
+
 def iter_lines(path, max_lines=None):
     if path.endswith(".zst"):
         zstd = shutil.which("zstd")
@@ -154,9 +159,22 @@ def iter_lines(path, max_lines=None):
                 yield line
         finally:
             try:
+                if proc.stdout is not None:
+                    proc.stdout.close()
+            except Exception:
+                pass
+            try:
                 proc.terminate()
             except Exception:
                 pass
+            try:
+                proc.wait(timeout=2)
+            except Exception:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=1)
+                except Exception:
+                    pass
     else:
         try:
             with open(path, "r", encoding="utf-8", errors="ignore") as handle:
@@ -184,8 +202,9 @@ if source == "opencode":
             db = candidate
             break
     if db:
+        con = None
         try:
-            con = sqlite3.connect(db, timeout=3)
+            con = open_sqlite_readonly(db)
             con.execute("PRAGMA busy_timeout = 2000")
             cur = con.cursor()
             tables = {row[0] for row in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -211,6 +230,15 @@ if source == "opencode":
                     add(sid, title, directory, updated, "opencode")
         except Exception as exc:
             errors.append("opencode: %s" % exc)
+        finally:
+            if con is not None:
+                try:
+                    con.close()
+                except Exception:
+                    pass
+    else:
+        # Leave stdout empty so the shell layer can fall back to `opencode session list`.
+        sys.exit(0)
 elif source == "claude":
     base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
     projects = os.path.join(base, "projects")
@@ -353,8 +381,9 @@ elif source == "antigravity":
     db = os.path.join(cli_dir, "conversation_summaries.db")
     conv_dir = os.path.join(cli_dir, "conversations")
     if os.path.isfile(db):
+        con = None
         try:
-            con = sqlite3.connect(db, timeout=3)
+            con = open_sqlite_readonly(db)
             con.execute("PRAGMA busy_timeout = 2000")
             cur = con.cursor()
             rows = cur.execute(
@@ -392,6 +421,12 @@ elif source == "antigravity":
                 add(cid, title or preview, directory, parse_iso_ms(modified), "antigravity")
         except Exception as exc:
             errors.append("antigravity: %s" % exc)
+        finally:
+            if con is not None:
+                try:
+                    con.close()
+                except Exception:
+                    pass
 
 if errors:
     sys.stderr.write("; ".join(errors) + "\n")
@@ -402,8 +437,13 @@ LATCH_PY
 )
   PYTHON_STATUS=$?
   if [ "$PYTHON_STATUS" -ne 0 ]; then
-    printf '@@LATCH_ERROR@@agent session probe failed (python exit %s)\n' "$PYTHON_STATUS" >&2
-    exit "$PYTHON_STATUS"
+    if [ "__SOURCE__" = "opencode" ] && command -v opencode >/dev/null 2>&1; then
+      OPENCODE_OUT=""
+      PROBE_FAILED_STATUS="$PYTHON_STATUS"
+    else
+      printf '@@LATCH_ERROR@@agent session probe failed (python exit %s)\n' "$PYTHON_STATUS" >&2
+      exit "$PYTHON_STATUS"
+    fi
   fi
 fi
 DB=""
@@ -413,19 +453,27 @@ for candidate in "${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db" "$H
     break
   fi
 done
-if [ -z "$OPENCODE_OUT" ] && [ "__SOURCE__" = "opencode" ] && command -v sqlite3 >/dev/null 2>&1 && [ -n "$DB" ]; then
+if [ -z "$OPENCODE_OUT" ] && [ -z "${PROBE_FAILED_STATUS:-}" ] && [ "__SOURCE__" = "opencode" ] && command -v sqlite3 >/dev/null 2>&1 && [ -n "$DB" ]; then
   TABLE=$(timeout 5 sqlite3 -readonly "$DB" "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('session_v2','session') ORDER BY CASE name WHEN 'session_v2' THEN 0 ELSE 1 END LIMIT 1;" 2>/dev/null)
   TABLE_STATUS=$?
   if [ "$TABLE_STATUS" -ne 0 ]; then
-    printf '@@LATCH_ERROR@@sqlite fallback probe failed (exit %s)\n' "$TABLE_STATUS" >&2
-    exit "$TABLE_STATUS"
-  fi
-  if [ "$TABLE" = "session_v2" ] || [ "$TABLE" = "session" ]; then
+    if command -v opencode >/dev/null 2>&1; then
+      PROBE_FAILED_STATUS="$TABLE_STATUS"
+    else
+      printf '@@LATCH_ERROR@@sqlite fallback probe failed (exit %s)\n' "$TABLE_STATUS" >&2
+      exit "$TABLE_STATUS"
+    fi
+  elif [ "$TABLE" = "session_v2" ] || [ "$TABLE" = "session" ]; then
     OPENCODE_OUT=$(timeout 8 sqlite3 -readonly -json "$DB" "SELECT id, COALESCE(NULLIF(title,''), id) AS title, COALESCE(directory,'') AS directory, time_updated AS updated, 'opencode' AS source FROM $TABLE WHERE parent_id IS NULL ORDER BY time_updated DESC LIMIT __LIMIT__" 2>/dev/null)
     QUERY_STATUS=$?
     if [ "$QUERY_STATUS" -ne 0 ]; then
-      printf '@@LATCH_ERROR@@sqlite session query failed (exit %s)\n' "$QUERY_STATUS" >&2
-      exit "$QUERY_STATUS"
+      if command -v opencode >/dev/null 2>&1; then
+        OPENCODE_OUT=""
+        PROBE_FAILED_STATUS="$QUERY_STATUS"
+      else
+        printf '@@LATCH_ERROR@@sqlite session query failed (exit %s)\n' "$QUERY_STATUS" >&2
+        exit "$QUERY_STATUS"
+      fi
     fi
   fi
 fi
@@ -440,8 +488,13 @@ if [ -z "$OPENCODE_OUT" ] && [ "__SOURCE__" = "opencode" ] && command -v opencod
   fi
   if [ "$FALLBACK_OK" != "true" ]; then
     printf '@@LATCH_ERROR@@opencode session list failed\n' >&2
-    exit 1
+    exit "${PROBE_FAILED_STATUS:-1}"
   fi
+  PROBE_FAILED_STATUS=""
+fi
+if [ -n "${PROBE_FAILED_STATUS:-}" ]; then
+  printf '@@LATCH_ERROR@@agent session probe failed (exit %s)\n' "$PROBE_FAILED_STATUS" >&2
+  exit "$PROBE_FAILED_STATUS"
 fi
 if [ -z "$OPENCODE_OUT" ]; then
   OPENCODE_OUT="[]"
@@ -561,6 +614,11 @@ def tool_detail(value):
     return ""
 
 
+def open_sqlite_readonly(path):
+    uri = "file:%s?mode=ro" % urllib.parse.quote(path, safe="/")
+    return sqlite3.connect(uri, uri=True, timeout=3)
+
+
 def iter_lines(path, max_lines=None):
     if path.endswith(".zst"):
         zstd = shutil.which("zstd")
@@ -584,9 +642,22 @@ def iter_lines(path, max_lines=None):
                 yield line
         finally:
             try:
+                if proc.stdout is not None:
+                    proc.stdout.close()
+            except Exception:
+                pass
+            try:
                 proc.terminate()
             except Exception:
                 pass
+            try:
+                proc.wait(timeout=2)
+            except Exception:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=1)
+                except Exception:
+                    pass
     else:
         try:
             with open(path, "r", encoding="utf-8", errors="ignore") as handle:
@@ -662,8 +733,9 @@ def parse_opencode():
         errors.append("opencode database not found")
         return []
     result = []
+    con = None
     try:
-        con = sqlite3.connect(db, timeout=3)
+        con = open_sqlite_readonly(db)
         con.execute("PRAGMA busy_timeout = 2000")
         cur = con.cursor()
         tables = {row[0] for row in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -758,6 +830,12 @@ def parse_opencode():
     except Exception as exc:
         errors.append("opencode query: %s" % exc)
         return result
+    finally:
+        if con is not None:
+            try:
+                con.close()
+            except Exception:
+                pass
     return result
 
 
@@ -1502,7 +1580,7 @@ pub fn build_ensure_agent_session_command(source: &str, session_id: &str, direct
            fi\n\
          else\n\
            tmux new-session -d -s {tmux_name} -c \"$AGENT_DIR\" {launch_arg} || exit 4\n\
-           tmux set-option -t {tmux_name} @latch_source {source_arg} || exit 4\n\
+           tmux set-option -t {tmux_name} @latch_source {source_arg} || {{ tmux kill-session -t {tmux_name} 2>/dev/null || true; exit 4; }}\n\
            tmux set-option -t {tmux_name} @latch_session_id {session_arg} || {{ tmux kill-session -t {tmux_name} 2>/dev/null || true; exit 4; }}\n\
          fi"
     )
@@ -1621,6 +1699,11 @@ mod tests {
         assert!(opencode.contains("'opencode'"));
         assert!(opencode.contains("@@LATCH_ERROR@@"));
         assert!(!opencode.contains("2>/dev/null <<'LATCH_PY'"));
+        assert!(opencode.contains("?mode=ro"));
+        assert!(opencode.contains("uri=True"));
+        assert!(opencode.contains("proc.wait(timeout=2)"));
+        assert!(opencode.contains("sys.exit(0)"));
+        assert!(opencode.contains("PROBE_FAILED_STATUS=\"$PYTHON_STATUS\""));
 
         let claude = build_list_agent_sessions_command("claude", 200);
         assert!(claude.contains(".claude"));
@@ -1655,6 +1738,8 @@ mod tests {
         assert!(!command.contains("__LIMIT__"));
         assert!(command.contains("@@LATCH_ERROR@@"));
         assert!(!command.contains("2>/dev/null <<'LATCH_PY'"));
+        assert!(command.contains("?mode=ro"));
+        assert!(command.contains("proc.wait(timeout=2)"));
 
         let output = "@@LATCH_CONVERSATION@@\n[{\"id\":\"m1\",\"role\":\"user\",\"text\":\"你好\",\"tools\":[],\"time\":100},{\"id\":\"m2\",\"role\":\"assistant\",\"text\":\"## 结果\\n完成\",\"reasoning\":\"先检查\",\"tools\":[{\"name\":\"shell\",\"status\":\"completed\",\"detail\":\"ls -la\"}],\"time\":200},{\"id\":\"m3\",\"role\":\"system\",\"text\":\"skip\"}]\n@@LATCH_CONVERSATION_END@@";
         let messages = parse_agent_conversation(output, 20).unwrap();
