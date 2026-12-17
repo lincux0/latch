@@ -1,0 +1,5 @@
+- Flattened the bottom navigation dock with equal 6dp margins around the selected capsule.
+- Hardened background monitoring with longer timeout, transient retry and foreground resubscription.
+- Matched Check for updates row text and icon style to other About page rows.
+- Host cards show a borderless country flag instead of the server icon when region display is on.
+- Handshake latency refreshes automatically with green (≤2000 ms), gray (≤5000 ms) and orange (>5000 ms) badges.
