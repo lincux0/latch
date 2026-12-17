@@ -196,6 +196,37 @@ void main() {
     expect(updateService.downloadCalls, 0);
   });
 
+  testWidgets(
+    'update prompt explains bypass and can be declined without download',
+    (tester) async {
+      final store = InMemorySecureKeyValueStore();
+      final updateService = _FakeAppUpdateService()
+        ..latest = const AppRelease(
+          version: '9.9.9',
+          apkUrl: 'https://dl.latchapp.top/downloads/app-release.apk',
+          sha256: 'deadbeef',
+        );
+      await pumpSettingsPage(tester, store, updateService);
+
+      await tapSetting(tester, 'settings-check-update-tile');
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(
+        find.byKey(const ValueKey<String>('update-fdroid-notice')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('绕过 F-Droid 的更新检查'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('update-cancel-button')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byKey(const ValueKey<String>('update-dialog')), findsNothing);
+      expect(updateService.downloadCalls, 0);
+      expect(updateService.installedPaths, isEmpty);
+    },
+  );
+
   testWidgets('check update downloads new release and launches installer', (
     tester,
   ) async {
@@ -215,6 +246,13 @@ void main() {
     expect(find.byKey(const ValueKey<String>('update-dialog')), findsOneWidget);
     expect(find.text('发现新版本 v9.9.9'), findsOneWidget);
     expect(find.text('- 新版本更新说明'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('update-fdroid-notice')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('绕过 F-Droid 的更新检查'), findsOneWidget);
+    expect(find.text('暂不更新'), findsOneWidget);
+    expect(find.text('仍从官网更新'), findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('update-install-button')),

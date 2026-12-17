@@ -569,7 +569,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     if (_downloadedPath != null) {
       return '安装更新';
     }
-    return '立即更新';
+    return '仍从官网更新';
   }
 
   @override
@@ -589,6 +589,34 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             Text(
               '当前版本 v${widget.currentVersion} → 最新版本 v${widget.release.version}',
               style: text.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.xs),
+              decoration: BoxDecoration(
+                color: colors.warning.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 16,
+                    color: colors.warning,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '继续操作将从官网下载安装包并调起系统安装器，这会绕过 F-Droid 的更新检查。如果你通过 F-Droid 安装 Latch，建议改用 F-Droid 客户端更新。',
+                      key: const ValueKey<String>('update-fdroid-notice'),
+                      style: text.bodySmall?.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (widget.release.notes.isNotEmpty) ...<Widget>[
               const SizedBox(height: AppSpacing.sm),
@@ -626,13 +654,16 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         ),
       ),
       actions: <Widget>[
-        TextButton(
+        OutlinedButton(
+          key: const ValueKey<String>('update-cancel-button'),
           onPressed: busy ? null : () => Navigator.of(context).pop(false),
-          child: const Text('稍后'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+          child: const Text('暂不更新'),
         ),
         FilledButton(
           key: const ValueKey<String>('update-install-button'),
           onPressed: busy ? null : _startUpdate,
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
           child: Text(_actionLabel),
         ),
       ],
