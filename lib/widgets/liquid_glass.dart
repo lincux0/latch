@@ -62,8 +62,8 @@ class LiquidGlass extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: <Color>[
-                  base.withValues(alpha: colors.isDark ? 0.50 : 0.58),
-                  base.withValues(alpha: colors.isDark ? 0.26 : 0.34),
+                  base.withValues(alpha: colors.isDark ? 0.36 : 0.44),
+                  base.withValues(alpha: colors.isDark ? 0.16 : 0.20),
                 ],
               ),
             ),

@@ -424,6 +424,10 @@ void main() {
     );
     await tester.tap(actionCard);
     await pumpSheet(tester);
+    final serviceDropdown = tester.widget<DropdownButton<String>>(
+      find.byKey(const ValueKey<String>('action-service-dropdown')),
+    );
+    expect(serviceDropdown.elevation, 0);
     expect(find.text('将执行'), findsOneWidget);
     expect(find.text('journalctl -u nginx -n 100 --no-pager'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey<String>('action-run-button')));

@@ -25,6 +25,14 @@ void main() {
     expect(colors.textPrimary, const Color(0xFF0F172A));
   });
 
+  test('popup menus never paint elevation shadows', () {
+    for (final theme in <ThemeData>[LatchTheme.light(), LatchTheme.dark()]) {
+      expect(theme.popupMenuTheme.elevation, 0);
+      expect(theme.popupMenuTheme.shadowColor, Colors.transparent);
+      expect(theme.popupMenuTheme.surfaceTintColor, Colors.transparent);
+    }
+  });
+
   test('theme mode defaults to following the system', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);

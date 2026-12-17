@@ -137,11 +137,11 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
           borderRadius: BorderRadius.circular(AppRadii.pill),
           color: colors.floatingSurface,
           shadow: AppShadows.floating(context),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Stack(
+              children: [
+                Positioned.fill(
                   child: AnimatedAlign(
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
@@ -163,46 +163,46 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
                     ),
                   ),
                 ),
-              ),
-              NavigationBar(
-                selectedIndex: _index,
-                onDestinationSelected: (index) =>
-                    setState(() => _index = index),
-                height: 72,
-                labelPadding: const EdgeInsets.only(top: 1, bottom: 5),
-                elevation: 0,
-                overlayColor: const WidgetStatePropertyAll<Color>(
-                  Colors.transparent,
-                ),
-                backgroundColor: Colors.transparent,
-                destinations: const <NavigationDestination>[
-                  NavigationDestination(
-                    key: ValueKey<String>('workspace-tab-monitor'),
-                    icon: _PulseIcon(),
-                    label: '监控',
+                NavigationBar(
+                  selectedIndex: _index,
+                  onDestinationSelected: (index) =>
+                      setState(() => _index = index),
+                  height: 72,
+                  labelPadding: const EdgeInsets.only(top: 1, bottom: 5),
+                  elevation: 0,
+                  overlayColor: const WidgetStatePropertyAll<Color>(
+                    Colors.transparent,
                   ),
-                  NavigationDestination(
-                    key: ValueKey<String>('workspace-tab-command'),
-                    icon: Icon(Icons.terminal_outlined),
-                    label: '命令台',
-                  ),
-                  NavigationDestination(
-                    key: ValueKey<String>('workspace-tab-agent'),
-                    icon: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Icon(Icons.chat_bubble_outline_rounded),
-                        Padding(
-                          padding: EdgeInsets.only(bottom: 3),
-                          child: Icon(Icons.more_horiz_rounded, size: 14),
-                        ),
-                      ],
+                  backgroundColor: Colors.transparent,
+                  destinations: const <NavigationDestination>[
+                    NavigationDestination(
+                      key: ValueKey<String>('workspace-tab-monitor'),
+                      icon: _PulseIcon(),
+                      label: '监控',
                     ),
-                    label: 'Agent',
-                  ),
-                ],
-              ),
-            ],
+                    NavigationDestination(
+                      key: ValueKey<String>('workspace-tab-command'),
+                      icon: Icon(Icons.terminal_outlined),
+                      label: '命令台',
+                    ),
+                    NavigationDestination(
+                      key: ValueKey<String>('workspace-tab-agent'),
+                      icon: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Icon(Icons.chat_bubble_outline_rounded),
+                          Padding(
+                            padding: EdgeInsets.only(bottom: 3),
+                            child: Icon(Icons.more_horiz_rounded, size: 14),
+                          ),
+                        ],
+                      ),
+                      label: 'Agent',
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

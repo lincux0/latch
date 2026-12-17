@@ -5,23 +5,83 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/app.dart';
 import 'package:latch/core/app_info.dart';
+import 'package:latch/core/gateway/gateway_providers.dart';
 import 'package:latch/core/security/credential_vault.dart';
 import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
+import 'package:latch/core/update/app_update.dart';
+import 'package:latch/features/hosts/data/host_geo_lookup.dart';
 import 'package:latch/features/hosts/data/host_repository.dart';
 import 'package:latch/features/hosts/models/host_connection.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
 import 'package:latch/features/hosts/state/host_controllers.dart';
 import 'package:latch/features/settings/presentation/appearance_page.dart';
 import 'package:latch/features/settings/presentation/settings_page.dart';
+import 'package:latch/features/workspace/presentation/host_workspace_page.dart';
+import 'package:latch/widgets/surface_card.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/console_fakes.dart';
 import '../../support/fakes.dart';
+
+class _FakeHostGeoLookup implements HostGeoLookup {
+  final Map<String, HostGeoInfo?> results = <String, HostGeoInfo?>{};
+
+  @override
+  Future<HostGeoInfo?> lookup(String host) async => results[host];
+
+  @override
+  Future<void> close() async {}
+}
+
+class _FakeAppUpdateService implements AppUpdateService {
+  AppRelease? latest;
+  Object? fetchError;
+  String downloadPath = '/cache/latch-update.apk';
+  UpdateInstallStatus installStatus = UpdateInstallStatus.started;
+  final List<String> openedUrls = <String>[];
+  final List<String> installedPaths = <String>[];
+  String? installedSha256;
+
+  @override
+  Future<AppRelease?> fetchLatest() async {
+    final error = fetchError;
+    if (error != null) {
+      throw error;
+    }
+    return latest;
+  }
+
+  @override
+  Future<String> downloadApk(
+    AppRelease release, {
+    void Function(double progress)? onProgress,
+  }) async {
+    onProgress?.call(0.5);
+    onProgress?.call(1);
+    return downloadPath;
+  }
+
+  @override
+  Future<UpdateInstallStatus> installApk(String path, {String? sha256}) async {
+    installedPaths.add(path);
+    installedSha256 = sha256;
+    return installStatus;
+  }
+
+  @override
+  Future<void> openUrl(String url) async {
+    openedUrls.add(url);
+  }
+}
 
 void main() {
   late InMemorySecureKeyValueStore store;
   late FakeBiometricAuthenticator biometrics;
   late FakeHostSessionGateway gateway;
+  late _FakeHostGeoLookup geoLookup;
+  late _FakeAppUpdateService updateService;
+  late FakeHostConsoleGateway consoleGateway;
 
   const host = HostProfile(
     id: 'h1',
@@ -40,7 +100,21 @@ void main() {
     store = InMemorySecureKeyValueStore();
     biometrics = FakeBiometricAuthenticator();
     gateway = FakeHostSessionGateway();
+    geoLookup = _FakeHostGeoLookup();
+    updateService = _FakeAppUpdateService();
+    consoleGateway = FakeHostConsoleGateway();
   });
+
+  tearDown(() {
+    consoleGateway.dispose();
+  });
+
+  Finder onlineStatus(String hostId) => find.byWidgetPredicate(
+    (widget) =>
+        widget is Text &&
+        widget.key == ValueKey<String>('host-status-$hostId') &&
+        widget.data == '在线',
+  );
 
   void configurePhoneView(WidgetTester tester) {
     tester.view.physicalSize = const Size(430, 932);
@@ -57,6 +131,9 @@ void main() {
           secureKeyValueStoreProvider.overrideWithValue(store),
           biometricAuthenticatorProvider.overrideWithValue(biometrics),
           hostSessionGatewayProvider.overrideWithValue(gateway),
+          hostGeoLookupProvider.overrideWithValue(geoLookup),
+          appUpdateServiceProvider.overrideWithValue(updateService),
+          hostConsoleGatewayProvider.overrideWithValue(consoleGateway),
         ],
         child: const LatchApp(),
       ),
@@ -177,65 +254,109 @@ void main() {
       'zavier',
     );
     expect(find.byKey(const ValueKey<String>('about-github')), findsOneWidget);
-    expect(
-      tester
-          .widget<Text>(find.byKey(const ValueKey<String>('about-github-url')))
-          .data,
-      'https://github.com/lincux0/latch',
+    expect(find.text(AppInfo.githubUrl), findsNothing);
+    final githubButton = find.byKey(
+      const ValueKey<String>('about-github-button'),
     );
+    expect(githubButton, findsOneWidget);
+    await tester.ensureVisible(githubButton);
+    await tester.pump();
+    await tester.tap(githubButton);
+    await tester.pump();
+    expect(updateService.openedUrls, <String>[AppInfo.githubUrl]);
   });
 
-  testWidgets('connected host card uses symmetric horizontal margins', (
-    tester,
-  ) async {
-    await seedHost(knownFingerprint: 'SHA256:known');
-    await pumpLatchApp(tester);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
-    await pumpUntilFound(
-      tester,
-      find.byKey(const ValueKey<String>('host-disconnect-h1')),
-    );
-    await tester.pump(const Duration(milliseconds: 50));
+  testWidgets(
+    'connected host card opens workspace by tapping and disconnects from menu',
+    (tester) async {
+      geoLookup.results['203.0.113.10'] = const HostGeoInfo(
+        countryCode: 'JP',
+        country: '日本',
+      );
+      await seedHost(knownFingerprint: 'SHA256:known');
+      await pumpLatchApp(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
+      await pumpUntilFound(tester, onlineStatus('h1'));
+      await tester.pump(const Duration(milliseconds: 50));
 
-    final card = tester.getRect(
-      find.byKey(const ValueKey<String>('host-card-h1')),
-    );
-    final open = tester.getRect(
-      find.byKey(const ValueKey<String>('host-open-h1')),
-    );
-    final disconnect = tester.getRect(
-      find.byKey(const ValueKey<String>('host-disconnect-h1')),
-    );
-    final menu = tester.getRect(
-      find.byKey(const ValueKey<String>('host-menu-h1')),
-    );
-    final leftGap = open.left - card.left;
-    final rightGap = card.right - disconnect.right;
-    expect(leftGap, closeTo(rightGap, 0.5));
-    expect(card.right - menu.right, closeTo(rightGap, 0.5));
-    expect(find.text('42 ms'), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('add-host-button')), findsNothing);
-    expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.byKey(const ValueKey<String>('host-open-h1')), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('host-disconnect-h1')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('host-region-h1')),
+        findsOneWidget,
+      );
+      expect(find.text('🇯🇵 日本'), findsOneWidget);
+      final card = find.byKey(const ValueKey<String>('host-card-h1'));
+      expect(tester.widget<SurfaceCard>(card), isA<SurfaceCard>());
+      expect(
+        find.descendant(of: card, matching: find.byType(BackdropFilter)),
+        findsNothing,
+      );
+      expect(
+        find.ancestor(
+          of: find.byIcon(Icons.dns_rounded),
+          matching: find.byType(Container),
+        ),
+        findsNothing,
+      );
+      expect(find.text('42 ms'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('add-host-button')),
+        findsNothing,
+      );
+      expect(find.byType(FloatingActionButton), findsNothing);
 
-    final menuButton = tester.widget<PopupMenuButton<String>>(
-      find.byKey(const ValueKey<String>('host-menu-h1')),
-    );
-    expect(
-      menuButton.style?.backgroundColor?.resolve(<WidgetState>{}),
-      Colors.transparent,
-    );
-    final settingsButton = tester.widget<IconButton>(
-      find.descendant(
-        of: find.byKey(const ValueKey<String>('settings-button')),
-        matching: find.byType(IconButton),
-      ),
-    );
-    expect(
-      settingsButton.style?.backgroundColor?.resolve(<WidgetState>{}),
-      isNull,
-    );
-  });
+      final menuButton = tester.widget<PopupMenuButton<String>>(
+        find.byKey(const ValueKey<String>('host-menu-h1')),
+      );
+      expect(menuButton.elevation, 0);
+      expect(menuButton.shadowColor, Colors.transparent);
+      expect(menuButton.surfaceTintColor, Colors.transparent);
+      expect(
+        menuButton.style?.backgroundColor?.resolve(<WidgetState>{}),
+        Colors.transparent,
+      );
+      final settingsButton = tester.widget<IconButton>(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('settings-button')),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(
+        settingsButton.style?.backgroundColor?.resolve(<WidgetState>{}),
+        isNull,
+      );
+
+      await tester.tap(card);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(HostWorkspacePage), findsOneWidget);
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      await tester.tap(find.byKey(const ValueKey<String>('host-menu-h1')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final disconnect = find.byKey(
+        const ValueKey<String>('host-menu-disconnect-h1'),
+      );
+      expect(disconnect, findsOneWidget);
+      await tester.tap(disconnect);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(gateway.disconnectCalls, <String>['h1']);
+      await pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey<String>('host-connect-h1')),
+      );
+    },
+  );
 
   testWidgets('empty state adds a host through the bottom sheet form', (
     tester,
@@ -385,10 +506,7 @@ void main() {
       await pumpLatchApp(tester);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
-      await pumpUntilFound(
-        tester,
-        find.byKey(const ValueKey<String>('host-disconnect-h1')),
-      );
+      await pumpUntilFound(tester, onlineStatus('h1'));
 
       Future<void> settleUi() async {
         await tester.pump();
@@ -415,10 +533,7 @@ void main() {
       await settleUi();
 
       expect(gateway.disconnectCalls, isEmpty);
-      expect(
-        find.byKey(const ValueKey<String>('host-disconnect-h1')),
-        findsOneWidget,
-      );
+      expect(onlineStatus('h1'), findsOneWidget);
       expect(find.text('东京生产二号'), findsOneWidget);
 
       await openEdit();
@@ -450,32 +565,20 @@ void main() {
   testWidgets('host card hides fingerprint badge and endpoint info', (
     tester,
   ) async {
+    geoLookup.results['203.0.113.10'] = const HostGeoInfo(
+      countryCode: 'US',
+      country: '美国',
+    );
     await seedHost(knownFingerprint: 'SHA256:known');
     await pumpLatchApp(tester);
     await tester.pumpAndSettle();
 
     expect(find.text('东京生产'), findsOneWidget);
     expect(find.text('Ubuntu 24.04'), findsOneWidget);
+    expect(find.text('🇺🇸 美国'), findsOneWidget);
     expect(find.text('指纹已固定'), findsNothing);
     expect(find.text('deploy@203.0.113.10:22'), findsNothing);
     final card = find.byKey(const ValueKey<String>('host-card-h1'));
-    expect(
-      find.descendant(of: card, matching: find.byType(BackdropFilter)),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('liquid glass setting disables host card blur', (tester) async {
-    await store.write(
-      'latch.settings.v1',
-      jsonEncode(<String, Object>{'liquidGlass': false}),
-    );
-    await seedHost(knownFingerprint: 'SHA256:known');
-    await pumpLatchApp(tester);
-    await tester.pumpAndSettle();
-
-    final card = find.byKey(const ValueKey<String>('host-card-h1'));
-    expect(card, findsOneWidget);
     expect(
       find.descendant(of: card, matching: find.byType(BackdropFilter)),
       findsNothing,
@@ -506,15 +609,9 @@ void main() {
       await tester.tap(
         find.byKey(const ValueKey<String>('connect-all-hosts-button')),
       );
-      await pumpUntilFound(
-        tester,
-        find.byKey(const ValueKey<String>('host-disconnect-h1')),
-      );
+      await pumpUntilFound(tester, onlineStatus('h1'));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(
-        find.byKey(const ValueKey<String>('host-disconnect-h2')),
-        findsOneWidget,
-      );
+      expect(onlineStatus('h2'), findsOneWidget);
       expect(biometrics.authenticateCalls, 1);
       expect(gateway.connectCalls.toSet(), <String>{'h1', 'h2'});
       await pumpUntilFound(tester, find.text('已连接 2 台'));
@@ -530,10 +627,7 @@ void main() {
       jsonEncode(<String, Object>{'autoConnect': true}),
     );
     await pumpLatchApp(tester);
-    await pumpUntilFound(
-      tester,
-      find.byKey(const ValueKey<String>('host-disconnect-h1')),
-    );
+    await pumpUntilFound(tester, onlineStatus('h1'));
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(gateway.connectCalls, ['h1']);
@@ -589,10 +683,7 @@ void main() {
       expect(find.text('SHA256:test-fingerprint'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey<String>('tofu-trust-button')));
-      await pumpUntilFound(
-        tester,
-        find.byKey(const ValueKey<String>('host-disconnect-h1')),
-      );
+      await pumpUntilFound(tester, onlineStatus('h1'));
       await pumpUntilFound(tester, find.text('已连接 1 台'));
 
       expect(gateway.probeCalls.map((entry) => entry.hostId), ['h1']);
@@ -611,10 +702,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
-      await pumpUntilFound(
-        tester,
-        find.byKey(const ValueKey<String>('host-disconnect-h1')),
-      );
+      await pumpUntilFound(tester, onlineStatus('h1'));
       expect(find.text('在线'), findsOneWidget);
 
       gateway.reconnectCompleter = Completer<HostConnectionStatus>();

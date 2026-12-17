@@ -210,7 +210,7 @@ class AppearancePage extends ConsumerWidget {
               ),
               subtitle: Text(
                 settings.liquidGlass
-                    ? '为底部导航、输入区与 VPS 卡片启用通透实时模糊和高光'
+                    ? '为底部导航与输入区启用通透实时模糊和高光'
                     : '已关闭实时模糊，使用纯色表面',
                 style: text.bodySmall,
               ),

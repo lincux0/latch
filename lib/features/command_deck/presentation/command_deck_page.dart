@@ -884,6 +884,7 @@ class _ActionFormSheetState extends State<_ActionFormSheet> {
                 key: const ValueKey<String>('action-service-dropdown'),
                 value: _service,
                 isExpanded: true,
+                elevation: 0,
                 dropdownColor: colors.floatingSurface,
                 items: serviceOptions
                     .map(

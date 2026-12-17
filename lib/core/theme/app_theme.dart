@@ -279,8 +279,8 @@ class LatchTheme {
       popupMenuTheme: PopupMenuThemeData(
         color: colors.floatingSurface,
         surfaceTintColor: Colors.transparent,
-        elevation: 8,
-        shadowColor: Colors.black.withValues(alpha: dark ? 0.5 : 0.16),
+        elevation: 0,
+        shadowColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: colors.hairline),

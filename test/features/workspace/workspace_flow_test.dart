@@ -159,9 +159,17 @@ void main() {
       );
       expect(indicator.center.dx, closeTo(labelRect.center.dx, 0.6));
       expect(indicator.center.dy, closeTo(navRect.center.dy, 0.6));
+      final glassRect = tester.getRect(glass);
+      expect(indicator.top - glassRect.top, closeTo(6, 0.5));
+      expect(glassRect.bottom - indicator.bottom, closeTo(6, 0.5));
     }
 
     expectNavigationCentered('监控');
+    var indicatorRect = tester.getRect(
+      find.byKey(const ValueKey<String>('workspace-navigation-indicator')),
+    );
+    var glassRect = tester.getRect(glass);
+    expect(indicatorRect.left - glassRect.left, closeTo(6, 0.5));
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(HostWorkspacePage)),
@@ -189,6 +197,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expectNavigationCentered('Agent');
+    indicatorRect = tester.getRect(
+      find.byKey(const ValueKey<String>('workspace-navigation-indicator')),
+    );
+    glassRect = tester.getRect(glass);
+    expect(glassRect.right - indicatorRect.right, closeTo(6, 0.5));
     final agentBar = tester.getRect(
       find.byKey(const ValueKey<String>('agent-input-bar')),
     );

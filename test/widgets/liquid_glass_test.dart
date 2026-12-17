@@ -34,8 +34,8 @@ void main() {
           .single;
       expect(gradient.colors, hasLength(2));
       for (final color in gradient.colors) {
-        expect(color.a, lessThan(0.7));
-        expect(color.a, greaterThan(0.2));
+        expect(color.a, lessThan(0.5));
+        expect(color.a, greaterThanOrEqualTo(0.15));
       }
     }
   });
