@@ -1,0 +1,3 @@
+- Security & privacy: harden sed/perl/awk risk checks, require 64-bit SHA-256 for in-app updates, and make public-IP geo lookup opt-in (off by default).
+- Reliability: auto-resubscribe and retry monitoring after reconnect; make pending SSH connects cancellable and clean up stuck Agent PTYs; restore OpenCode CLI fallback and collect both CPU and memory top processes.
+- Agent & hosts: prompt-aware approval payloads; clean up host view state; harden Android screen capture and disable app backup.

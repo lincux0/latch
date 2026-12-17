@@ -1,4 +1,4 @@
-# F-Droid metadata for submission with the v1.2.4 release.
+# F-Droid metadata for submission with the v1.2.5 release.
 # When preparing a later fdroiddata MR, update versionName, versionCode,
 # commit, CurrentVersion*, and the matching fastlane changelog.
 Categories:
@@ -20,9 +20,9 @@ Binaries: https://github.com/lincux0/latch/releases/download/v%v/app-release.apk
 AllowedAPKSigningKeys: 3471c226841e610c986d2d7d1c6df82c0cf7c4249aab7ce0b649fcbd605e001c
 
 Builds:
-  - versionName: '1.2.4'
-    versionCode: 1035
-    commit: 2be5511962823b5fba9b5c5f2d48d2ae19ba56fcb5a273fce12289659b8e67b7
+  - versionName: '1.2.5'
+    versionCode: 1036
+    commit: e2bf12ba072b5761207b3b642d8b57e20f1f583422bb888a8f8b67fd07c65280
     sudo:
       - apt-get update
       - apt-get install -y --no-install-recommends openjdk-17-jdk-headless rustup
@@ -77,5 +77,5 @@ Builds:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
 UpdateCheckData: pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
-CurrentVersion: '1.2.4'
-CurrentVersionCode: 1035
+CurrentVersion: '1.2.5'
+CurrentVersionCode: 1036
