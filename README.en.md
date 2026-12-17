@@ -82,6 +82,7 @@ apksigner verify --print-certs app-release.apk   # requires Android SDK build-to
 | [docs/SIGNING_MIGRATION.md](docs/SIGNING_MIGRATION.md) | Legacy signing migration, reinstall steps, and certificate verification |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Contribution workflow, PR guidelines, and security red lines |
 | [docs/SECURITY.md](docs/SECURITY.md) | Vulnerability reporting, security model, and known limitations |
+| [PRIVACY.md](PRIVACY.md) | Privacy statement: credential storage, direct connections, data collection, AI conversations, and uninstall behavior (currently written in Chinese) |
 | [docs/UI_SPEC.md](docs/UI_SPEC.md) | Visual design specification and theme tokens |
 | [docs/PROGRESS.md](docs/PROGRESS.md) / [docs/reviews/](docs/reviews/) | Development progress and historical code review snapshots |
 

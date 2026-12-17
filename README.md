@@ -82,6 +82,7 @@ apksigner verify --print-certs app-release.apk   # 需 Android SDK build-tools
 | [docs/SIGNING_MIGRATION.md](docs/SIGNING_MIGRATION.md) | 旧签名迁移、卸载重装与新证书核验 |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 贡献流程、PR 规范与安全红线 |
 | [docs/SECURITY.md](docs/SECURITY.md) | 漏洞报告渠道、安全模型与已知限制 |
+| [PRIVACY.md](PRIVACY.md) | 隐私说明：凭证存储、直连通信、数据收集、AI 对话与卸载处理 |
 | [docs/UI_SPEC.md](docs/UI_SPEC.md) | 视觉设计规范与主题 Token |
 | [docs/PROGRESS.md](docs/PROGRESS.md) / [docs/reviews/](docs/reviews/) | 开发进度记录与历史代码审查快照 |
 
