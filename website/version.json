@@ -1,0 +1,7 @@
+{
+  "version": "1.2.3",
+  "versionCode": 1034,
+  "apkUrl": "https://dl.latchapp.top/downloads/app-release.apk?v=1.2.3",
+  "sha256": "74d4c98f594339ae1e06b593762c6748cb9c9c421b4aedb5caeba61606f7583d",
+  "notes": "主机卡片改为实心浮岛并新增公网 IP 属地国旗；点击卡片进入控制台，断开连接移入菜单；修复导航选中胶囊边距与下拉菜单灰影；加大液态玻璃透明度；Agent 对话支持表格、代码块语言、行内代码与任务列表，并在开启后台保活时恢复前台自动重新附着；设置新增检查更新与安装，关于页 GitHub 改为访问按钮。"
+}

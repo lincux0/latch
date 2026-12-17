@@ -40,18 +40,18 @@
 - **Safer command deck**: Rust lexical risk analysis distinguishes read-only, mutating, and high-risk commands. Read-only commands run directly, mutations require light confirmation, and high-risk operations require slide-to-confirm or biometric approval; failed commands can be handed off to an Agent for analysis.
 - **Multi-Agent mobile console**: supports **OpenCode, Claude Code, Codex, and Antigravity** with conversation bubbles and a chronological work-process timeline, session resume/attach, approvals, and a retry-attach action.
 - **Security by design**: credentials stay in system secure storage and are only read after biometric or device-lock authentication; first-time connections verify the SHA-256 host fingerprint via TOFU and block known-key changes; Rust `SecretAuth` uses `zeroize` on disconnect/replacement.
-- **Reliable and polished mobile experience**: pure-Rust SSH core (`russh` + `ring`) with per-host async actors, bounded command queues, and timeouts; system/light/dark themes, five palettes with WCAG AA contrast guarantees, liquid glass effects, and Android background connection keep-alive.
+- **Reliable and polished mobile experience**: pure-Rust SSH core (`russh` + `ring`) with per-host async actors, bounded command queues, and timeouts; system/light/dark themes, five palettes with WCAG AA contrast guarantees, liquid glass effects, a public-IP country flag on host cards, in-app update checks, and Android background connection keep-alive.
 
 ## Download & Verification
 
-The latest official release is **[v1.2.2](https://github.com/lincux0/latch/releases/tag/v1.2.2)**:
+The latest official release is **[v1.2.3](https://github.com/lincux0/latch/releases/tag/v1.2.3)**:
 
 | Item | Details |
 |---|---|
 | APK | [`app-release.apk`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk) / [`app-release.apk.sha256`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk.sha256) |
-| Version / Build | `1.2.2` / `1033` |
+| Version / Build | `1.2.3` / `1034` |
 | Package / ABI | `com.latch.latch` / `arm64-v8a` only (Android 7.0+) |
-| APK SHA-256 | `4872f00d99246691850e428cb5008036ef0017ae850c6fa5b4268b4e97e88b9f` |
+| APK SHA-256 | `74d4c98f594339ae1e06b593762c6748cb9c9c421b4aedb5caeba61606f7583d` |
 
 > **64-bit ARM (`arm64-v8a`) only.** Other architectures cannot install the APK. No iOS build is available yet.
 

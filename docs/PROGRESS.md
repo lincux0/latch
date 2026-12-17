@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 24`（v1.2.2 已发布；官网 APK 下载已迁移至 Cloudflare R2 自定义域名 `dl.latchapp.top`；F-Droid 提交前准备已完成，尚未提交 fdroiddata MR）
+- **当前所处阶段**：`Step 25`（v1.2.3 已发布；官网 APK 下载与 `version.json` 检查更新清单已同步；F-Droid 配方已对齐 `1.2.3/1034`，尚未提交 fdroiddata MR）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -355,7 +355,7 @@
 - [x] **工具链与可复现参数固定**：新增 `rust-toolchain.toml` 固定 Rust `1.100.0`，CI 两个 Rust 步骤固定 `dtolnay/rust-toolchain@1.100.0`；Cargokit 读取 `LATCH_RUST_TOOLCHAIN` 并使用版本化工具链；Flutter 保持 `3.50.3`、NDK 保持 `28.2.13676358`；CI 构建导出 `SOURCE_DATE_EPOCH` 为提交时间。
 - [x] **F-Droid 未签名构建通道**：`android/app/build.gradle.kts` 新增 `LATCH_FDROID_BUILD=true` 分支，跳过签名配置引用与签名门禁（与 `LATCH_INTERNAL_BUILD=true` 互斥；正式发布仍强制生产签名 Secrets），用于 F-Droid 及可复现重建。
 - [x] **Fastlane 商店元数据**：新增 `fastlane/metadata/android/en-US` 与 `zh-CN` 的标题、简述、完整说明、图标、5 张应用截图与 `changelogs/1032.txt`，满足 F-Droid 字符数量限制。
-- [x] **可复现配方与维护说明**：新增 `tool/fdroid/build_apk.sh`、`tool/fdroid/com.latch.latch.yml` 与 `tool/fdroid/README.md`；配方 `Binaries` 指向 GitHub Release `app-release.apk`，`AllowedAPKSigningKeys` 固定生产证书，预构建固定 Flutter/Rust 工具链，构建路径 `/home/runner/work/latch/latch` 与 GitHub Actions 工作区保持一致；草案当前按 `1.2.1/1032` 字段生成，实际提交 MR 前需切换到包含本次支持的下一正式发布 tag。
+- [x] **可复现配方与维护说明**：新增 `tool/fdroid/build_apk.sh`、`tool/fdroid/com.latch.latch.yml` 与 `tool/fdroid/README.md`；配方 `Binaries` 指向 GitHub Release `app-release.apk`，`AllowedAPKSigningKeys` 固定生产证书，预构建固定 Flutter/Rust 工具链，构建路径 `/home/runner/work/latch/latch` 与 GitHub Actions 工作区保持一致；配方后续在 Step 23/25 随正式版本同步（当前为 `1.2.3/1034`）；实际提交 MR 前确认对应 tag 已发布。
 - [x] **验证与测试**：新增 `test/core/fdroid_metadata_test.dart` 与 `app_info_test` build number 校验；`flutter pub get --enforce-lockfile`、`flutter analyze --no-pub` 无问题；Flutter `flutter test --no-pub` 133 passed；Rust `cargo test --manifest-path rust/Cargo.toml --locked` 83 passed、`cargo check` 通过；workflow/配方 YAML 解析、`bash -n` 脚本检查、fdroiddata `remove_signing_keys` 模拟与 `git diff --check` 通过。未执行本地 Gradle/APK 构建（遵循低配环境红线）；实际 fdroiddata buildserver Docker 构建与可复现比对需在提交 MR 前通过 fdroiddata fork CI 完成。
 
 ## Step 23：UI 细节修复、液态玻璃修复与 v1.2.2 发布
@@ -371,6 +371,16 @@
 - [x] **R2 Bucket 与对象**：Cloudflare 账号内创建 `latch-downloads` Bucket，上传 `downloads/app-release.apk`（v1.2.2，24,298,296 字节，`application/vnd.android.package-archive`、`Content-Disposition: attachment`、`Cache-Control: public, max-age=86400`）与 `downloads/app-release.apk.sha256`（`text/plain; charset=utf-8`、`Cache-Control: public, max-age=3600`）。
 - [x] **自定义域名与缓存**：绑定 R2 自定义域名 `dl.latchapp.top`（自动创建 proxied CNAME → `public.r2.dev` 并签发证书），创建 `http_request_cache_settings` Cache Rule 对 `dl.latchapp.top/downloads/*` 启用 24 小时边缘缓存（TTL 遵循源站，浏览器缓存遵循源站）；验证 IPv4/IPv6 均返回 200、GET 边缘缓存命中 `HIT`。
 - [x] **官网链接切换**：中英文官网“下载 APK”与“SHA-256”按钮改为 `https://dl.latchapp.top/downloads/app-release.apk?v=1.2.2` 与 `...apk.sha256?v=1.2.2`，保留本机 `/var/www/latchapp.top/downloads/` 备份；完整下载文件大小 24,298,296 字节、SHA-256 `4872f00d99246691850e428cb5008036ef0017ae850c6fa5b4268b4e97e88b9f` 与 Release 一致；公网主站经 Cloudflare 代理返回 200。
+
+## Step 25：主机卡片/导航/玻璃精修、Agent Markdown 与自动重附着、检查更新（v1.2.3）
+
+- [x] **主机卡片与地区标签**：取消 VPS 卡片玻璃效果，改用 `SurfaceCard` 实心浮岛卡片；去除左上角服务器图标背景色与底部“进入控制台/断开连接”按钮；已连接卡片任意区域可点击进入控制台，“断开连接”移入右上角更多菜单；通过 `HostGeoLookup`（`ipwho.is`，`lang=zh-CN`）解析公网 IP/域名属地并在状态胶囊行显示国旗 + 国家/地区标签，失败静默隐藏。
+- [x] **导航、玻璃与下拉菜单**：底部导航内容区统一内缩 6dp，选中胶囊到外层 Dock 四边边距一致（按完整页签宽度/高度定位）；`LiquidGlass` 透明度降至亮色 0.44/0.20、暗色 0.36/0.16，仅保留在导航与输入区；全局 `PopupMenuTheme` 与所有 `PopupMenuButton` 设置 `elevation: 0`/透明阴影/透明染色，命令台 `DropdownButton` 设置 `elevation: 0`，去除展开瞬间及展开后的灰色虚影。
+- [x] **Agent Markdown 与自动重新附着**：对话渲染新增 GFM 表格（列对齐与横向滚动）、带语言标签的围栏代码块（` ``` `/`~~~`）、行内代码、任务列表、删除线及下划线强调；新增 `AppLifecycleListener.onResume`：仅在“后台保持连接”开启且存在未附着会话时，等待 `reconnectActiveHosts` 完成并确认连接后自动重新附着，关闭开关时不触发，原有重试附着/刷新逻辑保留。
+- [x] **检查更新与 GitHub 按钮**：设置页新增“检查更新”入口，读取 `https://latchapp.top/version.json` 并比较版本；有更新时弹出窗口显示说明与下载进度，下载 APK 到应用缓存，Kotlin 原生层校验 SHA-256 后通过 `FileProvider` 调起 Android 系统安装器，首次需授权安装未知应用并在返回后自动继续安装；关于页默认隐藏 GitHub URL，改为“访问”按钮通过系统浏览器打开仓库。
+- [x] **本地验证**：`flutter analyze --no-pub` 无问题；`flutter test --no-pub` 145 passed（新增地区解析/国旗、卡片整卡点击与菜单断开、导航 6dp 四边距、玻璃透明度范围、下拉菜单零 elevation、Markdown 表格/代码块/任务列表、前台恢复自动重新附着开关、检查更新下载/安装/权限返回流程与版本比较测试）；未修改 Rust，未执行本地 Gradle/APK 构建（遵循低配环境红线）。
+- [x] **v1.2.3 正式发布**：`pubspec.yaml` 升级为 `1.2.3+1034`、`AppInfo` fallback 同步为 `1.2.3`（Commit `c78621f`）；F-Droid 配方与 Fastlane `1034` 中英文更新日志同步；`master` 推送触发 CI Run `50011540509` 全绿，`Resolve version` 解析 `1.2.3 (versionCode 1034)`，`Configure signing channel` 选择 `production`，`aapt`/`apksigner` 核对 `com.latch.latch` / versionCode `1034` / versionName `1.2.3` 与生产证书，Android 16 / API 36 模拟器烟雾测试通过（PID `2293` 存活 20 秒、首页可见、无致命日志）；自动创建 Release `v1.2.3`，APK `24,626,912` 字节、SHA-256 `74d4c98f594339ae1e06b593762c6748cb9c9c421b4aedb5caeba61606f7583d`；Tag `v1.2.3` 指向 `c78621f`，Release 说明已更新。
+- [x] **官网/R2 同步**：上传 v1.2.3 APK 与 `.sha256` 至 R2 `latch-downloads/downloads/`，公网完整下载文件大小与 SHA-256 与 Release 一致；本机 `/var/www/latchapp.top/downloads/` 同步备份；官网中英文页面下载链接切换为 `?v=1.2.3` 并部署；新增 `website/version.json`（version `1.2.3`、versionCode `1034`、apkUrl、sha256、notes）并部署到 `https://latchapp.top/version.json`，公网返回 200 且内容校验一致。
 
 ---
 
@@ -441,6 +451,9 @@
 | Step 23 | `hosts` / `settings` / `about` / 导航 | 移除首页 FAB 并将首页右上角与卡片更多菜单改为纯图标；关于页新增 GitHub 地址；设置页顶部新增“添加主机”入口；移除空状态外环与导航墨水深影，选中胶囊三页签居中 | 按反馈精简首页操作层级并修复导航与空状态灰色虚影，保持现有业务与 Key 稳定 |
 | Step 23 | `widgets` / 液态玻璃 / 发布 | `LiquidGlass` 恢复实时模糊并将填充透明度降至亮色 0.58/0.34、暗色 0.50/0.26；版本号升至 `1.2.2+1033`，F-Droid 配方与 Fastlane 1033 日志随版本同步，CI 自动发布 `v1.2.2` | 让液态玻璃效果真实可见，同时将 F-Droid 提交准备随 1.2.2 一并进入正式发布 |
 | Step 24 | Cloudflare R2 / 官网下载 | 创建 `latch-downloads` Bucket 并上传 v1.2.2 APK 与校验文件；绑定 `dl.latchapp.top` 自定义域名并配置 `/downloads/*` 边缘缓存；官网下载按钮切换到 R2 域名 | 避免所有用户从单台美国源站直连下载，利用 Cloudflare 边缘缓存与 IPv4/IPv6 双栈改善下载体验 |
+| Step 25 | `hosts` / `workspace` / `widgets` / `theme` | 主机卡片改实心浮岛并取消图标底色/底部按钮，整卡点击进控制台，断开移入更多菜单；接入 `ipwho.is` 属地查询显示国旗；导航内容区四边 6dp；液态玻璃降至亮色 0.44/0.20、暗色 0.36/0.16；全局及控件级 popup/dropdown elevation 0 与透明阴影 | 按反馈消除卡片/导航/下拉视觉问题并保留快捷连接与既有业务门禁 |
+| Step 25 | `agent_console` / settings / Android | Markdown 增补表格/围栏代码/任务列表/删除线；后台保活开启时前台恢复等待重连后自动重新附着；设置新增检查更新读取 `version.json`，Dart 下载 + Kotlin FileProvider/SHA-256/系统安装器，关于页 GitHub 改为访问按钮 | 提升 Agent 阅读与后台恢复体验，并提供可用且带校验的站内更新路径 |
+| Step 25 | 发布 / 官网 | 升级 `1.2.3+1034`（Commit `c78621f`，CI Run `50011540509`），Release/R2/本机备份与 `website/version.json` 同步；APK `24,626,912` 字节、SHA-256 `74d4c98f594339ae1e06b593762c6748cb9c9c421b4aedb5caeba61606f7583d` | 发布 1.2.3 并让应用内检查更新具备线上清单 |
 
 ---
 

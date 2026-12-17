@@ -33,7 +33,7 @@ cargo check --manifest-path rust/Cargo.toml --locked
 3. 推送分支并确认 GitLab CI 的 `fdroid lint`、构建与可复现校验通过；如果 CI 失败，按日志修正配方。
 4. 创建 Merge Request，标题使用 `New app: Latch`，说明应用功能、独特价值、现有用户情况、隐私说明和构建测试结果。
 
-当前配方已对齐包含 F-Droid 支持的 `1.2.2` 版本（versionCode `1033`，tag `v1.2.2`）。正式提交 MR 前确认该 tag 与 GitHub Release 的签名 `app-release.apk` 已发布；后续版本按下方同步清单更新 `versionName`、`versionCode`、`commit`、`CurrentVersion`、`CurrentVersionCode` 与对应 changelog。
+当前配方已对齐包含 F-Droid 支持的 `1.2.3` 版本（versionCode `1034`，tag `v1.2.3`）。正式提交 MR 前确认该 tag 与 GitHub Release 的签名 `app-release.apk` 已发布；后续版本按下方同步清单更新 `versionName`、`versionCode`、`commit`、`CurrentVersion`、`CurrentVersionCode` 与对应 changelog。
 
 ## 每次发布新版本时的同步清单
 
@@ -42,7 +42,8 @@ cargo check --manifest-path rust/Cargo.toml --locked
 3. 推送版本提交到 `master`，等待 Android ARM64 CI 使用生产签名构建并发布 GitHub Release `vX.Y.Z`。
 4. 用发布 tag 更新 `tool/fdroid/com.latch.latch.yml` 的版本字段、`commit` 与 `CurrentVersion*`；`Binaries` 中的 `%v` 会自动匹配 tag。
 5. 在 fdroiddata fork 的 CI 中确认可复现校验通过后，再提交或更新 Merge Request。
-6. 将新 APK 与 `.sha256` 同步上传到 Cloudflare R2 Bucket `latch-downloads` 的 `downloads/` 路径（自定义域名 `https://dl.latchapp.top/downloads/`；APK 使用 `application/vnd.android.package-archive` + `Content-Disposition: attachment`，`.sha256` 使用 `text/plain`），保留 `/var/www/latchapp.top/downloads/` 本机备份，并更新官网链接中的版本参数。
+6. 将新 APK 与 `.sha256` 同步上传到 Cloudflare R2 Bucket `latch-downloads` 的 `downloads/` 路径（自定义域名 `https://dl.latchapp.top/downloads/`；APK 使用 `application/vnd.android.package-archive` + `Content-Disposition: attachment`，`.sha256` 使用 `text/plain`），保留 `/var/www/latchapp.top/downloads/` 本机备份。
+7. 更新 `website/version.json`（`version`、`versionCode`、`apkUrl`、`sha256`、`notes`）、官网下载链接的 `?v=X.Y.Z` 版本参数并部署到 `/var/www/latchapp.top/`，验证 `https://latchapp.top/version.json` 可供应用内“检查更新”读取。
 
 ## 签名与升级注意事项
 

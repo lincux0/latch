@@ -40,18 +40,18 @@
 - **安全命令台**：Rust 词法级风险分析区分只读、变更与高危命令；只读直发、变更轻确认、高危需滑动或生物识别放行；失败结果可一键转交 Agent 分析。
 - **多 Agent 移动控制台**：支持 **OpenCode、Claude Code、Codex、Antigravity**，以对话式消息和工作过程时间线展示会话，支持恢复附着、审批与“重试附着”。
 - **安全设计**：凭证保存在系统安全存储，读取前要求生物识别或设备锁屏凭据；首次连接使用 TOFU 确认 SHA-256 主机指纹，已知指纹变化直接阻断；Rust 侧 `SecretAuth` 使用 `zeroize` 并在断开/替换时擦除。
-- **可靠且精致的移动体验**：纯 Rust SSH 内核（`russh` + `ring`）采用独立异步 Actor、有界命令队列与超时控制；支持系统/浅色/深色主题、5 套配色与 WCAG AA 对比度保障、液态玻璃效果及 Android 后台连接保活。
+- **可靠且精致的移动体验**：纯 Rust SSH 内核（`russh` + `ring`）采用独立异步 Actor、有界命令队列与超时控制；支持系统/浅色/深色主题、5 套配色与 WCAG AA 对比度保障、液态玻璃效果、主机公网 IP 属地国旗、设置内检查更新及 Android 后台连接保活。
 
 ## 下载与校验
 
-当前最新正式版为 **[v1.2.2](https://github.com/lincux0/latch/releases/tag/v1.2.2)**：
+当前最新正式版为 **[v1.2.3](https://github.com/lincux0/latch/releases/tag/v1.2.3)**：
 
 | 项目 | 内容 |
 |---|---|
 | 安装包 | [`app-release.apk`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk) / [`app-release.apk.sha256`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk.sha256) |
-| 版本 / 构建号 | `1.2.2` / `1033` |
+| 版本 / 构建号 | `1.2.3` / `1034` |
 | 包名 / 架构 | `com.latch.latch` / 仅 `arm64-v8a`（Android 7.0+） |
-| APK SHA-256 | `4872f00d99246691850e428cb5008036ef0017ae850c6fa5b4268b4e97e88b9f` |
+| APK SHA-256 | `74d4c98f594339ae1e06b593762c6748cb9c9c421b4aedb5caeba61606f7583d` |
 
 > **仅支持 64 位 ARM（arm64-v8a）**，其他架构设备无法安装；暂未提供 iOS 安装包。
 

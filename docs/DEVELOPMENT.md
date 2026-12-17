@@ -32,11 +32,17 @@ flutter_rust_bridge_codegen generate
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
 | Rust `cargo test` | 83 | 监控 `/proc` 解析/差值/采样错误透传；安全命令词法分析、多行与复合绕过、确认门禁；凭证清理；TOFU 指纹与端点校验；throttle/PTY 背压与关闭 flush；SSH 状态机、Actor 非阻塞断开、命令队列上限与排队计入超时；Agent 探测/对话解析与错误截断处理 |
-| Flutter `flutter test` | 136 | 主题与 5 套配色×明暗×11 档深浅 WCAG AA 矩阵；凭证访问/生物识别门禁；主机 CRUD、损坏存储隔离、连接代次/TOFU/批量连接；生命周期恢复；Android 后台保活超时/重启/失败重试；设置持久化、设置添加主机与外观页；监控时间轴、四项实时详情、速率换算、窄屏大字号与服务胶囊；命令台风控/草稿/历史预算/悬浮输入；Agent 会话切换/防重复提交/失败保留/重试附着/工作过程展示；主机配置与凭证一致性/迁移；跨模块转交闭环；空状态单层图标与液态玻璃透明度；底部导航三页签居中和无叠加层；版本号格式、F-Droid Fastlane 元数据与配方/CI 一致性 |
+| Flutter `flutter test` | 145 | 主题与 5 套配色×明暗×11 档深浅 WCAG AA 矩阵；凭证访问/生物识别门禁；主机 CRUD、损坏存储隔离、连接代次/TOFU/批量连接；生命周期恢复；Android 后台保活超时/重启/失败重试；设置持久化、设置添加主机与外观页；监控时间轴、四项实时详情、速率换算、窄屏大字号与服务胶囊；命令台风控/草稿/历史预算/悬浮输入；Agent 会话切换/防重复提交/失败保留/重试附着/工作过程展示；主机配置与凭证一致性/迁移；跨模块转交闭环；空状态单层图标与液态玻璃透明度；底部导航三页签居中和无叠加层；版本号格式、F-Droid Fastlane 元数据与配方/CI 一致性 |
 
 ## GitHub Actions 云端打包
 
 工作流：[`.github/workflows/build_android.yml`](../.github/workflows/build_android.yml)
+
+### 官网版本清单与站内更新
+
+- `website/version.json` 部署为 `https://latchapp.top/version.json`，字段：`version`、`versionCode`、`apkUrl`（HTTPS）、`sha256`、`notes`。
+- 每次 CI 发布新版本并将 APK 上传 R2 后，更新 `website/version.json` 与官网下载链接版本参数（`?v=X.Y.Z`），同步到 `/var/www/latchapp.top/` 后验证 `curl -fsS https://latchapp.top/version.json` 返回新版本与正确 SHA-256。
+- 应用内“设置 → 检查更新”读取该清单，下载后核对 SHA-256 并调起 Android 系统安装器；首次安装未知应用需用户在系统设置中允许，返回应用后自动继续安装。
 
 触发条件：`push` 到 `master`/`main`、指向 `master`/`main` 的 Pull Request，以及手动 `workflow_dispatch`。
 
@@ -55,8 +61,8 @@ flutter_rust_bridge_codegen generate
 
 ### 自动发布 GitHub Release
 
-- 版本规则：`versionName` 与 `versionCode` 均取 `pubspec.yaml` 的 `version: <versionName>+<versionCode>`（当前 `1.2.2+1033`），两者不再依赖 `github.run_number`；`AppInfo` 默认版本与 `pubspec.yaml`、数值 build number 由单元测试校验一致
-- Tag：`v${VERSION_NAME}`（当前 `v1.2.2`）；同名标签指向不同 commit 时拒绝覆盖，避免版本错配
+- 版本规则：`versionName` 与 `versionCode` 均取 `pubspec.yaml` 的 `version: <versionName>+<versionCode>`（当前 `1.2.3+1034`），两者不再依赖 `github.run_number`；`AppInfo` 默认版本与 `pubspec.yaml`、数值 build number 由单元测试校验一致
+- Tag：`v${VERSION_NAME}`（当前 `v1.2.3`）；同名标签指向不同 commit 时拒绝覆盖，避免版本错配
 - 资产：`app-release.apk`、`app-release.apk.sha256`
 - Release 标题：`Latch Android arm64 · v${VERSION_NAME}`；说明包含触发 commit、版本号、versionCode 与 Actions Run 链接
 - 签名：仓库不保存任何 keystore 或签名口令。正式渠道使用 Secrets `LATCH_RELEASE_KEYSTORE_BASE64`、`LATCH_RELEASE_STORE_PASSWORD`、`LATCH_RELEASE_KEY_ALIAS`、`LATCH_RELEASE_KEY_PASSWORD`（可选 `LATCH_RELEASE_STORE_TYPE`）；内测渠道使用 `LATCH_INTERNAL_*` 对应 Secrets。旧签名迁移见 [`SIGNING_MIGRATION.md`](SIGNING_MIGRATION.md)
