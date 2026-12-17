@@ -1,7 +1,7 @@
 {
-  "version": "1.2.5",
-  "versionCode": 1036,
-  "apkUrl": "https://dl.latchapp.top/downloads/app-release.apk?v=1.2.5",
-  "sha256": "c44ec76e4ceb3fe8c0cee93963f20a50b571316affcdd184ec841c510b1d2de3",
-  "notes": "安全与隐私：加固 sed/perl/awk 命令风险识别，应用内更新强制校验 64 位 SHA-256，公网 IP 属地查询改为默认关闭；稳定性：监控断线自动重订阅并支持重试，SSH 待连接可取消，Agent 审批按提示类型发送正确载荷，修复 OpenCode CLI 回退并清理无响应 PTY。"
+  "version": "1.2.6",
+  "versionCode": 1037,
+  "apkUrl": "https://dl.latchapp.top/downloads/app-release.apk?v=1.2.6",
+  "sha256": "b9617b43234926547e17b8fc4281544f871393b6d7095c22fea3ca7c36a10d4b",
+  "notes": "命令台支持实时流式输出，并自动清洗 ANSI 控制序列、回车覆盖与进度条刷新，执行过程清晰可读；“检查更新”入口移至“关于”页面；底部导航栏高度提升且选中胶囊更扁平轻量；Agent 工作过程左侧仅保留线性图标。"
 }

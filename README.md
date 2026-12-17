@@ -37,22 +37,22 @@
 
 - **一体化 VPS 工作台**：单条 SSH 连接复用监控、命令执行与 tmux PTY，在同一个主机工作台内切换 **监控 / 命令台 / Agent**。
 - **实时性能监控**：2×2 指标卡展示 CPU/负载、内存/Swap、磁盘与网络吞吐，基于真实采样时间戳绘制趋势与断线；自动探测常见 VPS 服务并支持下钻进程与监听端口。
-- **安全命令台**：Rust 词法级风险分析区分只读、变更与高危命令；只读直发、变更轻确认、高危需滑动或生物识别放行；失败结果可一键转交 Agent 分析。
+- **安全命令台**：Rust 词法级风险分析区分只读、变更与高危命令；只读直发、变更轻确认、高危需滑动或生物识别放行；命令实时流式输出并清洗 ANSI/进度条控制序列，过程输出清晰可读；失败结果可一键转交 Agent 分析。
 - **多 Agent 移动控制台**：支持 **OpenCode、Claude Code、Codex、Antigravity**，以对话式消息和工作过程时间线展示会话，支持恢复附着、审批与“重试附着”。
 - **安全设计**：凭证保存在系统安全存储，读取前要求生物识别或设备锁屏凭据；首次连接使用 TOFU 确认 SHA-256 主机指纹，已知指纹变化直接阻断；Rust 侧 `SecretAuth` 使用 `zeroize` 并在断开/替换时擦除。
-- **可靠且精致的移动体验**：纯 Rust SSH 内核（`russh` + `ring`）采用独立异步 Actor、有界命令队列与超时控制；支持系统/浅色/深色主题、5 套配色与 WCAG AA 对比度保障、液态玻璃效果、可选的主机公网 IP 属地国旗（默认关闭）、设置内检查更新及 Android 后台连接保活。
+- **可靠且精致的移动体验**：纯 Rust SSH 内核（`russh` + `ring`）采用独立异步 Actor、有界命令队列与超时控制；支持系统/浅色/深色主题、5 套配色与 WCAG AA 对比度保障、液态玻璃效果、可选的主机公网 IP 属地国旗（默认关闭）、关于页检查更新及 Android 后台连接保活。
 
 ## 下载与校验
 
-当前最新正式版为 **[v1.2.5](https://github.com/lincux0/latch/releases/tag/v1.2.5)**：
+当前最新正式版为 **[v1.2.6](https://github.com/lincux0/latch/releases/tag/v1.2.6)**：
 
 | 项目 | 内容 |
 |---|---|
 | 安装包 | [`app-release.apk`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk) / [`app-release.apk.sha256`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk.sha256) |
-| 国内镜像 | [AtomGit Releases](https://atomgit.com/qq_47968354/latch/releases/tag/v1.2.5)（与官方主源文件一致，可核对 SHA-256） |
-| 版本 / 构建号 | `1.2.5` / `1036` |
+| 国内镜像 | [AtomGit Releases](https://atomgit.com/qq_47968354/latch/releases/tag/v1.2.6)（与官方主源文件一致，可核对 SHA-256） |
+| 版本 / 构建号 | `1.2.6` / `1037` |
 | 包名 / 架构 | `com.latch.latch` / 仅 `arm64-v8a`（Android 7.0+） |
-| APK SHA-256 | `c44ec76e4ceb3fe8c0cee93963f20a50b571316affcdd184ec841c510b1d2de3` |
+| APK SHA-256 | `b9617b43234926547e17b8fc4281544f871393b6d7095c22fea3ca7c36a10d4b` |
 
 > **仅支持 64 位 ARM（arm64-v8a）**，其他架构设备无法安装；暂未提供 iOS 安装包。
 

@@ -37,22 +37,22 @@
 
 - **All-in-one VPS workspace**: one SSH connection multiplexes monitoring, command execution, and tmux PTY sessions. Switch between **Monitor / Command Deck / Agent** inside the same host workspace.
 - **Live monitoring**: 2×2 metric cards for CPU/load, memory/swap, disk, and network throughput, charted against real sample timestamps with gap handling; automatic detection of common VPS services with drill-down into processes and listening ports.
-- **Safer command deck**: Rust lexical risk analysis distinguishes read-only, mutating, and high-risk commands. Read-only commands run directly, mutations require light confirmation, and high-risk operations require slide-to-confirm or biometric approval; failed commands can be handed off to an Agent for analysis.
+- **Safer command deck**: Rust lexical risk analysis distinguishes read-only, mutating, and high-risk commands. Read-only commands run directly, mutations require light confirmation, and high-risk operations require slide-to-confirm or biometric approval; commands stream output live with ANSI and progress-bar control sequences cleaned for readability, and failed commands can be handed off to an Agent for analysis.
 - **Multi-Agent mobile console**: supports **OpenCode, Claude Code, Codex, and Antigravity** with conversation bubbles and a chronological work-process timeline, session resume/attach, approvals, and a retry-attach action.
 - **Security by design**: credentials stay in system secure storage and are only read after biometric or device-lock authentication; first-time connections verify the SHA-256 host fingerprint via TOFU and block known-key changes; Rust `SecretAuth` uses `zeroize` on disconnect/replacement.
-- **Reliable and polished mobile experience**: pure-Rust SSH core (`russh` + `ring`) with per-host async actors, bounded command queues, and timeouts; system/light/dark themes, five palettes with WCAG AA contrast guarantees, liquid glass effects, an optional public-IP country flag on host cards (off by default), in-app update checks, and Android background connection keep-alive.
+- **Reliable and polished mobile experience**: pure-Rust SSH core (`russh` + `ring`) with per-host async actors, bounded command queues, and timeouts; system/light/dark themes, five palettes with WCAG AA contrast guarantees, liquid glass effects, an optional public-IP country flag on host cards (off by default), update checks in the About page, and Android background connection keep-alive.
 
 ## Download & Verification
 
-The latest official release is **[v1.2.5](https://github.com/lincux0/latch/releases/tag/v1.2.5)**:
+The latest official release is **[v1.2.6](https://github.com/lincux0/latch/releases/tag/v1.2.6)**:
 
 | Item | Details |
 |---|---|
 | APK | [`app-release.apk`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk) / [`app-release.apk.sha256`](https://github.com/lincux0/latch/releases/latest/download/app-release.apk.sha256) |
-| China mirror | [AtomGit Releases](https://atomgit.com/qq_47968354/latch/releases/tag/v1.2.5) (same file as the official source; verify SHA-256) |
-| Version / Build | `1.2.5` / `1036` |
+| China mirror | [AtomGit Releases](https://atomgit.com/qq_47968354/latch/releases/tag/v1.2.6) (same file as the official source; verify SHA-256) |
+| Version / Build | `1.2.6` / `1037` |
 | Package / ABI | `com.latch.latch` / `arm64-v8a` only (Android 7.0+) |
-| APK SHA-256 | `c44ec76e4ceb3fe8c0cee93963f20a50b571316affcdd184ec841c510b1d2de3` |
+| APK SHA-256 | `b9617b43234926547e17b8fc4281544f871393b6d7095c22fea3ca7c36a10d4b` |
 
 > **64-bit ARM (`arm64-v8a`) only.** Other architectures cannot install the APK. No iOS build is available yet.
 

@@ -1,5 +1,13 @@
 # 变更日志
 
+## v1.2.6（2026-12-17）
+
+- **正式发布**：`v1.2.6`（versionCode `1037`），提交 `62ba174`，CI Run `50069567445`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,803,764 字节，SHA-256 `b9617b43234926547e17b8fc4281544f871393b6d7095c22fea3ca7c36a10d4b`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载与 `https://latchapp.top/version.json` 同步完成。
+- **命令台实时输出与终端渲染**：新增 Rust `execute_command_stream`（FRB `StreamSink<CommandStreamEvent>`），在 SSH exec 读取循环中实时推送 stdout/stderr 增量并保留最终 `CommandBlockResult`；Dart 命令台执行时立即显示“运行中”卡片，约 50ms 节流刷新并自动滚动到底部；新增 `TerminalOutputBuffer` 处理 `\r` 回车覆盖、退格、制表符及常见 ANSI CSI/OSC 控制序列（进度条、光标隐藏/移动、清行/清屏、颜色、OSC 标题/超链接），使 `opencode upgrade` 等命令的进度与加载动画可读；转交 Agent 与历史统计继续使用原始输出。
+- **关于页检查更新**：将“检查更新”入口从设置页移至关于页（版本号下方），保留最新版本提示、新版本弹窗、F-Droid 绕过提示、SHA-256 校验、下载进度、权限返回自动继续安装与失败重试逻辑；设置页“关于”副标题更新为“版本、更新与开发者信息”。
+- **底部导航与工作过程图标**：底部导航栏 `NavigationBar` 高度 72→80dp，选中胶囊高度调整为导航栏的 80% 并上下居中，视觉更扁平轻量；Agent 工作过程左侧图标移除圆角方块背景，仅保留线性图标并同步调整展开详情左缩进。
+- **测试与文档**：新增 `TerminalOutputBuffer` 单元测试（SGR、进度条 `\r`、光标隐藏/移动、清行、分块转义、OSC、制表符与 Unicode）、命令台实时流式/失败清理测试、关于页检查更新入口测试与工作过程无背景图标断言；`flutter analyze --no-pub` 无问题、`flutter test --no-pub` 162 项全绿；Rust `cargo test --locked` 86 项全绿、`cargo check --locked` 通过；同步更新 `docs/UI_SPEC.md` 与 `docs/ARCHITECTURE.md`。
+
 ## v1.2.5（2026-12-17）
 
 - **正式发布**：`v1.2.5`（versionCode `1036`），提交 `18d3233`，CI Run `50055628317`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,737,684 字节，SHA-256 `c44ec76e4ceb3fe8c0cee93963f20a50b571316affcdd184ec841c510b1d2de3`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载、AtomGit 国内镜像 Release `v1.2.5`（匿名直链校验一致，旧 `v1.2.4` 附件已清理）与 `https://latchapp.top/version.json` 同步完成。
