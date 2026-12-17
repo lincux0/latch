@@ -3,12 +3,17 @@ package com.latch.latch
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.security.MessageDigest
 
 class MainActivity : FlutterFragmentActivity() {
     private var notificationPermissionRequested = false
@@ -80,6 +85,116 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            APP_UPDATER_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getCacheDir" -> result.success(cacheDir.absolutePath)
+                "openUrl" -> {
+                    val url = call.argument<String>("url")
+                    if (url.isNullOrBlank()) {
+                        result.error("invalid_url", "URL is required", null)
+                        return@setMethodCallHandler
+                    }
+                    val uri = Uri.parse(url)
+                    if (uri.scheme != "https" && uri.scheme != "http") {
+                        result.error("invalid_url", "Only http/https URLs are supported", null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        result.success(null)
+                    } catch (error: Exception) {
+                        result.error(
+                            "open_url_failed",
+                            error.message ?: error.javaClass.simpleName,
+                            null,
+                        )
+                    }
+                }
+                "installApk" -> {
+                    val path = call.argument<String>("path")
+                    val expectedSha256 = call.argument<String>("sha256")
+                    if (path.isNullOrBlank()) {
+                        result.error("invalid_apk", "APK path is required", null)
+                        return@setMethodCallHandler
+                    }
+                    val apk = File(path)
+                    if (!apk.exists() || !apk.isFile) {
+                        result.error("invalid_apk", "APK file not found", null)
+                        return@setMethodCallHandler
+                    }
+                    if (!expectedSha256.isNullOrBlank()) {
+                        val actual = sha256Hex(apk)
+                        if (!actual.equals(expectedSha256.trim(), ignoreCase = true)) {
+                            result.error(
+                                "checksum_mismatch",
+                                "APK SHA-256 mismatch",
+                                null,
+                            )
+                            return@setMethodCallHandler
+                        }
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        !packageManager.canRequestPackageInstalls()
+                    ) {
+                        try {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName"),
+                                ),
+                            )
+                            result.success("permission_required")
+                        } catch (error: Exception) {
+                            result.error(
+                                "install_permission_failed",
+                                error.message ?: error.javaClass.simpleName,
+                                null,
+                            )
+                        }
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val uri = FileProvider.getUriForFile(
+                            this,
+                            "$packageName.fileprovider",
+                            apk,
+                        )
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success("started")
+                    } catch (error: Exception) {
+                        result.error(
+                            "install_failed",
+                            error.message ?: error.javaClass.simpleName,
+                            null,
+                        )
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) {
+                    break
+                }
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -103,6 +218,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     companion object {
         private const val KEEP_ALIVE_CHANNEL = "com.latch.latch/keep_alive"
+        private const val APP_UPDATER_CHANNEL = "com.latch.latch/app_updater"
         private const val NOTIFICATION_PERMISSION_REQUEST = 1001
     }
 }

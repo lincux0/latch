@@ -1,14 +1,29 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_info.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/update/app_update.dart';
 import '../../../widgets/surface_card.dart';
 
-class AboutPage extends StatelessWidget {
+class AboutPage extends ConsumerWidget {
   const AboutPage({super.key});
 
+  Future<void> _openGithub(BuildContext context, WidgetRef ref) async {
+    try {
+      await ref.read(appUpdateServiceProvider).openUrl(AppInfo.githubUrl);
+    } catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('无法打开 GitHub：$error')));
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.latchColors;
     final text = context.latchText;
     return Scaffold(
@@ -90,15 +105,26 @@ class AboutPage extends StatelessWidget {
                 Divider(height: 1, color: colors.border),
                 ListTile(
                   key: const ValueKey<String>('about-github'),
+                  contentPadding: const EdgeInsets.only(
+                    left: AppSpacing.md,
+                    right: AppSpacing.sm,
+                  ),
                   leading: Icon(
                     Icons.code_rounded,
                     color: colors.textSecondary,
                   ),
-                  title: Text('GitHub', style: text.bodyMedium),
-                  subtitle: Text(
-                    AppInfo.githubUrl,
-                    key: const ValueKey<String>('about-github-url'),
-                    style: text.bodySmall,
+                  title: Text('GitHub 仓库', style: text.bodyMedium),
+                  trailing: OutlinedButton.icon(
+                    key: const ValueKey<String>('about-github-button'),
+                    onPressed: () => _openGithub(context, ref),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                    label: const Text('访问'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: text.labelLarge?.copyWith(fontSize: 12.5),
+                    ),
                   ),
                 ),
               ],
