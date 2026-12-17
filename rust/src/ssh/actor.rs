@@ -57,6 +57,10 @@ enum BackendEvent {
         attachment_id: String,
         result: std::result::Result<AgentAttachment, String>,
     },
+    ConnectFinished {
+        generation: u64,
+        result: std::result::Result<(Handle<ClientHandler>, String, u64), String>,
+    },
 }
 
 impl std::fmt::Debug for BackendEvent {
@@ -87,6 +91,11 @@ impl std::fmt::Debug for BackendEvent {
                 .field("generation", generation)
                 .field("request_id", request_id)
                 .field("attachment_id", attachment_id)
+                .field("result", &result.as_ref().map(|_| "ok").map_err(|e| e))
+                .finish(),
+            BackendEvent::ConnectFinished { generation, result } => f
+                .debug_struct("ConnectFinished")
+                .field("generation", generation)
                 .field("result", &result.as_ref().map(|_| "ok").map_err(|e| e))
                 .finish(),
         }
@@ -214,14 +223,37 @@ struct AgentAttachment {
 }
 
 impl AgentAttachment {
-    fn close_gracefully(self) {
-        let _ = self.control.try_send(AgentPtyCommand::Close);
+    fn close_gracefully(self) -> Option<JoinHandle<()>> {
+        if self.control.try_send(AgentPtyCommand::Close).is_err() {
+            self.task.abort();
+            return None;
+        }
+        let mut task = self.task;
+        Some(tokio::spawn(async move {
+            if timeout(Duration::from_millis(200), &mut task).await.is_err() {
+                task.abort();
+            }
+        }))
     }
 
     fn abort(self) {
         let _ = self.control.try_send(AgentPtyCommand::Close);
         self.task.abort();
     }
+}
+
+#[derive(Clone, Copy)]
+enum ConnectMode {
+    Initial,
+    ForegroundReconnect,
+    AutoReconnect,
+}
+
+struct PendingConnect {
+    generation: u64,
+    mode: ConnectMode,
+    reply: Option<oneshot::Sender<Result<ConnectionState>>>,
+    task: JoinHandle<()>,
 }
 
 struct PendingAgentAttach {
@@ -244,6 +276,7 @@ struct SessionActor {
     exec_queue_semaphore: Arc<Semaphore>,
     exec_tasks: Vec<JoinHandle<()>>,
     agent_tasks: Vec<JoinHandle<()>>,
+    pending_connect: Option<PendingConnect>,
     pending_attach: Option<PendingAgentAttach>,
     next_agent_request_id: u64,
     monitor_task: Option<JoinHandle<()>>,
@@ -251,7 +284,7 @@ struct SessionActor {
     #[cfg(test)]
     test_exec_pending: bool,
     config: Option<HostConfig>,
-    auth: Option<SecretAuth>,
+    auth: Option<Arc<SecretAuth>>,
     fingerprint: Option<String>,
     last_handshake_ms: Option<u64>,
     generation: u64,
@@ -303,6 +336,7 @@ impl SessionActor {
             exec_queue_semaphore: Arc::new(Semaphore::new(MAX_PENDING_EXEC_TASKS)),
             exec_tasks: Vec::new(),
             agent_tasks: Vec::new(),
+            pending_connect: None,
             pending_attach: None,
             next_agent_request_id: 0,
             monitor_task: None,
@@ -384,23 +418,12 @@ impl SessionActor {
 
                 self.abort_background_tasks();
                 self.config = Some(config);
-                self.auth = Some(auth);
+                self.auth = Some(Arc::new(auth));
                 self.fsm.begin_connect();
                 self.state_sinks.push(state_sink);
                 self.publish_state();
 
-                match self.attempt_connect().await {
-                    Ok(()) => {
-                        self.record_connected();
-                        let _ = reply.send(Ok(self.fsm.state().clone()));
-                    }
-                    Err(error) => {
-                        self.fsm.fail_initial(format!("{error:#}"));
-                        self.auth = None;
-                        self.publish_state();
-                        let _ = reply.send(Err(error));
-                    }
-                }
+                self.start_connect(ConnectMode::Initial, Some(reply));
             }
             SessionCommand::Disconnect { reply } => {
                 self.abort_background_tasks();
@@ -444,8 +467,7 @@ impl SessionActor {
                 let _ = reply.send(Ok(()));
             }
             SessionCommand::Reconnect { reply } => {
-                let result = self.reconnect().await;
-                let _ = reply.send(result);
+                self.reconnect(reply).await;
             }
             SessionCommand::Exec {
                 command,
@@ -632,6 +654,59 @@ impl SessionActor {
                     }
                 }
             }
+            BackendEvent::ConnectFinished { generation, result } => {
+                let matches = self
+                    .pending_connect
+                    .as_ref()
+                    .map(|pending| pending.generation == generation)
+                    .unwrap_or(false)
+                    && generation == self.generation;
+                if !matches {
+                    if let Ok((handle, _, _)) = result {
+                        tokio::spawn(async move {
+                            let _ = handle
+                                .disconnect(
+                                    Disconnect::ByApplication,
+                                    "stale connect attempt",
+                                    "en",
+                                )
+                                .await;
+                        });
+                    }
+                    return;
+                }
+                let pending = self
+                    .pending_connect
+                    .take()
+                    .expect("pending connect checked");
+                match result {
+                    Ok((handle, observed, handshake_ms)) => {
+                        self.last_handshake_ms = Some(handshake_ms);
+                        self.fingerprint = Some(observed);
+                        self.handle = Some(Arc::new(handle));
+                        self.record_connected();
+                        if let Some(reply) = pending.reply {
+                            let _ = reply.send(Ok(self.fsm.state().clone()));
+                        }
+                    }
+                    Err(error) => match pending.mode {
+                        ConnectMode::Initial => {
+                            self.fsm.fail_initial(error.clone());
+                            self.auth = None;
+                            self.publish_state();
+                            if let Some(reply) = pending.reply {
+                                let _ = reply.send(Err(anyhow!(error)));
+                            }
+                        }
+                        ConnectMode::ForegroundReconnect | ConnectMode::AutoReconnect => {
+                            self.record_retry_failure(anyhow!(error));
+                            if let Some(reply) = pending.reply {
+                                let _ = reply.send(Ok(self.fsm.state().clone()));
+                            }
+                        }
+                    },
+                }
+            }
         }
     }
 
@@ -654,43 +729,36 @@ impl SessionActor {
         }
     }
 
-    async fn reconnect(&mut self) -> Result<ConnectionState> {
+    async fn reconnect(&mut self, reply: oneshot::Sender<Result<ConnectionState>>) {
         match self.fsm.state() {
             ConnectionState::Connected => {
                 if self.probe().await {
-                    return Ok(self.fsm.state().clone());
+                    let _ = reply.send(Ok(self.fsm.state().clone()));
+                    return;
                 }
                 self.mark_lost("keepalive probe failed");
-                return self.attempt_foreground_reconnect().await;
+                self.retry_at = None;
+                self.start_connect(ConnectMode::ForegroundReconnect, Some(reply));
             }
             ConnectionState::Disconnected | ConnectionState::Failed { .. } => {
                 if self.auth.is_none() || self.config.is_none() {
-                    bail!("credentials unavailable; call connect_host again");
+                    let _ = reply.send(Err(anyhow!(
+                        "credentials unavailable; call connect_host again"
+                    )));
+                    return;
                 }
                 if !self.gate.try_begin() {
-                    return Ok(self.fsm.state().clone());
+                    let _ = reply.send(Ok(self.fsm.state().clone()));
+                    return;
                 }
                 self.fsm.begin_reconnect();
                 self.publish_state();
-                self.attempt_foreground_reconnect().await
+                self.retry_at = None;
+                self.start_connect(ConnectMode::ForegroundReconnect, Some(reply));
             }
             ConnectionState::Connecting | ConnectionState::Reconnecting { .. } => {
                 // Coalesce concurrent reconnect requests into the active loop.
-                Ok(self.fsm.state().clone())
-            }
-        }
-    }
-
-    async fn attempt_foreground_reconnect(&mut self) -> Result<ConnectionState> {
-        self.retry_at = None;
-        match self.attempt_connect().await {
-            Ok(()) => {
-                self.record_connected();
-                Ok(self.fsm.state().clone())
-            }
-            Err(error) => {
-                self.record_retry_failure(error);
-                Ok(self.fsm.state().clone())
+                let _ = reply.send(Ok(self.fsm.state().clone()));
             }
         }
     }
@@ -699,43 +767,76 @@ impl SessionActor {
         if !self.gate.is_active() {
             let _ = self.gate.try_begin();
         }
-        match self.attempt_connect().await {
-            Ok(()) => self.record_connected(),
-            Err(error) => self.record_retry_failure(error),
-        }
+        self.start_connect(ConnectMode::AutoReconnect, None);
     }
 
-    async fn attempt_connect(&mut self) -> Result<()> {
-        let config = self
-            .config
-            .clone()
-            .ok_or_else(|| anyhow!("host config is not available"))?;
+    fn start_connect(
+        &mut self,
+        mode: ConnectMode,
+        reply: Option<oneshot::Sender<Result<ConnectionState>>>,
+    ) {
+        let Some(config) = self.config.clone() else {
+            let error = anyhow!("host config is not available");
+            self.finish_connect_setup_error(mode, error, reply);
+            return;
+        };
+        let Some(auth) = self.auth.clone() else {
+            let error = anyhow!("credentials are not available");
+            self.finish_connect_setup_error(mode, error, reply);
+            return;
+        };
 
         self.abort_background_tasks();
         self.handle = None;
         self.generation = self.generation.wrapping_add(1);
         let generation = self.generation;
-
-        let handshake_started = Instant::now();
-        let (handle, observed) = {
-            let auth = self
-                .auth
-                .as_ref()
-                .ok_or_else(|| anyhow!("credentials are not available"))?;
-            establish_connection(
+        let event_tx = self.event_tx.clone();
+        let task = tokio::spawn(async move {
+            let handshake_started = Instant::now();
+            let result = establish_connection(
                 &config,
-                auth,
-                self.event_tx.clone(),
+                auth.as_ref(),
+                event_tx.clone(),
                 generation,
             )
-            .await?
-        };
-        self.last_handshake_ms = Some(handshake_started.elapsed().as_millis() as u64);
+            .await
+            .map(|(handle, observed)| {
+                let elapsed = handshake_started.elapsed().as_millis() as u64;
+                (handle, observed, elapsed)
+            })
+            .map_err(|error| format!("{error:#}"));
+            let _ = event_tx.send(BackendEvent::ConnectFinished { generation, result });
+        });
+        self.pending_connect = Some(PendingConnect {
+            generation,
+            mode,
+            reply,
+            task,
+        });
+    }
 
-        self.fingerprint = Some(observed);
-
-        self.handle = Some(Arc::new(handle));
-        Ok(())
+    fn finish_connect_setup_error(
+        &mut self,
+        mode: ConnectMode,
+        error: anyhow::Error,
+        reply: Option<oneshot::Sender<Result<ConnectionState>>>,
+    ) {
+        match mode {
+            ConnectMode::Initial => {
+                self.fsm.fail_initial(format!("{error:#}"));
+                self.auth = None;
+                self.publish_state();
+                if let Some(reply) = reply {
+                    let _ = reply.send(Err(error));
+                }
+            }
+            ConnectMode::ForegroundReconnect | ConnectMode::AutoReconnect => {
+                self.record_retry_failure(error);
+                if let Some(reply) = reply {
+                    let _ = reply.send(Ok(self.fsm.state().clone()));
+                }
+            }
+        }
     }
 
     fn spawn_exec(
@@ -957,7 +1058,9 @@ impl SessionActor {
             .unwrap_or(false)
         {
             if let Some(old) = self.agent.take() {
-                old.close_gracefully();
+                if let Some(cleanup_task) = old.close_gracefully() {
+                    self.agent_tasks.push(cleanup_task);
+                }
             }
         }
         Ok(())
@@ -1103,6 +1206,12 @@ impl SessionActor {
         }
         for task in self.agent_tasks.drain(..) {
             task.abort();
+        }
+        if let Some(pending) = self.pending_connect.take() {
+            pending.task.abort();
+            if let Some(reply) = pending.reply {
+                let _ = reply.send(Err(anyhow!("connection cancelled")));
+            }
         }
         if let Some(pending) = self.pending_attach.take() {
             pending.task.abort();
@@ -1740,14 +1849,14 @@ mod tests {
         let (event_tx, event_rx) = mpsc::unbounded_channel();
         let mut actor = SessionActor::new(rx, event_tx, event_rx);
         drop(tx);
-        actor.auth = Some(
+        actor.auth = Some(Arc::new(
             AuthPayload {
                 password: Some("secret".to_owned()),
                 private_key_pem: None,
                 passphrase: None,
             }
             .into(),
-        );
+        ));
         actor.fsm.on_connected();
         actor.fsm.begin_reconnect();
         for _ in 0..actor.policy.max_attempts {
@@ -2017,6 +2126,81 @@ mod tests {
             .unwrap();
         assert!(result.is_err());
         assert!(actor.pending_attach.is_none());
+    }
+
+    #[tokio::test]
+    async fn disconnect_cancels_pending_connect_without_blocking() {
+        let (tx, rx) = mpsc::channel(8);
+        let (event_tx, event_rx) = mpsc::unbounded_channel();
+        let mut actor = SessionActor::new(rx, event_tx, event_rx);
+        actor.fsm.begin_connect();
+        let (connect_reply, connect_response) = oneshot::channel();
+        let (drop_tx, drop_rx) = oneshot::channel::<()>();
+        actor.pending_connect = Some(PendingConnect {
+            generation: 1,
+            mode: ConnectMode::Initial,
+            reply: Some(connect_reply),
+            task: tokio::spawn(async move {
+                let _guard = drop_tx;
+                std::future::pending::<()>().await;
+            }),
+        });
+        let actor_task = tokio::spawn(actor.run());
+
+        let (disconnect_reply, disconnect_response) = oneshot::channel();
+        tx.send(SessionCommand::Disconnect {
+            reply: disconnect_reply,
+        })
+        .await
+        .unwrap();
+        let disconnected = timeout(Duration::from_millis(500), disconnect_response)
+            .await
+            .expect("disconnect blocked on pending connect")
+            .unwrap();
+        assert!(disconnected.is_ok());
+
+        let connect_err = timeout(Duration::from_millis(500), connect_response)
+            .await
+            .expect("pending connect reply was not cancelled")
+            .unwrap()
+            .expect_err("pending connect must fail as cancelled");
+        assert!(connect_err.to_string().contains("cancelled"));
+        assert!(
+            timeout(Duration::from_millis(500), drop_rx)
+                .await
+                .expect("pending connect task was not aborted")
+                .is_err()
+        );
+
+        drop(tx);
+        actor_task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn detach_aborts_unresponsive_agent_pty_task() {
+        let (tx, rx) = mpsc::channel(4);
+        let (event_tx, event_rx) = mpsc::unbounded_channel();
+        let mut actor = SessionActor::new(rx, event_tx, event_rx);
+        drop(tx);
+        let (control_tx, _control_rx) = mpsc::channel(1);
+        let (drop_tx, drop_rx) = oneshot::channel::<()>();
+        actor.agent = Some(AgentAttachment {
+            id: "attach-stuck".to_owned(),
+            control: control_tx,
+            task: tokio::spawn(async move {
+                let _guard = drop_tx;
+                std::future::pending::<()>().await;
+            }),
+        });
+
+        actor.detach_agent("attach-stuck").unwrap();
+        assert!(actor.agent.is_none());
+        assert!(
+            timeout(Duration::from_millis(600), drop_rx)
+                .await
+                .expect("unresponsive PTY task was not aborted after grace timeout")
+                .is_err()
+        );
     }
 
     #[test]
