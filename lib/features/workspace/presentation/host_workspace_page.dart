@@ -47,7 +47,7 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
     final phase = runtime?.status.phase ?? HostConnectionPhase.disconnected;
     final online = phase == HostConnectionPhase.connected;
     final statusLabel = switch (phase) {
-      HostConnectionPhase.connected => '在线',
+      HostConnectionPhase.connected => '已连接',
       HostConnectionPhase.connecting => '连接中',
       HostConnectionPhase.reconnecting => '恢复中',
       HostConnectionPhase.failed => '连接失败',
@@ -57,7 +57,10 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
     return Scaffold(
       extendBody: true,
       appBar: AppBar(
-        titleSpacing: 0,
+        toolbarHeight:
+            64 +
+            (MediaQuery.textScalerOf(context).scale(20) - 20).clamp(0, 32) * 2,
+        titleSpacing: Navigator.canPop(context) ? 0 : AppSpacing.md,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -65,13 +68,13 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
               widget.host.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: text.titleMedium,
+              style: text.titleLarge?.copyWith(fontSize: 20),
             ),
             Text(
-              widget.host.endpoint,
+              '${widget.host.username}@${widget.host.port == 22 ? widget.host.host : widget.host.endpoint}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.mono(size: 11, color: colors.textMuted),
+              style: text.bodySmall?.copyWith(color: colors.textSecondary),
             ),
           ],
         ),
@@ -96,7 +99,6 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
                       color: online ? colors.success : colors.textMuted,
                       active: online,
                       size: 7,
-                      semanticLabel: statusLabel,
                     ),
                     const SizedBox(width: 2),
                     Text(
@@ -132,32 +134,67 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
         child: LiquidGlass(
           key: const ValueKey<String>('workspace-navigation-glass'),
           enabled: liquidGlass,
-          borderRadius: BorderRadius.circular(AppRadii.sheet),
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+          color: colors.floatingSurface,
           shadow: AppShadows.floating(context),
-          child: NavigationBar(
-            selectedIndex: _index,
-            onDestinationSelected: (index) => setState(() => _index = index),
-            height: 72,
-            elevation: 0,
-            backgroundColor: Colors.transparent,
-            destinations: const <NavigationDestination>[
-              NavigationDestination(
-                key: ValueKey<String>('workspace-tab-monitor'),
-                icon: Icon(Icons.monitor_heart_outlined),
-                selectedIcon: Icon(Icons.monitor_heart_rounded),
-                label: '监控',
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.all(7),
+                  child: AnimatedAlign(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : AppMotion.standard,
+                    curve: AppMotion.curve,
+                    alignment: AlignmentDirectional(_index - 1.0, 0),
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / 3,
+                      heightFactor: 1,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          shape: const StadiumBorder(),
+                          color: colors.accentSoft,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              NavigationDestination(
-                key: ValueKey<String>('workspace-tab-command'),
-                icon: Icon(Icons.terminal_outlined),
-                selectedIcon: Icon(Icons.terminal_rounded),
-                label: '命令台',
-              ),
-              NavigationDestination(
-                key: ValueKey<String>('workspace-tab-agent'),
-                icon: Icon(Icons.smart_toy_outlined),
-                selectedIcon: Icon(Icons.smart_toy_rounded),
-                label: 'Agent',
+              NavigationBar(
+                selectedIndex: _index,
+                onDestinationSelected: (index) =>
+                    setState(() => _index = index),
+                height: 72,
+                labelPadding: const EdgeInsets.only(top: 1, bottom: 5),
+                elevation: 0,
+                backgroundColor: Colors.transparent,
+                destinations: const <NavigationDestination>[
+                  NavigationDestination(
+                    key: ValueKey<String>('workspace-tab-monitor'),
+                    icon: _PulseIcon(),
+                    label: '监控',
+                  ),
+                  NavigationDestination(
+                    key: ValueKey<String>('workspace-tab-command'),
+                    icon: Icon(Icons.terminal_outlined),
+                    label: '命令台',
+                  ),
+                  NavigationDestination(
+                    key: ValueKey<String>('workspace-tab-agent'),
+                    icon: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Icon(Icons.chat_bubble_outline_rounded),
+                        Padding(
+                          padding: EdgeInsets.only(bottom: 3),
+                          child: Icon(Icons.more_horiz_rounded, size: 14),
+                        ),
+                      ],
+                    ),
+                    label: 'Agent',
+                  ),
+                ],
               ),
             ],
           ),
@@ -165,4 +202,46 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
       ),
     );
   }
+}
+
+class _PulseIcon extends StatelessWidget {
+  const _PulseIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = IconTheme.of(context);
+    return CustomPaint(
+      size: Size.square(theme.size ?? 24),
+      painter: _PulsePainter(theme.color ?? context.latchColors.textSecondary),
+    );
+  }
+}
+
+class _PulsePainter extends CustomPainter {
+  const _PulsePainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24);
+    final path = Path()
+      ..moveTo(1, 12)
+      ..lineTo(6, 12)
+      ..lineTo(9, 3)
+      ..lineTo(14, 21)
+      ..lineTo(17, 12)
+      ..lineTo(23, 12);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.9
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PulsePainter oldDelegate) => color != oldDelegate.color;
 }

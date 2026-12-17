@@ -12,6 +12,7 @@ class MetricSparkline extends StatelessWidget {
     required this.color,
     this.timestamps,
     this.maxY,
+    this.showGrid = false,
     this.sampleIntervalSeconds = 1,
   });
 
@@ -19,6 +20,7 @@ class MetricSparkline extends StatelessWidget {
   final List<DateTime>? timestamps;
   final Color color;
   final double? maxY;
+  final bool showGrid;
   final double sampleIntervalSeconds;
 
   List<DateTime> _resolveTimestamps() {
@@ -94,7 +96,6 @@ class MetricSparkline extends StatelessWidget {
 
     final highest = yValues.reduce(math.max);
     final top = maxY ?? math.max(1.0, highest * 1.2);
-    final lastX = xValues.last;
     final maxGapSeconds = _gapThresholdSeconds(xValues);
     final segments = <List<FlSpot>>[];
     var current = <FlSpot>[];
@@ -119,7 +120,13 @@ class MetricSparkline extends StatelessWidget {
         minY: 0,
         maxY: top,
         clipData: const FlClipData.all(),
-        gridData: const FlGridData(show: false),
+        gridData: FlGridData(
+          show: showGrid,
+          drawVerticalLine: false,
+          horizontalInterval: top / 4,
+          getDrawingHorizontalLine: (_) =>
+              FlLine(color: colors.hairline, strokeWidth: 1),
+        ),
         titlesData: const FlTitlesData(
           show: false,
           bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -130,9 +137,6 @@ class MetricSparkline extends StatelessWidget {
           for (final segment in segments)
             LineChartBarData(
               spots: segment,
-              isCurved: segment.length > 2,
-              curveSmoothness: 0.32,
-              preventCurveOverShooting: true,
               color: color,
               barWidth: 2.2,
               isStrokeCapRound: true,
@@ -142,14 +146,14 @@ class MetricSparkline extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: <Color>[
-                    color.withValues(alpha: 0.20),
+                    color.withValues(alpha: 0.30),
                     color.withValues(alpha: 0.0),
                   ],
                 ),
               ),
               dotData: FlDotData(
                 show: true,
-                checkToShowDot: (spot, _) => (spot.x - lastX).abs() < 0.0001,
+                checkToShowDot: (spot, _) => segment.length == 1,
                 getDotPainter: (spot, percent, bar, index) =>
                     FlDotCirclePainter(
                       radius: 2.6,
@@ -161,7 +165,9 @@ class MetricSparkline extends StatelessWidget {
             ),
         ],
       ),
-      duration: const Duration(milliseconds: 220),
+      duration: MediaQuery.disableAnimationsOf(context) || segments.length > 1
+          ? Duration.zero
+          : AppMotion.standard,
       curve: Curves.easeOutCubic,
     );
   }
