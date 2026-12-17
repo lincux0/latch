@@ -144,3 +144,20 @@ window.addEventListener('scroll', () => {
     panorama.style.setProperty('--travel', (motion.matches ? 0 : -Math.min(scrollY * .055, 26)) + 'px');
   }
 }, { passive:true });
+
+// Pop content in as the visitor scrolls up from the hero.
+const revealTargets = document.querySelectorAll('.intro,.showcase,.scanner,.faq details,footer .wrap');
+if ('IntersectionObserver' in window) {
+  root.classList.add('reveal-armed');
+  const revealObserver = new IntersectionObserver((entries, observer) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add('is-visible');
+      observer.unobserve(entry.target);
+    }
+  }, { threshold:.12, rootMargin:'0px 0px -6% 0px' });
+  revealTargets.forEach(el => {
+    el.classList.add('reveal');
+    revealObserver.observe(el);
+  });
+}

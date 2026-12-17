@@ -56,10 +56,10 @@ nav a,.text-link { position:relative; white-space:nowrap }
 nav a:after,.text-link:after { content:""; position:absolute; height:1px; bottom:-4px; left:0; right:0; background:currentColor; transform:scaleX(0); transform-origin:left; transition:transform .35s var(--ease) }
 nav a:hover:after,.text-link:hover:after { transform:scaleX(1) }
 .tools { gap:18px }
-.tools button,.tools .lang { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; transition:background .3s,transform .3s }
+.icon-btn { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; transition:background .3s,transform .3s }
 .tools .github { font:bold 15px Arial,sans-serif; gap:9px; border:1px solid var(--rule); border-radius:30px; padding:11px 17px; background:var(--glass); transition:background .3s,transform .3s }
 .github .icon:last-child,.end .icon:last-child { width:14px; height:14px }
-.tools .github:hover,.tools button:hover,.tools .lang:hover { background:var(--paper); transform:translateY(-1px) }
+.tools .github:hover,.icon-btn:hover { background:var(--paper); transform:translateY(-1px) }
 #menu,#theme .icon:last-child,.night #theme .icon:first-child { display:none }
 .night #theme .icon:last-child { display:block }
 .stage { display:grid; grid-template-columns:60% 40%; align-items:center; padding-bottom:clamp(55px,9vh,110px) }
@@ -300,7 +300,7 @@ footer small { display:block; margin-top:22px; font-size:14px; font-weight:500 }
   .panel-body { min-height:316px }
   .panel-body .code { font-size:clamp(10px,3vw,14px) }
   .security .section { position:relative }
-  .scanner { position:absolute; top:27px; right:-55px; width:48%; max-width:235px; opacity:.26 }
+  .scanner { position:absolute; top:27px; right:-55px; width:48%; max-width:235px; opacity:.26; --reveal-opacity:.26 }
   .security .intro { z-index:1 }
   dd { margin-left:39px }
   dd:last-child { margin-bottom:0 }
@@ -322,19 +322,14 @@ footer small { display:block; margin-top:22px; font-size:14px; font-weight:500 }
   .end .icon:last-child { display:none }
   .pitch p { font-size:clamp(13px,4vw,15px) }
 }
-@supports (animation-timeline:view()) {
-  @media (prefers-reduced-motion:no-preference) {
-    .intro,.showcase,.scanner,.faq details,footer .wrap {
-      animation:pop-in cubic-bezier(.22,1,.36,1) both;
-      animation-timeline:view();
-      animation-range:entry 5% entry 85%;
-    }
-    @keyframes pop-in {
-      0% { opacity:0; translate:0 68px; scale:.9 }
-      56% { opacity:1; translate:0 -13px; scale:1.04 }
-      76% { translate:0 5px; scale:.99 }
-      100% { opacity:1; translate:0 0; scale:1 }
-    }
+@media (prefers-reduced-motion:no-preference) {
+  .reveal-armed .reveal:not(.is-visible) { opacity:0; translate:0 56px; scale:.9 }
+  .reveal-armed .reveal.is-visible { animation:pop-in .85s cubic-bezier(.22,1,.36,1) both }
+  @keyframes pop-in {
+    0% { opacity:0; translate:0 68px; scale:.88 }
+    55% { opacity:var(--reveal-opacity,1); translate:0 -14px; scale:1.045 }
+    76% { translate:0 5px; scale:.99 }
+    100% { opacity:var(--reveal-opacity,1); translate:0 0; scale:1 }
   }
 }
 @media (prefers-reduced-motion:reduce) {
