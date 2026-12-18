@@ -1,0 +1,3 @@
+- Polished app icons, flatter bottom navigation, blurred content top edges, compact settings switches, and cleaner palette selection.
+- Reorder hosts with long-press drag; handshake latency thresholds are now green ≤2500 ms, gray ≤5000 ms and orange >5000 ms.
+- Host cards show a health badge from CPU/memory/disk metrics; abnormal monitor metric cards get a light red background.
