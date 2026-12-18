@@ -2,7 +2,7 @@
 
 独立 Windows Flutter 应用目录。通过 path 依赖复用根工程 `../lib`（`package:latch`）与 `../rust_builder` / `../rust`。
 
-方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前已完成 **W0/W1/W2**（W2 CI Run `50292052157`）：包含 Latch 图标、最小窗口尺寸、Windows 凭证/Windows Hello/更新/URL 平台服务、平台文案适配、启动与回环 SSH/凭证持久化自检、独立锁文件与未签名 Windows 构建产物。详细实测记录见 `../docs/WINDOWS_PLAN.md` 的 W0–W2 阶段。
+方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前已完成 **W0/W1/W2/W3**（W3 CI Run `50295723367`）：包含 Latch 图标、客户区/最小窗口尺寸、Windows 凭证/Windows Hello/更新/URL 平台服务、全套 Windows 文案、桌键鼠/IME/Esc/焦点/滚轮/Tooltip 交互回归、DPI/配色/液态玻璃/导航/输入坞/审批条布局测试、启动与回环 SSH/凭证持久化自检、独立锁文件与未签名 Windows 构建产物。详细实测记录见 `../docs/WINDOWS_PLAN.md` 的 W0–W3 阶段。
 
 ## W0/W1 已落地内容
 
@@ -32,4 +32,6 @@ CI：`.github/workflows/build_windows.yml`（`Windows Desktop CI`，手动触发
 - `lib/platform/windows_platform_bridge.dart` + `windows/runner/flutter_window.cpp`：`WinVerifyTrust` 与 `ShellExecuteW` 原生方法通道。
 - `lib/platform/windows_platform_policy.dart`：隐藏 Android 后台保活设置，切换 Windows 安装包更新文案。
 - `tool/w2_ssh_loopback_server.py`：仅用于 CI 的回环密码认证 SSH 验证服务。
-- 自动化测试 19 项；仍待真机验证 Windows Hello 实际弹窗与 W4 正式签名安装包的正向验签。
+- 自动化测试 33 项（含 `desktop_interaction_test.dart` 与 `windows_layout_regression_test.dart`），覆盖键盘/IME/Esc/焦点/滚轮/Tooltip、100–200% DPI、最小窗口 `390×720`、5 套配色×明暗×液态玻璃、实时缩放与各页溢出回归。
+- Win32 Runner 将默认 `430×932` 与最小 `390×720` 按客户区经 `AdjustWindowRectExForDpi` 换算为外框；smoke 报告记录实际视口。
+- 仍待真机验证 Windows Hello 实际弹窗、中文 IME 候选窗体验与真实显示器 150%/200% 缩放观感；W4 正式签名安装包的正向验签也待后续完成。

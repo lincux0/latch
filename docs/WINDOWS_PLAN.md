@@ -1,6 +1,6 @@
 # Latch Windows 版本开发方案
 
-> 状态：方案已定稿；W0、W1、W2 已完成（2026-12-18，W2 CI Run `50292052157`），待进入 W3。
+> 状态：方案已定稿；W0、W1、W2、W3 已完成（2026-12-18，W3 CI Run `50295723367`），待进入 W4。
 >
 > 当前基线：`1.2.9+1040`（Android 正式版）。  
 > 本文定义范围、目录边界、技术路线、阶段门禁与验收标准；W0/W1 实际实施记录见对应阶段。
@@ -271,7 +271,7 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 - **主机连接实测**：CI 启动临时 Python Paramiko 回环 SSH 服务，Windows 应用通过真实 `RustHostSessionGateway` 执行 `probeHostKey` 并完成密码认证连接，状态达到 `connected`（`ssh_connection.connected=true`、`probe_ok=true`、返回指纹），随后清理会话；Python 服务在步骤结束后终止。
 - **自动化与回归**：`windows_app` 共 19 项测试全绿（Windows Hello/凭证门禁 6、更新清单/下载/摘要/签名/URL 9、平台文案 2、图标同步 1、共享宿主渲染 1）；CI 未签名 artifact `latch-windows-x64-unsigned` 含 zip（15,587,886 字节，SHA-256 `5a6c0cd4de2c7a2b9ef5dd7296dfe06bf6d27a478f94f8329ab5636fd741241f`，校验通过）、`.sha256`、`windows-smoke-report.json` 与 `windows-credential-persistence-report.json`。根工程 `flutter analyze --no-pub` 无问题、Flutter 177 项全绿、Rust `cargo test --locked` 87 项与 `cargo check --locked` 通过，Android 行为与既有测试未回退。
 
-### 阶段 W3：桌面交互与视觉回归
+### 阶段 W3：桌面交互与视觉回归（已完成，2026-12-18）
 
 工作项：
 
@@ -280,6 +280,26 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 - 测试 100%/125%/150%/200% DPI 与最小窗口尺寸；修复溢出。
 
 退出标准：Windows 手动验收清单无阻塞问题；无 Android 专属文案或不可用开关暴露。
+
+**W3 实测结果**（GitHub Actions Run [`50295723367`](https://github.com/lincux0/latch/actions/runs/50295723367)，`windows-latest`）：
+
+- **平台文案补齐**：`AppPlatformPolicy` 增加 Windows Hello 相关文案字段：高危确认按钮/提示/失败兜底改为“使用 Windows Hello 放行”“验证 Windows Hello 以执行高危命令”等；设置页勾选“变更命令无需确认”后的说明改为“高危命令仍需滑动或 Windows Hello 放行”；主机表单提示改为 Windows 受保护存储与 Windows Hello 验证；无主机空状态说明同步为 Windows 措辞。Android 默认值逐字保持，根工程 177 项 Flutter 测试与 `flutter analyze` 通过。
+- **窗口客户区与缩放修复**：`Win32Window::Create` 通过动态解析的 `AdjustWindowRectExForDpi` 将 `430×932` 逻辑客户区换算为外框尺寸；`WM_GETMINMAXINFO` 同样按外框换算，保证最小客户区 `390×720`（旧 API 可作为回退）。Smoke 报告新增 `page_render.viewport` 字段：CI runner 受 768 高工作区限制，实测逻辑视口为 `430×749 @ 1.0 DPR`，水平宽度精准为请求客户区宽度；真实屏幕高度足够时高度为请求的 932。
+- **桌面交互回归**（`windows_app/test/desktop_interaction_test.dart`，8 项）：
+  - 命令台输入框支持 IME composing 更新期间不误触发提交，commit 后 `TextInputAction.send` 正确执行含中文命令；回车发送由 `TextField` 的 action/onSubmitted 链路验证。
+  - 关闭“回车键发送命令”时命令台为 3 行多行输入、`newline` action 不执行命令，点击发送按钮提交带换行命令。
+  - 高危命令确认弹层显示“使用 Windows Hello 放行”；CI 无 Hello 时点击显示含“Windows 设置”指引的提示且不执行；Esc 可关闭弹层。
+  - Agent 输入坞保持多行、`newline` action 不误发送，点击发送按钮送出多行文本；在 `390×720` + 200% DPR 下审批条按钮完整可点击并发送批准键。
+  - 主机表单显示 Windows Hello 凭证提示，Esc 可关闭底部抽屉；Tab 焦点按 主机名称→地址→端口 顺序移动。
+  - 鼠标滚轮可滚动设置长列表；鼠标悬停外观页主题按钮显示 Tooltip。
+- **视觉/DPI/窗口缩放回归**（`windows_app/test/windows_layout_regression_test.dart`，5 项）：
+  - `windows_app` 最小逻辑窗口 `390×720` 在 100%/125%/150%/200% DPR 下主页无溢出并显示 Windows 空状态文案。
+  - 5 套配色 × 明暗 × 液态玻璃开/关 共 20 组组合在 Windows 策略下主页无异常。
+  - 最小窗口 + 200% DPR 下工作台监控/命令台/Agent 的底部导航玻璃胶囊、命令输入坞、Agent 输入坞与审批条均完整可点。
+  - 运行期在 `390×720`、`430×932`、`1200×800` 之间动态调整窗口尺寸无溢出。
+  - 设置、外观、关于页在 `390×720` + 200% DPR 下渲染无异常。
+- **自动化与产物**：`windows_app` 共 33 项测试全绿；根工程 `flutter analyze --no-pub` 无问题、Flutter 177 项全绿。未签名 artifact `latch-windows-x64-unsigned` 含 zip（15,589,942 字节，SHA-256 `729e389b907b4e0cafe4e0d368061d2dec8c6ba0344af9a8cc95b9b98e6b78ee`，校验通过）、`.sha256`、`windows-smoke-report.json` 与 `windows-credential-persistence-report.json`；回环 SSH、凭证持久化、Windows Hello 门禁、原生桥接与首帧渲染全部继续通过。
+- **仍需真机人工确认**：Windows 中文 IME 候选窗与提交体验、真实 Windows Hello 弹窗、真实显示器 150%/200% 系统缩放下的视觉观感无法由 CI 虚拟显示器完整替代，建议在 W4 签名安装包上做一次真机走查；自动化范围内未发现阻塞问题。
 
 ### 阶段 W4：安装包、签名与自动更新
 
