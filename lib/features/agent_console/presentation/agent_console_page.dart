@@ -9,6 +9,7 @@ import '../../../core/gateway/host_console_gateway.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
+import '../../../widgets/blurred_edge_fade.dart';
 import '../../../widgets/console_input_bar.dart';
 import '../../../widgets/empty_state.dart';
 import '../../hosts/models/host_connection.dart';
@@ -840,13 +841,29 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                       ),
                     ),
                   Expanded(
-                    child: ClipRect(
-                      child: _buildAssistView(
-                        context,
-                        showWorkProcess: showWorkProcess,
-                        collapseWorkProcess: collapseWorkProcess,
-                        bottomPadding: contentBottomPadding,
-                      ),
+                    child: Stack(
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: ClipRect(
+                            child: _buildAssistView(
+                              context,
+                              showWorkProcess: showWorkProcess,
+                              collapseWorkProcess: collapseWorkProcess,
+                              bottomPadding: contentBottomPadding,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: BlurredEdgeFade(
+                            color: colors.background,
+                            height: 92,
+                            blur: 16,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],

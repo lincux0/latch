@@ -13,6 +13,7 @@ import 'package:latch/features/agent_console/presentation/agent_console_page.dar
 import 'package:latch/features/hosts/models/host_connection.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
 import 'package:latch/features/hosts/state/host_controllers.dart';
+import 'package:latch/widgets/blurred_edge_fade.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/console_fakes.dart';
@@ -1648,4 +1649,11 @@ print("hello")
     expect(tool0.dy, lessThan(thought1.dy));
     expect(thought1.dy, lessThan(tool1.dy));
   });
+  testWidgets('agent content has a blurred top edge transition', (
+    tester,
+  ) async {
+    await pumpAgent(tester);
+    expect(find.byType(BlurredEdgeFade), findsOneWidget);
+  });
+
 }

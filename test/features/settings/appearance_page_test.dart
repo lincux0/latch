@@ -9,6 +9,7 @@ import 'package:latch/core/theme/app_theme.dart';
 import 'package:latch/core/theme/app_tokens.dart';
 import 'package:latch/core/theme/theme_provider.dart';
 import 'package:latch/features/settings/presentation/appearance_page.dart';
+import 'package:latch/widgets/compact_switch_list_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -70,10 +71,57 @@ void main() {
       isTrue,
     );
 
+    final tealChipFinder = find.byKey(
+      const ValueKey<String>('settings-palette-teal'),
+    );
+    final blueChipFinder = find.byKey(
+      const ValueKey<String>('settings-palette-blue'),
+    );
+    final tealChip = tester.widget<ChoiceChip>(tealChipFinder);
+    final blueChip = tester.widget<ChoiceChip>(blueChipFinder);
+    expect(tealChip.showCheckmark, isFalse);
+    expect(blueChip.showCheckmark, isFalse);
+    expect(tealChip.elevation, 0);
+    final tealAvatar = tester.widget<CircleAvatar>(
+      find.descendant(of: tealChipFinder, matching: find.byType(CircleAvatar)),
+    );
+    final blueAvatar = tester.widget<CircleAvatar>(
+      find.descendant(of: blueChipFinder, matching: find.byType(CircleAvatar)),
+    );
+    expect(tealAvatar.radius, 8);
+    expect(blueAvatar.radius, 8);
+    expect(
+      find.descendant(
+        of: tealChipFinder,
+        matching: find.byIcon(Icons.check_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: blueChipFinder,
+        matching: find.byIcon(Icons.check_rounded),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.widget<SwitchListTile>(
+        find.byKey(const ValueKey<String>('settings-liquid-glass-switch')),
+      ),
+      isA<CompactSwitchListTile>(),
+    );
+
     await tester.tap(
       find.byKey(const ValueKey<String>('settings-palette-blue')),
     );
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: blueChipFinder,
+        matching: find.byIcon(Icons.check_rounded),
+      ),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<Text>(

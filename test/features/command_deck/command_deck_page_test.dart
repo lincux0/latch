@@ -10,6 +10,7 @@ import 'package:latch/core/security/security_providers.dart';
 import 'package:latch/core/theme/app_theme.dart';
 import 'package:latch/features/command_deck/presentation/command_deck_page.dart';
 import 'package:latch/features/hosts/models/host_profile.dart';
+import 'package:latch/widgets/blurred_edge_fade.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/console_fakes.dart';
@@ -666,4 +667,15 @@ void main() {
       );
     },
   );
+  testWidgets('command content has a blurred top edge transition', (
+    tester,
+  ) async {
+    await pumpDeck(tester);
+    expect(find.byType(BlurredEdgeFade), findsOneWidget);
+    expect(
+      tester.widget<BlurredEdgeFade>(find.byType(BlurredEdgeFade)).height,
+      92,
+    );
+  });
+
 }

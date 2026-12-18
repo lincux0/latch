@@ -8,6 +8,7 @@ import 'package:latch/core/security/security_providers.dart';
 import 'package:latch/core/theme/app_theme.dart';
 import 'package:latch/core/update/app_update.dart';
 import 'package:latch/features/settings/presentation/settings_page.dart';
+import 'package:latch/widgets/compact_switch_list_tile.dart';
 import 'package:latch/widgets/surface_card.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -394,4 +395,24 @@ void main() {
     expect(find.byKey(const ValueKey<String>('update-dialog')), findsNothing);
     expect(find.text('已调起系统安装器'), findsOneWidget);
   });
+  testWidgets('settings switches use compact vertical scale', (tester) async {
+    final store = InMemorySecureKeyValueStore();
+    await pumpSettingsPage(tester, store, _FakeAppUpdateService());
+    final tile = tester.widget<SwitchListTile>(
+      find.byKey(const ValueKey<String>('settings-send-on-enter-switch')),
+    );
+    expect(tile, isA<CompactSwitchListTile>());
+    final transformFinder = find.descendant(
+      of: find.byKey(
+        const ValueKey<String>('settings-send-on-enter-switch'),
+      ),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Transform &&
+            (widget.transform.storage[5] - 0.8).abs() < 0.001,
+      ),
+    );
+    expect(transformFinder, findsOneWidget);
+  });
+
 }

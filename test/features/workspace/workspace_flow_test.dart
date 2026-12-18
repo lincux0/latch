@@ -134,13 +134,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(nav.height, 64);
+    expect(nav.height, 56);
     expect(nav.overlayColor?.resolve(<WidgetState>{}), Colors.transparent);
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
     expect(scaffold.extendBody, isTrue);
     final glass = find.byKey(
       const ValueKey<String>('workspace-navigation-glass'),
     );
+    expect(tester.getRect(glass).bottom, closeTo(932 - 24, 0.5));
     expect(
       find.descendant(of: glass, matching: find.byType(BackdropFilter)),
       findsOneWidget,

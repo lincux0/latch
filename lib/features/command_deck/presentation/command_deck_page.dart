@@ -11,6 +11,7 @@ import '../../../core/security/security_providers.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
+import '../../../widgets/blurred_edge_fade.dart';
 import '../../../widgets/console_input_bar.dart';
 import '../../../widgets/empty_state.dart';
 import '../../../widgets/pill_badge.dart';
@@ -236,7 +237,10 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                 const SizedBox(height: AppSpacing.sm),
               ],
               Expanded(
-                child: !hasAnyEntry
+                child: Stack(
+                  children: <Widget>[
+                    Positioned.fill(
+                      child: !hasAnyEntry
                     ? Padding(
                         padding: EdgeInsets.only(bottom: bottomInset + 76),
                         child: const EmptyState(
@@ -319,6 +323,19 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
                           ),
                         ],
                       ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: BlurredEdgeFade(
+                        color: colors.background,
+                        height: 92,
+                        blur: 16,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

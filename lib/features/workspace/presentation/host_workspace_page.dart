@@ -125,83 +125,81 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
       ),
       bottomNavigationBar: SafeArea(
         top: false,
-        minimum: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          0,
-          AppSpacing.md,
-          AppSpacing.xs,
-        ),
-        child: LiquidGlass(
-          key: const ValueKey<String>('workspace-navigation-glass'),
-          enabled: liquidGlass,
-          borderRadius: BorderRadius.circular(AppRadii.pill),
-          color: colors.floatingSurface,
-          shadow: AppShadows.floating(context),
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: AnimatedAlign(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : AppMotion.standard,
-                    curve: AppMotion.curve,
-                    alignment: AlignmentDirectional(_index - 1.0, 0),
-                    child: FractionallySizedBox(
-                      key: const ValueKey<String>(
-                        'workspace-navigation-indicator',
-                      ),
-                      widthFactor: 1 / 3,
-                      heightFactor: 1,
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          shape: const StadiumBorder(),
-                          color: colors.accentSoft,
+        minimum: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, 0),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+          child: LiquidGlass(
+            key: const ValueKey<String>('workspace-navigation-glass'),
+            enabled: liquidGlass,
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+            color: colors.floatingSurface,
+            shadow: AppShadows.floating(context),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: AnimatedAlign(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : AppMotion.standard,
+                      curve: AppMotion.curve,
+                      alignment: AlignmentDirectional(_index - 1.0, 0),
+                      child: FractionallySizedBox(
+                        key: const ValueKey<String>(
+                          'workspace-navigation-indicator',
+                        ),
+                        widthFactor: 1 / 3,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            shape: const StadiumBorder(),
+                            color: colors.accentSoft,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                NavigationBar(
-                  selectedIndex: _index,
-                  onDestinationSelected: (index) =>
-                      setState(() => _index = index),
-                  height: 64,
-                  labelPadding: const EdgeInsets.only(top: 1, bottom: 5),
-                  elevation: 0,
-                  overlayColor: const WidgetStatePropertyAll<Color>(
-                    Colors.transparent,
-                  ),
-                  backgroundColor: Colors.transparent,
-                  destinations: const <NavigationDestination>[
-                    NavigationDestination(
-                      key: ValueKey<String>('workspace-tab-monitor'),
-                      icon: _PulseIcon(),
-                      label: '监控',
+                  NavigationBar(
+                    selectedIndex: _index,
+                    onDestinationSelected: (index) =>
+                        setState(() => _index = index),
+                    height: 56,
+                    labelPadding: const EdgeInsets.only(top: 1, bottom: 5),
+                    elevation: 0,
+                    overlayColor: const WidgetStatePropertyAll<Color>(
+                      Colors.transparent,
                     ),
-                    NavigationDestination(
-                      key: ValueKey<String>('workspace-tab-command'),
-                      icon: Icon(Icons.terminal_outlined),
-                      label: '命令台',
-                    ),
-                    NavigationDestination(
-                      key: ValueKey<String>('workspace-tab-agent'),
-                      icon: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Icon(Icons.chat_bubble_outline_rounded),
-                          Padding(
-                            padding: EdgeInsets.only(bottom: 3),
-                            child: Icon(Icons.more_horiz_rounded, size: 14),
-                          ),
-                        ],
+                    backgroundColor: Colors.transparent,
+                    destinations: const <NavigationDestination>[
+                      NavigationDestination(
+                        key: ValueKey<String>('workspace-tab-monitor'),
+                        icon: _PulseIcon(),
+                        label: '监控',
                       ),
-                      label: 'Agent',
-                    ),
-                  ],
-                ),
-              ],
+                      NavigationDestination(
+                        key: ValueKey<String>('workspace-tab-command'),
+                        icon: Icon(Icons.terminal_outlined),
+                        label: '命令台',
+                      ),
+                      NavigationDestination(
+                        key: ValueKey<String>('workspace-tab-agent'),
+                        icon: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Icon(Icons.chat_bubble_outline_rounded),
+                            Padding(
+                              padding: EdgeInsets.only(bottom: 3),
+                              child: Icon(Icons.more_horiz_rounded, size: 14),
+                            ),
+                          ],
+                        ),
+                        label: 'Agent',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),

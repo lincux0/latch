@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/theme_provider.dart';
+import '../../../widgets/compact_switch_list_tile.dart';
 import '../../../widgets/surface_card.dart';
 
 class AppearancePage extends ConsumerWidget {
@@ -111,21 +112,39 @@ class AppearancePage extends ConsumerWidget {
                   runSpacing: AppSpacing.xs,
                   children: <Widget>[
                     for (final palette in LatchPalette.values)
-                      ChoiceChip(
-                        key: ValueKey<String>(
-                          'settings-palette-${palette.name}',
-                        ),
-                        avatar: CircleAvatar(
-                          radius: 8,
-                          backgroundColor: LatchColors.resolve(
+                      Builder(
+                        builder: (context) {
+                          final paletteColors = LatchColors.resolve(
                             brightness,
                             palette: palette,
                             depth: settings.paletteDepth,
-                          ).accent,
-                        ),
-                        label: Text(palette.label),
-                        selected: settings.palette == palette,
-                        onSelected: (_) => controller.setPalette(palette),
+                          );
+                          final selected = settings.palette == palette;
+                          return ChoiceChip(
+                            key: ValueKey<String>(
+                              'settings-palette-${palette.name}',
+                            ),
+                            avatar: CircleAvatar(
+                              radius: 8,
+                              backgroundColor: paletteColors.accent,
+                              child: selected
+                                  ? Icon(
+                                      Icons.check_rounded,
+                                      size: 12,
+                                      color: paletteColors.onAccent,
+                                    )
+                                  : null,
+                            ),
+                            showCheckmark: false,
+                            elevation: 0,
+                            pressElevation: 0,
+                            shadowColor: Colors.transparent,
+                            surfaceTintColor: Colors.transparent,
+                            label: Text(palette.label),
+                            selected: selected,
+                            onSelected: (_) => controller.setPalette(palette),
+                          );
+                        },
                       ),
                   ],
                 ),
@@ -198,7 +217,7 @@ class AppearancePage extends ConsumerWidget {
           const SizedBox(height: AppSpacing.sm),
           SurfaceCard(
             padding: EdgeInsets.zero,
-            child: SwitchListTile(
+            child: CompactSwitchListTile(
               key: const ValueKey<String>('settings-liquid-glass-switch'),
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.md,
