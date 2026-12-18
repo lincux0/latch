@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGOKIT_VERBOSE: "1"
+
 concurrency:
   group: windows-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -57,7 +60,7 @@ jobs:
 
       - name: Build Windows release
         working-directory: windows_app
-        run: flutter build windows --release --dart-define=APP_VERSION=1.2.9.1
+        run: flutter build windows --release -v --dart-define=APP_VERSION=1.2.9.1
 
       - name: Verify Windows bundle contents
         shell: pwsh
