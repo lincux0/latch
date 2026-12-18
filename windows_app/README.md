@@ -2,19 +2,25 @@
 
 独立 Windows Flutter 应用目录。通过 path 依赖复用根工程 `../lib`（`package:latch`）与 `../rust_builder` / `../rust`。
 
-方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前已完成 **W0 预研**（CI Run `50284173423`）：包含最小运行壳、W0 自检与独立 Windows CI。详细实测记录见 `../docs/WINDOWS_PLAN.md` 的 W0 阶段。
+方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前已完成 **W0 预研**与 **W1 骨架/CI**（W1 CI Run `50287833475`）：包含 Latch 图标、最小窗口尺寸、启动自检、独立锁文件与未签名 Windows 构建产物。详细实测记录见 `../docs/WINDOWS_PLAN.md` 的 W0/W1 阶段。
 
-## W0 验证内容
+## W0/W1 已落地内容
 
-- `windows_app` 通过 path 依赖编译共享 `LatchApp`、Rust FFI 与平台插件。
-- Windows release 包包含 `latch.exe`、`latch_core.dll`、`flutter_secure_storage_windows_plugin.dll`、`local_auth_windows_plugin.dll`。
-- W0 smoke 模式（`LATCH_W0_SMOKE=1`）调用 Rust `evaluateCommandRisk` FFI，验证 4KB/16KB 私钥样式负载的 Windows 安全存储往返，检测 Windows Hello 插件可调用性，并渲染共享 `LatchApp` 首帧后写入 JSON 报告。
+- `windows_app` 通过 path 依赖编译共享 `LatchApp`、Rust FFI 与平台插件，独立锁文件见 `pubspec.lock`。
+- Runner：可执行文件 `latch.exe`、窗口标题 `Latch`、默认 `430×932` 逻辑像素、按 DPI 缩放的最小窗口 `390×720`。
+- 图标：`tool/sync_icon.ps1` 从 `../assets/branding/app_icon.png` 同步 PNG 并生成 7 个尺寸的 Latch ICO；`-Check` 可校验同步状态。换图标后先运行脚本。
+- 启动 smoke（`LATCH_W0_SMOKE=1`）调用 Rust `evaluateCommandRisk` FFI，验证 4KB/16KB 私钥样式负载的 Windows 安全存储往返，检测 Windows Hello 插件可调用性，并渲染共享 `LatchApp` 首帧后写入 JSON 报告。
+- Windows release 包包含 `latch.exe`、`latch_core.dll`、`flutter_secure_storage_windows_plugin.dll`、`local_auth_windows_plugin.dll`、`flutter_windows.dll` 等。
 
 ```powershell
 flutter pub get --enforce-lockfile
+pwsh ./tool/sync_icon.ps1 -Check
 flutter analyze --no-pub
 flutter test --no-pub
 flutter build windows --release --dart-define=APP_VERSION=1.2.9.1
 ```
 
-CI：`.github/workflows/build_windows.yml`（手动触发或 `windows_app/**` 变更触发）。
+CI：`.github/workflows/build_windows.yml`（`Windows Desktop CI`，手动触发或共享代码/Windows 路径变更触发）。
+
+- artifact `latch-windows-x64-unsigned` 包含 `latch-windows-x64-1.2.9.1-unsigned.zip`、`.sha256` 与 `windows-smoke-report.json`。
+- 该构建未进行代码签名，仅用于开发内测，不可直接作为正式分发稳定版。

@@ -1,9 +1,9 @@
 # Latch Windows 版本开发方案
 
-> 状态：方案已定稿；W0 预研已完成（2026-12-18，CI Run `50284173423`），待进入 W1。
+> 状态：方案已定稿；W0、W1 已完成（2026-12-18，W1 CI Run `50287833475`），待进入 W2。
 >
 > 当前基线：`1.2.9+1040`（Android 正式版）。  
-> 本文只定义范围、目录边界、技术路线、阶段门禁与验收标准；实施前不创建 `windows_app/`、不修改现有 Android 代码与发布流水线。
+> 本文定义范围、目录边界、技术路线、阶段门禁与验收标准；W0/W1 实际实施记录见对应阶段。
 
 ## 1. 目标与范围
 
@@ -231,7 +231,7 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
   - `rust_builder/windows/CMakeLists.txt` 原先硬编码 `../../../../../../rust`，在嵌套 `windows_app/` 下指向错误目录；改为由宿主 `windows_app/windows/CMakeLists.txt` 传入 `../rust` 绝对路径，插件内用 `file(RELATIVE_PATH ...)` 动态计算相对清单路径。
   - `local_auth_windows 2.0.2` 的 `/await` 实验协程在 runner 的 VS 18 / MSVC v145 STL 下触发弃用编译错误；在 `windows_app` 中仅为该插件目标定义 `_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS`，不修改共享插件或 Android 构建。
 
-### 阶段 W1：`windows_app` 骨架与 CI
+### 阶段 W1：`windows_app` 骨架与 CI（已完成，2026-12-18）
 
 工作项：
 
@@ -240,6 +240,16 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 - 确认根 Android 工程文件与测试无变更。
 
 退出标准：CI 产出可启动的 `latch.exe` 与 `latch_core.dll`；模拟器外的 Windows 单元/组件测试全绿。
+
+**W1 实测结果**（GitHub Actions Run [`50287833475`](https://github.com/lincux0/latch/actions/runs/50287833475)，`windows-latest` / Windows Server 2025 Datacenter Build 26100）：
+
+- Runner 与窗口：可执行名 `latch.exe`、窗口标题 `Latch`、默认客户区 `430×932` 逻辑像素；`win32_window.cpp` 处理 `WM_GETMINMAXINFO`，按当前显示器 DPI 缩放最小窗口为 `390×720` 逻辑像素；`Runner.rc` 资源元数据使用 `Latch` / `latch.exe`。
+- 图标资源：新增 `windows_app/tool/sync_icon.ps1`，从根工程 `assets/branding/app_icon.png` 同步 PNG，并用 Windows `System.Drawing` 生成包含 16/24/32/48/64/128/256 的 PNG 条目 ICO；`-Check` 校验 PNG SHA-256 与 ICO 7 个尺寸条目完整性。新增 `icon_sync_test.dart` 在组件测试中校验 PNG 与共享品牌图标一致、ICO 头/条目/边界完整。默认 Flutter 图标已替换为 Latch 图标。
+- 独立锁文件：`windows_app/pubspec.lock` 已生成并提交，CI 通过 `flutter pub get --enforce-lockfile` 校验；与根工程依赖隔离。
+- CI：`.github/workflows/build_windows.yml`（`Windows Desktop CI`）覆盖路径触发（`windows_app/**`、共享 `lib/**`、`rust/**`、`rust_builder/**`、品牌资源等）与手动触发；执行图标同步校验、`flutter analyze --no-pub`、`flutter test --no-pub`、Windows release 构建、产物完整性校验与启动 smoke 检查。
+- 未签名产物：artifact `latch-windows-x64-unsigned` 解压后直接包含 `latch-windows-x64-1.2.9.1-unsigned.zip`、对应 `.sha256` 与 `windows-smoke-report.json`；本次运行 zip `15,538,486` 字节、SHA-256 `00eec192715dc81631046c705bd1ac10cb691c945ccb7c4dbdb88065b73e1aa6`，`sha256sum -c` 通过；zip 内含 `latch.exe`、`latch_core.dll`、`flutter_secure_storage_windows_plugin.dll`、`local_auth_windows_plugin.dll`、`flutter_windows.dll`、`dartjni.dll`、`data/` 与打包图标。
+- 启动自检通过：`RustLib.init()` 与风险判定 FFI、4KB/16KB 安全存储往返、`LatchApp` 首帧渲染均通过；Windows Hello 插件可调用但仍为 CI 虚拟环境不可用状态（真机弹窗仍需在 W2 前验收）。
+- 回归确认：根 Android 代码与测试未改动（仅调整 Windows 专用 `rust_builder/windows/CMakeLists.txt`）；本地 `flutter analyze --no-pub` 无问题、`flutter test --no-pub` 177 项全绿、`cargo test --locked` 87 项、`cargo check --locked` 通过；`windows_app` 静态检查无问题、2 项组件/图标测试全绿。
 
 ### 阶段 W2：平台服务与安全边界
 
