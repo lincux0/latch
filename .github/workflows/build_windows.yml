@@ -25,7 +25,7 @@ jobs:
   windows-build:
     name: Windows x64 build and tests
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -47,16 +47,68 @@ jobs:
           flutter-version: 3.50.3
           cache: true
 
-      - name: Set up Python for loopback SSH verification
+      - name: Set up Python for verification services
         uses: actions/setup-python@v5
         with:
           python-version: '3.x'
 
-      - name: Install loopback SSH server dependency
-        run: python -m pip install --disable-pip-version-check paramiko
+      - name: Install verification service dependencies
+        run: python -m pip install --disable-pip-version-check paramiko cryptography
 
       - name: Enable Windows desktop
         run: flutter config --enable-windows-desktop
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = $null
+          $command = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          if ($command) { $iscc = $command.Source }
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $command = Get-Command iscc.exe -ErrorAction SilentlyContinue
+            if ($command) { $iscc = $command.Source }
+          }
+          if (-not $iscc) {
+            $found = Get-ChildItem -Path 'C:\Program Files (x86)\Inno Setup*\ISCC.exe', 'C:\Program Files\Inno Setup*\ISCC.exe' -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+            if ($found) { $iscc = $found.FullName }
+          }
+          if (-not $iscc) { throw 'ISCC.exe not found after installing Inno Setup' }
+          "LATCH_ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "ISCC: $iscc"
+
+      - name: Prepare Windows code signing
+        id: signing
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'latch-signing.pfx'
+          if ($env:WINDOWS_CERT_PFX_BASE64) {
+            $password = $env:WINDOWS_CERT_PASSWORD
+            if (-not $password) { throw 'WINDOWS_CERT_PASSWORD secret is required with WINDOWS_CERT_PFX_BASE64' }
+            [System.IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+            $mode = 'production'
+            $timestamp = if ($env:WINDOWS_TIMESTAMP_URL) { $env:WINDOWS_TIMESTAMP_URL } else { 'http://timestamp.digicert.com' }
+          } else {
+            $mode = 'test-ephemeral'
+            $password = 'latch-w4-test-cert'
+            $cer = Join-Path $env:RUNNER_TEMP 'latch-test-signer.cer'
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'windows_app/tool/create_test_cert.ps1' -PfxPath $pfx -Password $password -CerPath $cer
+            if ($LASTEXITCODE -ne 0) { throw "create_test_cert.ps1 failed with exit code $LASTEXITCODE" }
+            $timestamp = ''
+          }
+          if ($mode -eq 'production') { Write-Host "::add-mask::$password" }
+          "LATCH_SIGN_PFX=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "LATCH_SIGN_PASSWORD=$password" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "LATCH_SIGN_MODE=$mode" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "LATCH_WINDOWS_TIMESTAMP_URL=$timestamp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "mode=$mode" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Signing mode: $mode"
 
       - name: Resolve Windows app dependencies
         working-directory: windows_app
@@ -80,6 +132,15 @@ jobs:
         working-directory: windows_app
         run: flutter build windows --release --dart-define=APP_VERSION=1.2.9.1
 
+      - name: Sign Windows application executable
+        shell: pwsh
+        run: |
+          ./windows_app/tool/sign_windows.ps1 `
+            -Paths @('windows_app/build/windows/x64/runner/Release/latch.exe') `
+            -PfxPath $env:LATCH_SIGN_PFX `
+            -PfxPassword $env:LATCH_SIGN_PASSWORD `
+            -TimestampUrl $env:LATCH_WINDOWS_TIMESTAMP_URL
+
       - name: Verify Windows release bundle
         shell: pwsh
         run: |
@@ -101,26 +162,74 @@ jobs:
           if ($sourceHash -ne $bundledHash) {
             throw "Bundled app icon asset does not match assets/branding/app_icon.png"
           }
+          $appSignature = Get-AuthenticodeSignature -FilePath (Join-Path $release "latch.exe")
+          Write-Host "latch.exe Authenticode status: $($appSignature.Status)"
+          if ($appSignature.Status -ne 'Valid') {
+            throw "latch.exe Authenticode verification failed: $($appSignature.Status)"
+          }
 
-      - name: Run Windows smoke and persistence checks
+      - name: Build and sign Windows installers
+        shell: pwsh
+        run: |
+          ./windows_app/tool/build_installer.ps1 `
+            -ReleaseDir 'windows_app/build/windows/x64/runner/Release' `
+            -OutputDir 'windows_app/build/installer' `
+            -AppVersion '1.2.9.1' `
+            -IsccPath $env:LATCH_ISCC_PATH
+          if ($LASTEXITCODE -ne 0) { throw 'Current installer build failed' }
+          ./windows_app/tool/build_installer.ps1 `
+            -ReleaseDir 'windows_app/build/windows/x64/runner/Release' `
+            -OutputDir 'windows_app/build/installer-prev' `
+            -AppVersion '1.2.9.0' `
+            -IsccPath $env:LATCH_ISCC_PATH
+          if ($LASTEXITCODE -ne 0) { throw 'Previous installer build failed' }
+          ./windows_app/tool/sign_windows.ps1 `
+            -Paths @(
+              'windows_app/build/installer/Latch-Setup-x64.exe',
+              'windows_app/build/installer-prev/Latch-Setup-x64.exe'
+            ) `
+            -PfxPath $env:LATCH_SIGN_PFX `
+            -PfxPassword $env:LATCH_SIGN_PASSWORD `
+            -TimestampUrl $env:LATCH_WINDOWS_TIMESTAMP_URL
+          ./windows_app/tool/build_installer.ps1 `
+            -ReleaseDir 'windows_app/build/windows/x64/runner/Release' `
+            -OutputDir 'windows_app/build/installer' `
+            -AppVersion '1.2.9.1' `
+            -IsccPath $env:LATCH_ISCC_PATH `
+            -ChecksumOnly
+          if ($LASTEXITCODE -ne 0) { throw 'Installer checksum generation failed' }
+          $installerSignature = Get-AuthenticodeSignature -FilePath 'windows_app/build/installer/Latch-Setup-x64.exe'
+          Write-Host "Latch-Setup-x64.exe Authenticode status: $($installerSignature.Status)"
+          if ($installerSignature.Status -ne 'Valid') {
+            throw "Installer Authenticode verification failed: $($installerSignature.Status)"
+          }
+
+      - name: Run Windows smoke, update, and persistence checks
         shell: pwsh
         run: |
           $release = (Resolve-Path "windows_app/build/windows/x64/runner/Release").Path
           $exe = Join-Path $release "latch.exe"
+          $installer = (Resolve-Path "windows_app/build/installer/Latch-Setup-x64.exe").Path
           $smokeReport = Join-Path $env:RUNNER_TEMP "latch-smoke-report.json"
           $persistenceReport = Join-Path $env:RUNNER_TEMP "latch-persistence-report.json"
           $sshInfo = Join-Path $env:RUNNER_TEMP "latch-w2-ssh.json"
+          $updateInfo = Join-Path $env:RUNNER_TEMP "latch-w4-update.json"
+          $manifestOut = Join-Path $env:RUNNER_TEMP "latch-windows-test.json"
           $sshOut = Join-Path $env:RUNNER_TEMP "latch-w2-ssh.stdout.log"
           $sshErr = Join-Path $env:RUNNER_TEMP "latch-w2-ssh.stderr.log"
-          Remove-Item -Force -ErrorAction SilentlyContinue $smokeReport, $persistenceReport, $sshInfo, $sshOut, $sshErr
-          $server = $null
+          $updOut = Join-Path $env:RUNNER_TEMP "latch-w4-update.stdout.log"
+          $updErr = Join-Path $env:RUNNER_TEMP "latch-w4-update.stderr.log"
+          Remove-Item -Force -ErrorAction SilentlyContinue $smokeReport, $persistenceReport, $sshInfo, $updateInfo, $manifestOut, $sshOut, $sshErr, $updOut, $updErr
+          $sshServer = $null
+          $updateServer = $null
+          $tlsCert = $null
           function Invoke-LatchSmoke {
             param([string]$Label, [string]$ReportPath)
             $env:LATCH_W0_REPORT = $ReportPath
             $proc = Start-Process -FilePath $exe -WorkingDirectory $release -PassThru
-            if (-not $proc.WaitForExit(150000)) {
+            if (-not $proc.WaitForExit(180000)) {
               try { $proc.Kill() } catch {}
-              throw "Latch smoke run '$Label' timed out after 150 seconds"
+              throw "Latch smoke run '$Label' timed out after 180 seconds"
             }
             Write-Host "$Label exit code: $($proc.ExitCode)"
             if (-not (Test-Path $ReportPath)) {
@@ -132,26 +241,58 @@ jobs:
             }
           }
           try {
-            $server = Start-Process -FilePath "python" -ArgumentList @("windows_app/tool/w2_ssh_loopback_server.py", "--port-file", $sshInfo) -PassThru -WindowStyle Hidden -RedirectStandardOutput $sshOut -RedirectStandardError $sshErr
+            $sshServer = Start-Process -FilePath "python" -ArgumentList @("windows_app/tool/w2_ssh_loopback_server.py", "--port-file", $sshInfo) -PassThru -WindowStyle Hidden -RedirectStandardOutput $sshOut -RedirectStandardError $sshErr
+            $updateServer = Start-Process -FilePath "python" -ArgumentList @("windows_app/tool/w4_update_server.py", "--installer", $installer, "--version", "1.2.9.1", "--info-file", $updateInfo, "--manifest-out", $manifestOut) -PassThru -WindowStyle Hidden -RedirectStandardOutput $updOut -RedirectStandardError $updErr
             $deadline = (Get-Date).AddSeconds(30)
-            while (-not (Test-Path $sshInfo)) {
-              if ($server.HasExited) {
-                throw "Loopback SSH server exited early with code $($server.ExitCode): $(Get-Content -Raw -ErrorAction SilentlyContinue $sshErr)"
+            while (-not (Test-Path $sshInfo) -or -not (Test-Path $updateInfo)) {
+              if ($sshServer.HasExited) {
+                throw "Loopback SSH server exited early with code $($sshServer.ExitCode): $(Get-Content -Raw -ErrorAction SilentlyContinue $sshErr)"
+              }
+              if ($updateServer.HasExited) {
+                throw "Update HTTPS server exited early with code $($updateServer.ExitCode): $(Get-Content -Raw -ErrorAction SilentlyContinue $updErr)"
               }
               if ((Get-Date) -gt $deadline) {
-                throw "Loopback SSH server did not become ready in time"
+                throw "Local verification servers did not become ready in time"
               }
               Start-Sleep -Milliseconds 250
             }
             $ssh = Get-Content -Path $sshInfo -Raw | ConvertFrom-Json
+            $update = Get-Content -Path $updateInfo -Raw | ConvertFrom-Json
             $env:LATCH_W2_SSH_PORT = "$($ssh.port)"
             $env:LATCH_W2_SSH_USER = "$($ssh.username)"
             $env:LATCH_W2_SSH_PASSWORD = "$($ssh.password)"
+            $tlsCert = Import-Certificate -FilePath $update.caCertPath -CertStoreLocation 'Cert:\CurrentUser\Root'
+
             $env:LATCH_W0_SMOKE = "1"
             $env:LATCH_W2_PERSIST_MARKER = [guid]::NewGuid().ToString("N")
+            $env:LATCH_W4_UPDATE_MANIFEST_URL = "$($update.manifestUrl)"
+            $env:LATCH_W4_EXPECT_VERSION = "$($update.version)"
+            $env:LATCH_W4_INSTALLER_PATH = $installer
+            $env:LATCH_W4_EXPECT_SIGNED = "1"
+            $env:LATCH_W4_AUTO_INSTALL = "1"
+            $env:LATCH_W4_EXPECTED_INSTALL_EXE = (Join-Path $env:LOCALAPPDATA "Programs\Latch\latch.exe")
 
             $env:LATCH_W2_PERSIST_ACTION = "write"
-            Invoke-LatchSmoke -Label "smoke + credential write" -ReportPath $smokeReport
+            Invoke-LatchSmoke -Label "signed smoke + auto update + credential write" -ReportPath $smokeReport
+
+            $installEntry = $null
+            $deadline = (Get-Date).AddSeconds(120)
+            while ((Get-Date) -lt $deadline) {
+              $entries = @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+                Get-ItemProperty -ErrorAction SilentlyContinue |
+                Where-Object { $_.DisplayName -eq 'Latch' })
+              if ($entries.Count -gt 0 -and $entries[0].DisplayVersion -eq '1.2.9.1' -and (Test-Path $env:LATCH_W4_EXPECTED_INSTALL_EXE)) {
+                $installEntry = $entries[0]
+                break
+              }
+              Start-Sleep -Milliseconds 400
+            }
+            if ($null -eq $installEntry) {
+              throw "Auto-update installer did not complete version 1.2.9.1 installation"
+            }
+            Write-Host "Auto-update install verified via registry: version=$($installEntry.DisplayVersion), location=$($installEntry.InstallLocation)"
+
+            Remove-Item Env:LATCH_W4_UPDATE_MANIFEST_URL, Env:LATCH_W4_EXPECT_VERSION, Env:LATCH_W4_INSTALLER_PATH, Env:LATCH_W4_EXPECT_SIGNED, Env:LATCH_W4_AUTO_INSTALL, Env:LATCH_W4_EXPECTED_INSTALL_EXE -ErrorAction SilentlyContinue
             $env:LATCH_W2_PERSIST_ACTION = "verify"
             Invoke-LatchSmoke -Label "credential verify across process" -ReportPath $persistenceReport
             $verify = Get-Content -Path $persistenceReport -Raw | ConvertFrom-Json
@@ -159,47 +300,163 @@ jobs:
               throw "Credential persistence verification failed across app restarts"
             }
           } finally {
-            if ($server -ne $null -and -not $server.HasExited) {
-              try { Stop-Process -Id $server.Id -Force } catch {}
+            if ($sshServer -ne $null -and -not $sshServer.HasExited) {
+              try { Stop-Process -Id $sshServer.Id -Force } catch {}
+            }
+            if ($updateServer -ne $null -and -not $updateServer.HasExited) {
+              try { Stop-Process -Id $updateServer.Id -Force } catch {}
+            }
+            if ($tlsCert -ne $null) {
+              try { Remove-Item -Path "Cert:\CurrentUser\Root\$($tlsCert.Thumbprint)" -Force -ErrorAction SilentlyContinue } catch {}
             }
             if (Test-Path $sshErr) {
               $errText = Get-Content -Raw -ErrorAction SilentlyContinue $sshErr
               if ($errText) { Write-Host "Loopback SSH stderr: $errText" }
             }
+            if (Test-Path $updErr) {
+              $updErrText = Get-Content -Raw -ErrorAction SilentlyContinue $updErr
+              if ($updErrText) { Write-Host "Update server stderr: $updErrText" }
+            }
           }
 
-      - name: Package unsigned Windows release
+      - name: Verify Windows installer lifecycle
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:LOCALAPPDATA "Programs\Latch"
+          $installedExe = Join-Path $installDir "latch.exe"
+          $startMenuLnk = Join-Path ([Environment]::GetFolderPath('Programs')) "Latch.lnk"
+          $desktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "Latch.lnk"
+          $currentInstaller = (Resolve-Path "windows_app/build/installer/Latch-Setup-x64.exe").Path
+          $prevInstaller = (Resolve-Path "windows_app/build/installer-prev/Latch-Setup-x64.exe").Path
+
+          function Get-LatchEntry {
+            return @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+              Get-ItemProperty -ErrorAction SilentlyContinue |
+              Where-Object { $_.DisplayName -eq 'Latch' }) | Select-Object -First 1
+          }
+          function Wait-LatchInstalled([string]$version) {
+            $deadline = (Get-Date).AddSeconds(60)
+            while ((Get-Date) -lt $deadline) {
+              $entry = Get-LatchEntry
+              if ($null -ne $entry -and $entry.DisplayVersion -eq $version -and (Test-Path $installedExe) -and (Test-Path $startMenuLnk)) {
+                return
+              }
+              Start-Sleep -Milliseconds 300
+            }
+            throw "Latch $version was not installed completely"
+          }
+          function Assert-NoLatchProcess([string]$context) {
+            $processes = @(Get-Process -Name 'latch' -ErrorAction SilentlyContinue)
+            if ($processes.Count -ne 0) { throw "latch.exe still running during $context" }
+          }
+          function Invoke-InstallerProcess([string]$file, [string[]]$arguments, [string]$label) {
+            $proc = Start-Process -FilePath $file -ArgumentList $arguments -PassThru -Wait
+            if ($proc.ExitCode -ne 0) { throw "$label failed with exit code $($proc.ExitCode)" }
+          }
+          function Assert-Uninstalled([string]$context) {
+            $deadline = (Get-Date).AddSeconds(60)
+            while ((Get-Date) -lt $deadline) {
+              if (-not (Test-Path $installedExe) -and -not (Test-Path $startMenuLnk) -and -not (Test-Path $desktopLnk) -and $null -eq (Get-LatchEntry)) {
+                break
+              }
+              Start-Sleep -Milliseconds 300
+            }
+            if ((Test-Path $installedExe) -or (Test-Path $startMenuLnk) -or (Test-Path $desktopLnk) -or $null -ne (Get-LatchEntry)) {
+              throw "Uninstall left files, shortcuts, or registry entry during $context"
+            }
+            Assert-NoLatchProcess $context
+          }
+
+          # 1. Auto-update installer launched by smoke must have installed 1.2.9.1.
+          Wait-LatchInstalled '1.2.9.1'
+          if (-not (Test-Path $desktopLnk)) { throw "Desktop shortcut missing after auto-update install" }
+          $installedSignature = Get-AuthenticodeSignature -FilePath $installedExe
+          if ($installedSignature.Status -ne 'Valid') { throw "Installed latch.exe Authenticode invalid: $($installedSignature.Status)" }
+
+          # Launched from the installed location with signed exe.
+          $installedReport = Join-Path $env:RUNNER_TEMP "installed-smoke-report.json"
+          Remove-Item -Force -ErrorAction SilentlyContinue $installedReport
+          $env:LATCH_W0_SMOKE = '1'
+          $env:LATCH_W0_REPORT = $installedReport
+          $appProc = Start-Process -FilePath $installedExe -WorkingDirectory $installDir -PassThru
+          if (-not $appProc.WaitForExit(150000)) {
+            try { $appProc.Kill() } catch {}
+            throw "Installed Latch smoke timed out"
+          }
+          if ($appProc.ExitCode -ne 0 -or -not (Test-Path $installedReport)) {
+            throw "Installed Latch smoke failed with exit code $($appProc.ExitCode)"
+          }
+          $installedSmoke = Get-Content -Path $installedReport -Raw | ConvertFrom-Json
+          if (-not $installedSmoke.page_render.first_frame) { throw "Installed app did not render first frame" }
+          if (-not $installedSmoke.native_bridge.current_exe_verified) { throw "Installed app exe failed WinVerifyTrust verification" }
+          Remove-Item Env:LATCH_W0_SMOKE, Env:LATCH_W0_REPORT -ErrorAction SilentlyContinue
+
+          # Uninstall the auto-updated installation.
+          $uninstaller = Get-ChildItem $installDir -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $uninstaller) { throw "Uninstaller missing from $installDir" }
+          Invoke-InstallerProcess $uninstaller.FullName @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'Uninstall auto-updated Latch'
+          Assert-Uninstalled 'auto-update uninstall'
+
+          # 2. Clean per-user install of previous version 1.2.9.0 (no elevation).
+          Invoke-InstallerProcess $prevInstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'Install Latch 1.2.9.0'
+          Wait-LatchInstalled '1.2.9.0'
+          if (-not $installDir.StartsWith($env:LOCALAPPDATA, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Per-user install directory is not under LOCALAPPDATA: $installDir"
+          }
+          if (-not (Test-Path $desktopLnk)) { throw "Desktop shortcut missing after clean install" }
+
+          # 3. In-place upgrade over 1.2.9.0 to 1.2.9.1.
+          Invoke-InstallerProcess $currentInstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'Upgrade Latch to 1.2.9.1'
+          Wait-LatchInstalled '1.2.9.1'
+          if (-not (Test-Path $desktopLnk)) { throw "Desktop shortcut missing after upgrade" }
+
+          # Uninstall upgraded installation and verify no leftovers.
+          $upgradedUninstaller = Get-ChildItem $installDir -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $upgradedUninstaller) { throw "Upgraded uninstaller missing" }
+          Invoke-InstallerProcess $upgradedUninstaller.FullName @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'Uninstall upgraded Latch'
+          Assert-Uninstalled 'upgrade uninstall'
+          Assert-NoLatchProcess 'installer lifecycle final'
+
+      - name: Package Windows build artifacts
         shell: pwsh
         run: |
           $release = (Resolve-Path "windows_app/build/windows/x64/runner/Release").Path
           $artifactDir = Join-Path (Resolve-Path "windows_app/build").Path "artifact"
-          if (Test-Path $artifactDir) {
-            Remove-Item -Recurse -Force $artifactDir
-          }
+          if (Test-Path $artifactDir) { Remove-Item -Recurse -Force $artifactDir }
           New-Item -ItemType Directory -Path $artifactDir | Out-Null
-          $archiveName = "latch-windows-x64-1.2.9.1-unsigned.zip"
+          $suffix = if ($env:LATCH_SIGN_MODE -eq 'production') { 'signed' } else { 'test-signed' }
+          $archiveName = "latch-windows-x64-1.2.9.1-$suffix.zip"
           $archive = Join-Path $artifactDir $archiveName
           Compress-Archive -Path (Join-Path $release "*") -DestinationPath $archive -CompressionLevel Optimal
-          $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
-          # Write the conventional "<sha256>  <filename>" line next to the archive.
-          "$hash  $archiveName" | Set-Content -Path "$archive.sha256" -Encoding ascii
+          $archiveHash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          "$archiveHash  $archiveName" | Set-Content -Path "$archive.sha256" -Encoding ascii
+          Copy-Item -Path "windows_app/build/installer/Latch-Setup-x64.exe" -Destination (Join-Path $artifactDir "Latch-Setup-x64.exe")
+          Copy-Item -Path "windows_app/build/installer/Latch-Setup-x64.exe.sha256" -Destination (Join-Path $artifactDir "Latch-Setup-x64.exe.sha256")
+          Copy-Item -Path (Join-Path $env:RUNNER_TEMP "latch-windows-test.json") -Destination (Join-Path $artifactDir "windows-test.json")
           Copy-Item -Path (Join-Path $env:RUNNER_TEMP "latch-smoke-report.json") -Destination (Join-Path $artifactDir "windows-smoke-report.json")
           Copy-Item -Path (Join-Path $env:RUNNER_TEMP "latch-persistence-report.json") -Destination (Join-Path $artifactDir "windows-credential-persistence-report.json")
-          $length = (Get-Item $archive).Length
-          Write-Host "Archive: $archiveName ($length bytes)"
-          Write-Host "SHA-256: $hash"
+          Copy-Item -Path (Join-Path $env:RUNNER_TEMP "installed-smoke-report.json") -Destination (Join-Path $artifactDir "windows-installed-smoke-report.json")
+          "$($env:LATCH_SIGN_MODE)" | Set-Content -Path (Join-Path $artifactDir "signing-mode.txt") -Encoding ascii
+          $installerHash = (Get-FileHash -Algorithm SHA256 (Join-Path $artifactDir "Latch-Setup-x64.exe")).Hash.ToLowerInvariant()
+          $installerSize = (Get-Item (Join-Path $artifactDir "Latch-Setup-x64.exe")).Length
+          Write-Host "Signing mode: $($env:LATCH_SIGN_MODE)"
+          Write-Host "Installer: $installerSize bytes, SHA-256 $installerHash"
+          Write-Host "App archive: $archiveName, SHA-256 $archiveHash"
           @"
-          ### Unsigned Windows build
-          - Archive: `$archiveName` (`$length` bytes)
-          - SHA-256: `$hash`
-          - Startup smoke checks: passed
+          ### Windows W4 build
+          - Signing mode: `$($env:LATCH_SIGN_MODE)`
+          - Installer: `Latch-Setup-x64.exe` (`$installerSize` bytes)
+          - Installer SHA-256: `$installerHash`
+          - App archive: `$archiveName`
+          - App archive SHA-256: `$archiveHash`
+          - Smoke, auto-update, install/upgrade/uninstall checks: passed
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
-      - name: Upload unsigned Windows build artifacts
+      - name: Upload Windows W4 build artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: latch-windows-x64-unsigned
+          name: latch-windows-x64-build
           path: windows_app/build/artifact/
           if-no-files-found: warn
           retention-days: 14

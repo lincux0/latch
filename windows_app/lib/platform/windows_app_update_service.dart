@@ -90,6 +90,7 @@ class WindowsAppUpdateService implements AppUpdateService {
     WindowsInstallerLauncher? installerLauncher,
     WindowsExternalUrlLauncher? urlLauncher,
     this.updatesDirectory,
+    this.manifestUrl = defaultManifestUrl,
     WindowsPlatformBridge bridge = const WindowsPlatformBridge(),
   }) : _fetchManifest = manifestFetcher ?? _defaultFetchManifest,
        _downloadFile = fileDownloader ?? _defaultDownloadFile,
@@ -97,7 +98,13 @@ class WindowsAppUpdateService implements AppUpdateService {
        _launchInstaller = installerLauncher ?? _defaultLaunchInstaller,
        _openExternalUrl = urlLauncher ?? bridge.openUrl;
 
-  static const String manifestUrl = 'https://latchapp.top/windows.json';
+  static const String defaultManifestUrl = 'https://latchapp.top/windows.json';
+  static const List<String> silentInstallArgs = <String>[
+    '/VERYSILENT',
+    '/SUPPRESSMSGBOXES',
+    '/NORESTART',
+    '/CLOSEAPPLICATIONS',
+  ];
 
   final WindowsManifestFetcher _fetchManifest;
   final WindowsFileDownloader _downloadFile;
@@ -105,6 +112,7 @@ class WindowsAppUpdateService implements AppUpdateService {
   final WindowsInstallerLauncher _launchInstaller;
   final WindowsExternalUrlLauncher _openExternalUrl;
   final String? updatesDirectory;
+  final String manifestUrl;
 
   @override
   Future<AppRelease?> fetchLatest() async {
@@ -327,7 +335,7 @@ class WindowsAppUpdateService implements AppUpdateService {
   static Future<void> _defaultLaunchInstaller(String path) async {
     await Process.start(
       path,
-      const <String>[],
+      silentInstallArgs,
       mode: ProcessStartMode.detached,
     );
   }

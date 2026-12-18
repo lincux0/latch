@@ -59,6 +59,7 @@ Future<void> _runSmoke(
   report['credential_gate'] = await _checkCredentialGate(biometrics);
   report['credential_persistence'] = await _checkCredentialPersistence();
   report['native_bridge'] = await _checkNativeBridge();
+  report['update_flow'] = await _checkUpdateFlow();
   report['ssh_connection'] = await _checkSshConnection();
   report['windows_update_service_configured'] = updateService is WindowsAppUpdateService;
 
@@ -92,6 +93,7 @@ Future<void> _runSmoke(
   final gate = report['credential_gate']! as Map<String, Object?>;
   final persistence = report['credential_persistence']! as Map<String, Object?>;
   final nativeBridge = report['native_bridge']! as Map<String, Object?>;
+  final updateFlow = report['update_flow']! as Map<String, Object?>;
   final ssh = report['ssh_connection']! as Map<String, Object?>;
   final view = WidgetsBinding.instance.platformDispatcher.views.first;
   final physicalSize = view.physicalSize;
@@ -125,6 +127,7 @@ Future<void> _runSmoke(
       gate['ok'] == true &&
       persistenceOk &&
       nativeBridge['ok'] == true &&
+      (updateFlow['configured'] != true || updateFlow['ok'] == true) &&
       sshOk &&
       renderOk;
   report['ok'] = ok;
@@ -397,9 +400,165 @@ Future<Map<String, Object?>> _checkNativeBridge() async {
     result['unsigned_exe_rejected'] = !verified;
     final opened = await bridge.openUrl('not-http://invalid');
     result['invalid_url_rejected'] = !opened;
-    result['ok'] = !opened;
+
+    final installerPath =
+        Platform.environment['LATCH_W4_INSTALLER_PATH'] ?? '';
+    final expectSigned =
+        Platform.environment['LATCH_W4_EXPECT_SIGNED'] == '1';
+    result['expected_signed'] = expectSigned;
+    var installerVerified = true;
+    if (installerPath.isNotEmpty) {
+      installerVerified = await bridge.verifyAuthenticode(installerPath);
+      result['installer_verified'] = installerVerified;
+    }
+    var unsignedRejected = true;
+    if (expectSigned) {
+      final unsignedFile = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}'
+        'latch-w4-unsigned-${DateTime.now().microsecondsSinceEpoch}.bin',
+      );
+      try {
+        await unsignedFile.writeAsString('unsigned test payload', flush: true);
+        final unsignedVerified = await bridge.verifyAuthenticode(
+          unsignedFile.path,
+        );
+        unsignedRejected = !unsignedVerified;
+        result['unsigned_file_verified'] = unsignedVerified;
+        result['unsigned_file_rejected'] = unsignedRejected;
+      } finally {
+        try {
+          if (await unsignedFile.exists()) {
+            await unsignedFile.delete();
+          }
+        } catch (_) {}
+      }
+    }
+    result['ok'] =
+        !opened &&
+        (!expectSigned ||
+            (verified && installerVerified && unsignedRejected));
   } catch (error) {
     result['error'] = error.toString();
+  }
+  return result;
+}
+
+Future<Map<String, Object?>> _checkUpdateFlow() async {
+  final manifestUrl =
+      Platform.environment['LATCH_W4_UPDATE_MANIFEST_URL'] ?? '';
+  if (manifestUrl.isEmpty) {
+    return <String, Object?>{'configured': false, 'ok': true};
+  }
+  final expectedVersion =
+      Platform.environment['LATCH_W4_EXPECT_VERSION'] ?? '';
+  final expectedInstallExe =
+      Platform.environment['LATCH_W4_EXPECTED_INSTALL_EXE'] ?? '';
+  final autoInstall = Platform.environment['LATCH_W4_AUTO_INSTALL'] == '1';
+  const bridge = WindowsPlatformBridge();
+  final tempDir = await Directory.systemTemp.createTemp('latch-w4-update-');
+  final result = <String, Object?>{'configured': true, 'ok': false};
+  try {
+    final captured = <String>[];
+    final progress = <double>[];
+    final service = WindowsAppUpdateService(
+      manifestUrl: manifestUrl,
+      updatesDirectory: tempDir.path,
+      signatureVerifier: bridge.verifyAuthenticode,
+      installerLauncher: (path) async => captured.add(path),
+    );
+    final release = await service.fetchLatest();
+    if (release == null) {
+      throw StateError('Windows update manifest returned no release');
+    }
+    result['version'] = release.version;
+    result['version_matches'] =
+        expectedVersion.isEmpty || release.version == expectedVersion;
+    final path = await service.downloadApk(
+      release,
+      onProgress: progress.add,
+    );
+    final downloaded = File(path);
+    final actualSha = await sha256HexOfFile(downloaded);
+    final actualSize = await downloaded.length();
+    result['sha256'] = release.sha256;
+    result['actual_sha256'] = actualSha;
+    result['size'] = actualSize;
+    result['sha_matches'] = actualSha == release.sha256;
+    result['progress_complete'] = progress.isNotEmpty && progress.last == 1;
+
+    final tampered = File('${downloaded.path}.tampered');
+    final bytes = await downloaded.readAsBytes();
+    final modified = List<int>.from(bytes);
+    modified[modified.length ~/ 2] ^= 0xFF;
+    await tampered.writeAsBytes(modified, flush: true);
+    var tamperRejected = false;
+    var tamperError = '';
+    try {
+      await service.installApk(tampered.path, sha256: release.sha256);
+    } catch (error) {
+      tamperRejected =
+          !await tampered.exists() &&
+          error.toString().contains('SHA-256');
+      tamperError = error.toString();
+    }
+    result['tampered_rejected'] = tamperRejected;
+    result['tamper_error'] = tamperError;
+
+    final installerVerified = await bridge.verifyAuthenticode(downloaded.path);
+    result['installer_verified'] = installerVerified;
+    final status = await service.installApk(
+      downloaded.path,
+      sha256: release.sha256,
+    );
+    result['stub_launch_started'] = status == UpdateInstallStatus.started;
+    result['stub_launcher_captured'] =
+        captured.length == 1 && captured.single == downloaded.path;
+
+    var autoOk = true;
+    if (autoInstall) {
+      if (expectedInstallExe.isEmpty) {
+        throw StateError('missing LATCH_W4_EXPECTED_INSTALL_EXE');
+      }
+      final installedService = WindowsAppUpdateService(
+        signatureVerifier: bridge.verifyAuthenticode,
+      );
+      final installedStatus = await installedService.installApk(
+        downloaded.path,
+        sha256: release.sha256,
+      );
+      result['auto_update_launched'] =
+          installedStatus == UpdateInstallStatus.started;
+      var installedPresent = false;
+      for (var i = 0; i < 120; i++) {
+        if (await File(expectedInstallExe).exists()) {
+          installedPresent = true;
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      result['installed_exe_present'] = installedPresent;
+      result['expected_install_exe'] = expectedInstallExe;
+      autoOk =
+          installedPresent &&
+          installedStatus == UpdateInstallStatus.started;
+    }
+    result['ok'] =
+        result['version_matches'] == true &&
+        result['sha_matches'] == true &&
+        result['progress_complete'] == true &&
+        tamperRejected &&
+        installerVerified &&
+        result['stub_launch_started'] == true &&
+        result['stub_launcher_captured'] == true &&
+        autoOk;
+  } catch (error) {
+    result['error'] = error.toString();
+  } finally {
+    try {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    } catch (_) {}
   }
   return result;
 }

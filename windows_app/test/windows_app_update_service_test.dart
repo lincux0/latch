@@ -273,6 +273,37 @@ void main() {
     expect(await file.exists(), isFalse);
   });
 
+  test('uses production manifest URL and silent installer arguments', () async {
+    Uri? requested;
+    final service = WindowsAppUpdateService(
+      manifestFetcher: (uri) async {
+        requested = uri;
+        return _manifestJson();
+      },
+    );
+    await service.fetchLatest();
+    expect(WindowsAppUpdateService.defaultManifestUrl, 'https://latchapp.top/windows.json');
+    expect(requested?.toString(), startsWith('https://latchapp.top/windows.json?t='));
+    expect(WindowsAppUpdateService.silentInstallArgs, <String>[
+      '/VERYSILENT',
+      '/SUPPRESSMSGBOXES',
+      '/NORESTART',
+      '/CLOSEAPPLICATIONS',
+    ]);
+
+    Uri? customRequested;
+    final custom = WindowsAppUpdateService(
+      manifestUrl: 'https://staging.latchapp.top/windows.json',
+      manifestFetcher: (uri) async {
+        customRequested = uri;
+        return _manifestJson();
+      },
+    );
+    await custom.fetchLatest();
+    expect(customRequested?.host, 'staging.latchapp.top');
+    expect(customRequested?.path, '/windows.json');
+  });
+
   test('openUrl validates scheme before calling system launcher', () async {
     final opened = <String>[];
     final service = WindowsAppUpdateService(
