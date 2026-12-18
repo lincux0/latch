@@ -1,0 +1,316 @@
+# Latch Windows 版本开发方案
+
+> 状态：方案已定稿，待后续在独立目录实施。  
+> 当前基线：`1.2.9+1040`（Android 正式版）。  
+> 本文只定义范围、目录边界、技术路线、阶段门禁与验收标准；实施前不创建 `windows_app/`、不修改现有 Android 代码与发布流水线。
+
+## 1. 目标与范围
+
+### 1.1 目标
+
+在 Windows 10/11 x64 上提供与 Android 版核心能力一致的 Latch 桌面应用：
+
+- 主机管理、SSH 连接、TOFU 主机指纹校验、断线重连与凭证保护。
+- 实时监控（CPU、内存、根分区、网络、运行时间、关键服务、24 点历史曲线与详情）。
+- 命令台（快捷动作、风险分级、滑动/生物识别确认、输出流、转交 Agent）。
+- Agent 控制台（会话探测、tmux 附着、输入与附件、工作过程展示、审批流）。
+- 设置、深浅主题、五套配色、液态玻璃开关。
+- Windows 安装包、校验摘要、独立更新清单与可验证的应用内更新。
+
+### 1.2 不在首版范围内
+
+- 不修改 Android 版功能、界面、版本号、F-Droid 配方、AtomGit APK 镜像与 `website/version.json` 更新链路。
+- 不同时支持 Linux、macOS 或 Windows ARM64；架构上保留后续扩展空间。
+- 首版不做宽屏多栏重排、原生系统托盘常驻、多窗口等完整桌面重构；优先保证核心功能与安全边界等价。
+- 不将 Windows 安装包上传 AtomGit Android Release；如需国内镜像，后续单独规划下载源。
+
+### 1.3 Android 隔离原则
+
+- 根目录仍是 Android/iOS 工程与共享核心，不把 Windows 运行壳混入根目录 `windows/`。
+- 共享 Dart/Rust 代码只做“默认行为不变”的平台能力抽象；每次根目录改动都必须通过现有 Android 测试与 Rust 测试。
+- Windows 专属入口、窗口配置、平台服务、打包脚本与测试全部放在 `windows_app/`。
+
+## 2. 目录与复用架构
+
+### 2.1 目录布局
+
+后续实施时新增独立子目录 `windows_app/`：
+
+```text
+windows_app/
+  pubspec.yaml                 # Windows 独立依赖与版本锁定
+  pubspec.lock
+  analysis_options.yaml
+  lib/
+    main.dart                  # Windows 启动入口、ProviderScope 覆盖
+    platform/
+      windows_platform_policy.dart
+      windows_app_update_service.dart
+      windows_credentials.dart # 视验证结果决定是否需要自研存储
+      windows_url_launcher.dart
+    ...
+  assets/branding/app_icon.png # 与根目录品牌图标同步
+  windows/                     # flutter create 生成的 Runner/CMake/RC/ICO
+  test/                        # Windows 适配器、策略、组件测试
+  tool/
+    build_installer.ps1
+    sync_icon.ps1
+  packaging/
+    latch.iss                  # Inno Setup 安装脚本
+```
+
+后续发布阶段再增加：
+
+```text
+.github/workflows/build_windows.yml
+website/windows.json           # Windows 独立更新清单
+website/windows/               # Windows 下载页/区块（不动现有 Android 主入口）
+```
+
+### 2.2 共享方式
+
+`windows_app` 作为独立 Flutter Windows 应用，通过 path 依赖复用根工程，不复制业务代码：
+
+```text
+windows_app (Windows 入口 + 平台适配 + 安装包)
+  ├─ latch: ../                 # 根工程共享 UI / 状态 / 模型 / 桥接
+  └─ latch_core: ../rust_builder # Rust SSH / 监控 / 安全 / Agent 核心
+        └─ ../rust
+```
+
+关键约束：
+
+- `windows_app/lib/main.dart` 调用 `RustLib.init()` 后渲染根工程 `LatchApp`，Android 的 `lib/main.dart` 不改。
+- 根工程 `lib/` 不散落 `Platform.isWindows` 分支；Windows 行为优先通过现有 Provider 覆盖点注入：
+  - `secureKeyValueStoreProvider`
+  - `biometricAuthenticatorProvider`
+  - `appUpdateServiceProvider`
+  - 必要时新增“平台能力描述”Provider，默认值严格保持 Android 当前行为与文案。
+- 根工程只允许小范围、行为保持的扩展缝：
+  - 关于页/更新弹窗中的 “APK”“F-Droid”“允许安装未知应用” 等 Android 专属文案，通过平台描述对象切换；Android 默认值逐字不变。
+  - 设置页的“后台保持连接（Android 15+ 最长 6 小时）”在 Windows 隐藏；Android 默认仍显示。
+- 现有 `ConnectionKeepAliveScope`、安全屏幕通道已有非 Android 容错，但 Windows 设置文案与开关仍按上述平台描述隐藏，避免误导。
+
+### 2.3 Rust 桥接与资源
+
+- 根目录 `lib/bridge/frb_generated.dart` 默认按 `latch_core` 动态库加载；Windows 上必须验证 `latch_core.dll` 被复制到 `latch.exe` 同目录，开发构建与安装后路径均能成功加载。
+- 若 `rust_builder/windows/CMakeLists.txt` 输出的 DLL 未被 Runner 自动打包，在 `windows_app/windows/runner/CMakeLists.txt` 明确加入 `latch_core_bundled_libraries` 安装规则，不改 Rust API 与 Android 构建。
+- `AppInfo.iconAsset` 当前是普通资源键 `assets/branding/app_icon.png`；`windows_app/pubspec.yaml` 需声明同名资源，并提供与根目录一致的图标副本。用 `sync_icon.ps1` 或校验测试防止漂移，Windows `.ico` 也由同一源图生成。
+- 根目录 `rust-toolchain.toml` 继续锁定 Rust `1.100.0`，Windows 构建只额外安装 `x86_64-pc-windows-msvc` 目标与 MSVC 工具链，不改变 crate 版本。
+
+## 3. 平台能力适配
+
+### 3.1 凭证存储
+
+- 优先复用 `flutter_secure_storage_windows`（当前依赖锁已包含）。
+- 首阶段必须做容量与可靠性验证：SSH 私钥凭证可能超过 Windows 凭据管理器单条限制，设置项也会占用存储；实测长私钥写入、读取、覆盖、删除与应用重启后读取。
+- 若默认实现容量或稳定性不满足，则在 `windows_app` 实现 `SecureKeyValueStore` 适配器：
+  - 使用当前用户范围的 Windows 保护（DPAPI/Windows Credential Manager）加密后存入 `%LOCALAPPDATA%\Latch\`。
+  - 文件与目录 ACL 仅允许当前用户访问；加密内容包含完整性校验。
+  - 不改变根目录 `CredentialVault` 的接口与验证流程，不改 Android 存储方案。
+- 不把明文凭证写入日志、崩溃信息或安装目录。
+
+### 3.2 生物识别 / 身份验证
+
+- `local_auth_windows` 已在依赖链中，用于调用 Windows Hello。
+- 保留根目录 `CredentialVault` 的强制验证门禁：读取凭证前必须通过 Windows Hello；未设置 Windows Hello 或验证取消/失败时拒绝读取并提示先在系统设置中启用，不提供明文绕过。
+- 如产品后续要求支持“无 Windows Hello 设备”的替代验证，需单独做安全评审与产品决策，不纳入本次默认实现。
+- 验证打包安装后的 Windows Hello 弹窗、取消、重试、锁屏后返回等路径。
+
+### 3.3 应用内更新
+
+Android 更新线保持不变；Windows 使用独立清单与更新器，不复用 APK 安装通道。
+
+- 清单地址：`https://latchapp.top/windows.json`（与现有 `https://latchapp.top/version.json` 分离）。
+- 建议结构：
+
+```json
+{
+  "version": "1.2.9.1",
+  "installerUrl": "https://dl.latchapp.top/downloads/Latch-Setup-x64.exe",
+  "sha256": "<64位十六进制>",
+  "size": 12345678,
+  "notes": "本次更新说明",
+  "publishedAt": "2026-12-18T00:00:00Z"
+}
+```
+
+- `windows_app` 实现 `AppUpdateService`：
+  1. HTTPS 请求 `windows.json`，校验字段与版本比较，拒绝非 HTTPS 或非法 SHA-256。
+  2. 下载到 `%LOCALAPPDATA%\Latch\updates\`，实时显示进度，限制仅使用受控文件名。
+  3. 流式校验完整 SHA-256；Windows 上额外调用 `WinVerifyTrust` 校验安装包 Authenticode 签名，两者任一失败即删除并提示重试。
+  4. 校验通过后启动安装器（静默升级参数由 Inno Setup 脚本固定），应用退出；不执行未签名或校验失败的文件。
+- 关于页与更新弹窗通过平台描述对象切换文案：去掉 APK/F-Droid/未知来源安装提示，改为 Windows 安装包与“将启动系统安装程序”。Android 端文案与逻辑完全不变。
+- `openUrl` 在 Windows 使用系统默认浏览器（原生 `ShellExecuteW` 通道或已可用的 Windows URL 启动实现），不依赖 Android `app_updater` 通道。
+
+### 3.4 后台保活与其他 Android 专属能力
+
+- Windows 不实现 Android 前台服务保活；`ConnectionKeepAliveScope` 在无原生处理器时保持现有容错，不阻塞连接。
+- Windows 设置页隐藏“后台保持连接”及 Android 时限说明；其余设置项按现有逻辑持久化。
+- 防截屏通道已有 Android 平台判断，Windows 直接无操作。
+- 检查所有平台相关提示，确保没有 “Android/APK/F-Droid/模拟器” 等不适用文案残留到 Windows 主流程。
+
+## 4. 桌面窗口与交互方案
+
+### 4.1 首版策略：移动 UI 复用 + 桌面窗口壳
+
+- 默认窗口内容区接近现有手机布局（约 `430×932` 逻辑像素，居中启动），最小窗口约 `390×720`，避免当前竖屏布局在过小尺寸下溢出。
+- 窗口大小与最小尺寸在原生 Runner 中设置，不引入不必要插件；支持系统缩放与高 DPI。
+- 首版保留现有底部导航、底部抽屉和输入坞布局，不做宽屏分栏。后续如需完整桌面布局，单独立项。
+- Windows 标题栏显示 `Latch`，应用图标与 Android 品牌图标一致；关闭窗口前确保连接与流正常释放。
+
+### 4.2 键鼠与输入
+
+- 鼠标滚轮、悬停 Tooltip、文本选择、复制粘贴遵循 Flutter Windows 默认行为，重点回归长列表、监控详情、命令输出滚动区域。
+- 验证物理键盘：
+  - 命令台“回车键发送”开关在 Windows 下的回车/换行行为。
+  - 多行输入、快捷动作表单、搜索框焦点切换与 Esc 关闭弹窗/抽屉。
+  - 中文输入法（IME）组合输入不误触发送、不丢字。
+- 不使用移动端软键盘假设；输入坞在桌面窗口高度变化时保持可用，审批条不被遮挡。
+
+### 4.3 视觉与性能
+
+- 五套配色 × 明暗主题、设置开关、主界面 Logo、导航胶囊等均复用共享 UI。
+- 验证 Windows 上 `BackdropFilter` 液态玻璃效果与滚动帧率；保留用户关闭液态玻璃的回退路径，性能不足时默认引导关闭而非删除能力。
+
+## 5. 构建、安装包与发布链路
+
+### 5.1 构建环境
+
+- 使用 GitHub Actions `windows-latest` 或独立 Windows 开发机；本机 Linux 不承担 Windows 编译。
+- 工具链版本与根工程一致：
+  - Flutter `3.50.3` / Dart `3.14.3`
+  - Rust `1.100.0` + `x86_64-pc-windows-msvc`
+  - Visual Studio 2022 的“使用 C++ 的桌面开发”工作负载、CMake、Windows SDK
+  - Inno Setup 6（静默安装用于 CI）
+- 在 `windows_app/` 内独立执行 `flutter pub get --enforce-lockfile`、`flutter analyze --no-pub`、`flutter test --no-pub`、`flutter build windows --release`。
+- 根目录继续执行现有 Android 检查作为回归门禁，但不触发根目录 `windows/` 或 Android Gradle 构建。
+
+### 5.2 安装包
+
+- 采用 **Inno Setup 单用户安装包**：安装到 `%LOCALAPPDATA%\Programs\Latch`，无需管理员权限，创建开始菜单与桌面快捷方式并提供卸载程序。
+- 安装包内包含 `latch.exe`、`latch_core.dll`、Flutter 运行库及必要资源；安装后启动自检确认 DLL 加载成功。
+- 输出命名建议：`Latch-Setup-x64.exe`，同时生成 `Latch-Setup-x64.exe.sha256`。
+- 卸载不删除用户凭证/设置时需在卸载页明确提示；卸载清理安装目录与快捷方式。
+
+### 5.3 代码签名
+
+- 发布前使用 Authenticode 证书签名 `latch.exe` 与安装包，CI 校验 `signtool verify /pa` 与 `WinVerifyTrust`。
+- 证书通过 CI Secrets 注入，不进入仓库。
+- 无签名构建仅用于开发/内测，不对外发布正式稳定版；正式签名还需接受 SmartScreen 信誉积累周期。
+
+### 5.4 版本号与发布隔离
+
+- Windows 使用独立四段数字版本，起始建议 `1.2.9.1`（基础功能对齐 `1.2.9`，末段为 Windows 自增构建号）；显示版本与 `windows.json` 使用同一字符串，界面通过 `--dart-define=APP_VERSION=1.2.9.1` 注入。
+- Windows 发布使用独立 tag/Release，例如 `windows-v1.2.9.1`；创建 Release 时设置 `--latest=false`（或等价设置），保持 Android 的 `v*` 为 GitHub Latest，不改变现有 Android 下载链接和更新清单。
+- Windows 构建与发布工作流独立于 `.github/workflows/build_android.yml`；不修改 Android tag 命名、APK 资产、AtomGit 镜像和 F-Droid 配方。
+- 官网新增 Windows 下载入口与 `website/windows.json`，现有中文/英文首页 Android 主按钮、`version.json`、R2 APK 下载和校验流程保持不变。
+- 安装包可先托管 GitHub Release，再按需同步到 R2 自定义域名；如未来上传 AtomGit，作为独立 Windows Release/下载线处理。
+
+## 6. 实施阶段与门禁
+
+### 阶段 W0：Windows 预研与关键路径验证
+
+工作项：
+
+- 在 Windows 环境/CI 创建最小 Flutter Windows 样例，验证 `windows_app` path 依赖根工程可编译。
+- 验证 `RustLib.init()` 加载 `latch_core.dll` 并完成一次 FFI 调用。
+- 验证 `flutter_secure_storage_windows` 对长 SSH 私钥的读写容量、`local_auth_windows` 的 Windows Hello 可用性、页面基础渲染。
+
+退出标准：上述三项在 Windows 真机或 CI 构建产物中实测通过；若凭据存储容量不足，确定自研 DPAPI 存储路径。
+
+### 阶段 W1：`windows_app` 骨架与 CI
+
+工作项：
+
+- 新增 `windows_app/`、Runner、窗口尺寸/标题/图标、资源同步脚本与独立锁文件。
+- 建立 `build_windows.yml`：分析、测试、Windows release 构建、上传未签名构建产物。
+- 确认根 Android 工程文件与测试无变更。
+
+退出标准：CI 产出可启动的 `latch.exe` 与 `latch_core.dll`；模拟器外的 Windows 单元/组件测试全绿。
+
+### 阶段 W2：平台服务与安全边界
+
+工作项：
+
+- 完成 Windows 凭证存储、Windows Hello 适配、URL 打开、独立更新服务与清单解析。
+- 增加平台能力描述层，隐藏 Android 专属设置与文案；保持根工程 Android 默认值不变。
+- 增加更新清单校验、下载摘要校验、安装包签名验证测试。
+
+退出标准：Windows 上主机连接、凭证持久化、生物识别门禁、失败提示与重试全部通过；Android 回归测试无变化。
+
+### 阶段 W3：桌面交互与视觉回归
+
+工作项：
+
+- 验证键盘回车发送、IME、Esc、滚轮、Tooltip、焦点顺序与窗口缩放。
+- 回归五个页面的主题/配色/液态玻璃/底部导航/输入坞与审批条。
+- 测试 100%/125%/150%/200% DPI 与最小窗口尺寸；修复溢出。
+
+退出标准：Windows 手动验收清单无阻塞问题；无 Android 专属文案或不可用开关暴露。
+
+### 阶段 W4：安装包、签名与自动更新
+
+工作项：
+
+- 编写 Inno Setup 脚本与构建脚本，生成 `Latch-Setup-x64.exe` 与 `.sha256`。
+- 接入代码签名与验证步骤；验证安装、覆盖升级、卸载、无管理员权限运行。
+- 部署测试用 `windows.json`，验证下载、SHA-256/签名校验、启动安装器、错误重试。
+
+退出标准：从上一 Windows 版本可自动升级；篡改摘要/签名被拒绝；安装与卸载无残留进程。
+
+### 阶段 W5：官网、文档与首个正式发布
+
+工作项：
+
+- 发布独立 Windows Release `windows-v1.2.9.1`，上传安装包与摘要，保持 Android Latest 不变。
+- 部署 Windows 独立更新清单与官网下载入口；更新 README/README.en、开发文档与变更记录。
+- 验收 Android 现有更新线、官网 Android 下载与 AtomGit 镜像未被改动。
+
+退出标准：Windows 安装包可从官网/GitHub 下载并通过摘要校验；Windows 更新线独立可用；Android CI 与现有发布资产全部保持正常。
+
+## 7. 测试与验收清单
+
+### 7.1 自动化
+
+- 根工程保持原有 `flutter analyze --no-pub`、`flutter test --no-pub`、Rust `cargo test --locked` / `cargo check --locked` 全绿。
+- `windows_app` 增加：
+  - `windows.json` 解析与拒绝非法 URL/摘要/旧版本测试。
+  - 下载进度、SHA-256 校验失败清理、安装器签名校验失败拒绝执行测试。
+  - 平台能力描述测试：Windows 隐藏后台保活、更新文案不含 APK/F-Droid；Android 默认值逐字保持。
+  - 窗口最小尺寸/扩展布局溢出测试。
+  - 图标资源同步一致性检查。
+
+### 7.2 Windows 手动验收
+
+- 安装/首次启动/覆盖升级/卸载；非管理员账号安装运行；开始菜单与桌面快捷方式。
+- SSH：密码、私钥、带 passphrase 私钥；TOFU 首次确认与指纹变化阻断；断线重连。
+- 凭证：写入、重启后读取、Windows Hello 取消/失败拒绝、删除主机后清理。
+- 监控：实时值、24 点曲线、详情、关键服务、断线保留旧值。
+- 命令台：快捷动作、风险确认/滑动/高危验证、长输出滚动、失败转交 Agent。
+- Agent：会话切换、附着、中文输入与附件、工作过程展开/折叠、审批。
+- 外观：五套配色、深浅主题、液态玻璃开关、DPI 缩放与最小窗口。
+- 更新：有新版提示、下载进度、摘要正确安装、摘要错误重试、签名无效拒绝。
+- 关闭窗口与进程退出后无残留 SSH/Rust 后台线程或锁定文件。
+
+## 8. 风险与待实施时确认项
+
+| 风险 / 决策项 | 影响 | 处理方案 |
+|---|---|---|
+| 本机为 Linux，无法编译运行 Windows GUI | 无法本地验收 Windows 原生产物 | 使用独立 Windows 机器或 GitHub Actions `windows-latest`，GUI 验收需真实 Windows 环境 |
+| Windows 代码签名证书与 SmartScreen 信誉 | 未签名安装包会触发安全提示，正式分发受限 | 正式发布前采购/配置 Authenticode 证书；无证书仅内测构建 |
+| Windows Hello 可用性差异 | 未设置 Hello 时凭证读取被拒绝 | 提示用户启用 Windows Hello；不自动绕过，替代验证需另行安全评审 |
+| `flutter_secure_storage_windows` 长私钥容量/行为 | 可能导致凭证写入失败或截断 | W0 实测；不足则在 `windows_app` 改用当前用户 DPAPI 文件存储 |
+| `latch_core.dll` 未随安装包加载 | 应用启动即失败 | Runner CMake 显式安装 DLL；CI 与安装后都做启动自检 |
+| 共享关于页/设置页含 Android 文案 | Windows 体验错误或出现 F-Droid 提示 | 使用平台能力描述 Provider，Android 默认值保持逐字不变并加回归测试 |
+| 移动布局在桌面缩放下溢出 | 部分窗口尺寸不可用 | 限制最小窗口并测试多 DPI；完整宽屏布局延期 |
+| Windows 更新 manifest/安装包被篡改 | 本地代码执行风险 | HTTPS + 强制 SHA-256 + Authenticode 签名验证，校验失败即删除并拒绝启动 |
+| GitHub Release Latest 被 Windows 版本覆盖 | Android 下载链接/徽章错位 | Windows 独立 tag/Release 且不设为 Latest；Android `v*` 发布流程不改 |
+
+## 9. 预估投入
+
+- W0–W1（可运行窗口 + CI + FFI）：约 2–4 个工作日。
+- W2–W3（平台安全服务、更新器、桌面交互回归）：约 4–7 个工作日。
+- W4–W5（安装包、签名接入、官网/文档与首版发布）：约 3–5 个工作日。
+
+合计约 **9–16 个工作日**（不含代码签名证书采购/审核、Windows 真机排队与 SmartScreen 信誉积累）。实际耗时主要受 Windows Hello/凭据存储实测结果和签名证书准备影响。
