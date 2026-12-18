@@ -41,6 +41,21 @@ int Scale(int source, double scale_factor) {
   return static_cast<int>(source * scale_factor);
 }
 
+// Adjusts a logical client rectangle to the outer window rectangle using the
+// monitor DPI. Dynamically resolves AdjustWindowRectExForDpi so older systems
+// gracefully fall back to the non-DPI-aware API.
+bool AdjustWindowRectForDpi(RECT* rect, DWORD style, UINT dpi) {
+  using AdjustWindowRectExForDpiFn =
+      BOOL(WINAPI*)(LPRECT, DWORD, BOOL, DWORD, UINT);
+  static auto adjust_for_dpi = reinterpret_cast<AdjustWindowRectExForDpiFn>(
+      GetProcAddress(GetModuleHandleW(L"user32.dll"),
+                     "AdjustWindowRectExForDpi"));
+  if (adjust_for_dpi != nullptr) {
+    return adjust_for_dpi(rect, style, FALSE, 0, dpi) != FALSE;
+  }
+  return AdjustWindowRectEx(rect, style, FALSE, 0) != FALSE;
+}
+
 // Dynamically loads the |EnableNonClientDpiScaling| from the User32 module.
 // This API is only needed for PerMonitor V1 awareness mode.
 void EnableFullDpiSupportIfAvailable(HWND hwnd) {
@@ -138,11 +153,21 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
+  const DWORD style = WS_OVERLAPPEDWINDOW;
+  RECT client_rect = {0, 0, Scale(size.width, scale_factor),
+                      Scale(size.height, scale_factor)};
+  RECT window_rect = client_rect;
+  int window_width = client_rect.right - client_rect.left;
+  int window_height = client_rect.bottom - client_rect.top;
+  if (AdjustWindowRectForDpi(&window_rect, style, dpi)) {
+    window_width = window_rect.right - window_rect.left;
+    window_height = window_rect.bottom - window_rect.top;
+  }
+
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      nullptr, nullptr, GetModuleHandle(nullptr), this);
+      window_class, title.c_str(), style, Scale(origin.x, scale_factor),
+      Scale(origin.y, scale_factor), window_width, window_height, nullptr,
+      nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
@@ -226,8 +251,15 @@ Win32Window::MessageHandler(HWND hwnd,
       const HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
       const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
       const double scale_factor = dpi / 96.0;
-      info->ptMinTrackSize.x = Scale(kMinWindowWidth, scale_factor);
-      info->ptMinTrackSize.y = Scale(kMinWindowHeight, scale_factor);
+      RECT min_rect = {0, 0, Scale(kMinWindowWidth, scale_factor),
+                       Scale(kMinWindowHeight, scale_factor)};
+      if (AdjustWindowRectForDpi(&min_rect, WS_OVERLAPPEDWINDOW, dpi)) {
+        info->ptMinTrackSize.x = min_rect.right - min_rect.left;
+        info->ptMinTrackSize.y = min_rect.bottom - min_rect.top;
+      } else {
+        info->ptMinTrackSize.x = min_rect.right;
+        info->ptMinTrackSize.y = min_rect.bottom;
+      }
       return 0;
     }
   }

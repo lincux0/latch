@@ -11,6 +11,12 @@ class AppPlatformPolicy {
     this.updateInstalledMessage = '已调起系统安装器',
     this.updatePermissionHint = '请在系统设置中允许 Latch 安装应用，返回后将自动继续安装。',
     this.updateActionLabel = '仍从官网更新',
+    this.biometricActionLabel = '使用生物识别放行',
+    this.biometricPrompt = '验证生物识别以执行高危命令',
+    this.biometricFailureFallback = '生物识别未通过',
+    this.credentialStorageHint = '凭证仅写入系统安全存储，连接时需要通过生物识别验证。',
+    this.emptyHostsMessage = '添加一台 VPS，凭证只保存在系统安全存储中，连接时再验证生物识别。',
+    this.skipMutatingConfirmationHint = '变更类命令将直接执行，高危命令仍需滑动或生物识别放行',
   });
 
   final bool showBackgroundKeepAlive;
@@ -20,6 +26,12 @@ class AppPlatformPolicy {
   final String updateInstalledMessage;
   final String updatePermissionHint;
   final String updateActionLabel;
+  final String biometricActionLabel;
+  final String biometricPrompt;
+  final String biometricFailureFallback;
+  final String credentialStorageHint;
+  final String emptyHostsMessage;
+  final String skipMutatingConfirmationHint;
 }
 
 final appPlatformPolicyProvider = Provider<AppPlatformPolicy>(

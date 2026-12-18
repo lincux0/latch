@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/platform/app_platform_policy.dart';
 import '../../../core/security/credential_vault.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
@@ -38,6 +40,16 @@ class HostFormSheet extends StatefulWidget {
 }
 
 class _HostFormSheetState extends State<HostFormSheet> {
+  AppPlatformPolicy _platformPolicy(BuildContext context) {
+    try {
+      return ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(appPlatformPolicyProvider);
+    } catch (_) {
+      return const AppPlatformPolicy();
+    }
+  }
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late final TextEditingController _hostController;
@@ -135,6 +147,7 @@ class _HostFormSheetState extends State<HostFormSheet> {
   @override
   Widget build(BuildContext context) {
     final text = context.latchText;
+    final policy = _platformPolicy(context);
     final isPrivateKey = _authMethod == HostAuthMethod.privateKey;
     return Form(
       key: _formKey,
@@ -320,7 +333,7 @@ class _HostFormSheetState extends State<HostFormSheet> {
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(
-                    '凭证仅写入系统安全存储，连接时需要通过生物识别验证。',
+                    policy.credentialStorageHint,
                     style: text.bodySmall,
                   ),
                 ),

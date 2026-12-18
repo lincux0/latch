@@ -93,10 +93,25 @@ Future<void> _runSmoke(
   final persistence = report['credential_persistence']! as Map<String, Object?>;
   final nativeBridge = report['native_bridge']! as Map<String, Object?>;
   final ssh = report['ssh_connection']! as Map<String, Object?>;
-  final renderOk = firstFrame && flutterErrors.isEmpty;
+  final view = WidgetsBinding.instance.platformDispatcher.views.first;
+  final physicalSize = view.physicalSize;
+  final pixelRatio = view.devicePixelRatio;
+  final viewport = <String, Object?>{
+    'physical_width': physicalSize.width,
+    'physical_height': physicalSize.height,
+    'device_pixel_ratio': pixelRatio,
+    'logical_width': pixelRatio > 0 ? physicalSize.width / pixelRatio : 0,
+    'logical_height': pixelRatio > 0 ? physicalSize.height / pixelRatio : 0,
+  };
+  final renderOk =
+      firstFrame &&
+      flutterErrors.isEmpty &&
+      physicalSize.width > 0 &&
+      physicalSize.height > 0;
   report['page_render'] = <String, Object?>{
     'first_frame': firstFrame,
     'flutter_errors': flutterErrors,
+    'viewport': viewport,
     'ok': renderOk,
   };
 

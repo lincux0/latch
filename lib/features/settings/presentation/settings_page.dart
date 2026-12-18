@@ -164,7 +164,7 @@ class SettingsPage extends ConsumerWidget {
                   title: Text('变更命令无需确认', style: text.titleMedium),
                   subtitle: Text(
                     settings.skipMutatingConfirmation
-                        ? '变更类命令将直接执行，高危命令仍需滑动或生物识别放行'
+                        ? policy.skipMutatingConfirmationHint
                         : '变更类命令执行前需要轻确认',
                     style: text.bodySmall,
                   ),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_info.dart';
+import '../../../core/platform/app_platform_policy.dart';
 import '../../../core/gateway/gateway_providers.dart';
 import '../../../core/gateway/host_console_gateway.dart';
 import '../../../core/settings/app_settings.dart';
@@ -304,7 +305,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           return EmptyState(
             icon: Icons.dns_rounded,
             title: '还没有主机',
-            message: '添加一台 VPS，凭证只保存在系统安全存储中，连接时再验证生物识别。',
+            message: ref.watch(appPlatformPolicyProvider).emptyHostsMessage,
             actionLabel: '添加第一台主机',
             actionKey: const ValueKey<String>('empty-add-host'),
             onAction: () => _openForm(),

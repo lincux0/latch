@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/gateway/gateway_providers.dart';
+import '../../../core/platform/app_platform_policy.dart';
 import '../../../core/gateway/host_console_gateway.dart';
 import '../../../core/security/biometric_authenticator.dart';
 import '../../../core/security/security_providers.dart';
@@ -1213,6 +1214,7 @@ class _HighRiskConfirmSheetState extends ConsumerState<_HighRiskConfirmSheet> {
   Widget build(BuildContext context) {
     final colors = context.latchColors;
     final text = context.latchText;
+    final policy = ref.watch(appPlatformPolicyProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -1279,7 +1281,7 @@ class _HighRiskConfirmSheetState extends ConsumerState<_HighRiskConfirmSheet> {
                   ),
                 )
               : const Icon(Icons.fingerprint_rounded, size: 19),
-          label: const Text('使用生物识别放行'),
+          label: Text(policy.biometricActionLabel),
         ),
       ],
     );
@@ -1287,8 +1289,9 @@ class _HighRiskConfirmSheetState extends ConsumerState<_HighRiskConfirmSheet> {
 
   Future<void> _confirmWithBiometrics() async {
     setState(() => _authenticating = true);
+    final policy = ref.read(appPlatformPolicyProvider);
     final authenticator = ref.read(biometricAuthenticatorProvider);
-    final ok = await authenticator.authenticate('验证生物识别以执行高危命令');
+    final ok = await authenticator.authenticate(policy.biometricPrompt);
     if (!mounted) {
       return;
     }
@@ -1305,7 +1308,9 @@ class _HighRiskConfirmSheetState extends ConsumerState<_HighRiskConfirmSheet> {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              detail == null || detail.isEmpty ? '生物识别未通过' : detail,
+              detail == null || detail.isEmpty
+                  ? policy.biometricFailureFallback
+                  : detail,
             ),
           ),
         );
