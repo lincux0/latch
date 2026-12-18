@@ -68,4 +68,4 @@ begin
   if not UninstallSilent then
     MsgBox('卸载将移除 Latch 程序与快捷方式，但会保留 Windows 受保护存储中的主机凭证与应用设置，便于重新安装后继续使用。', mbInformation, MB_OK);
   Result := True;
-end.
+end;
