@@ -1,6 +1,6 @@
 # Latch Windows 版本开发方案
 
-> 状态：方案已定稿；W0、W1、W2、W3 已完成（2026-12-18，W3 CI Run `50295723367`），待进入 W4。
+> 状态：方案已定稿；W0、W1、W2、W3、W4 已完成（2026-12-18，W4 CI Run `50306121006`），待进入 W5。
 >
 > 当前基线：`1.2.9+1040`（Android 正式版）。  
 > 本文定义范围、目录边界、技术路线、阶段门禁与验收标准；W0/W1 实际实施记录见对应阶段。
@@ -301,7 +301,7 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 - **自动化与产物**：`windows_app` 共 33 项测试全绿；根工程 `flutter analyze --no-pub` 无问题、Flutter 177 项全绿。未签名 artifact `latch-windows-x64-unsigned` 含 zip（15,589,942 字节，SHA-256 `729e389b907b4e0cafe4e0d368061d2dec8c6ba0344af9a8cc95b9b98e6b78ee`，校验通过）、`.sha256`、`windows-smoke-report.json` 与 `windows-credential-persistence-report.json`；回环 SSH、凭证持久化、Windows Hello 门禁、原生桥接与首帧渲染全部继续通过。
 - **仍需真机人工确认**：Windows 中文 IME 候选窗与提交体验、真实 Windows Hello 弹窗、真实显示器 150%/200% 系统缩放下的视觉观感无法由 CI 虚拟显示器完整替代，建议在 W4 签名安装包上做一次真机走查；自动化范围内未发现阻塞问题。
 
-### 阶段 W4：安装包、签名与自动更新
+### 阶段 W4：安装包、签名与自动更新（已完成，2026-12-18）
 
 工作项：
 
@@ -310,6 +310,19 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 - 部署测试用 `windows.json`，验证下载、SHA-256/签名校验、启动安装器、错误重试。
 
 退出标准：从上一 Windows 版本可自动升级；篡改摘要/签名被拒绝；安装与卸载无残留进程。
+
+**W4 实测结果**（GitHub Actions Run [`50306121006`](https://github.com/lincux0/latch/actions/runs/50306121006)，`windows-latest`）：
+
+- **Inno Setup 安装器**：新增 `windows_app/packaging/latch.iss`（per-user 安装到 `{localappdata}\Programs\Latch`，`PrivilegesRequired=lowest`、x64、开始菜单与桌面快捷方式、`CloseApplications=yes`；卸载时非静默模式提示保留 Windows 受保护存储中的主机凭证与设置）。新增 `tool/build_installer.ps1` 构建脚本，输出 `Latch-Setup-x64.exe` 与 `sha256` 校验文件；当前 Choco Inno Setup 未附带中文语言文件，安装器向导使用内置英文（后续可按需补充语言包）。
+- **签名与验证**：新增 `tool/sign_windows.ps1`（SHA-256 Authenticode 签名并校验 `Valid`）。CI 支持生产证书 Secrets（`WINDOWS_CERT_PFX_BASE64`、`WINDOWS_CERT_PASSWORD`、可选 `WINDOWS_TIMESTAMP_URL`）；本次未配置生产证书，使用 `tool/create_test_cert.py` 生成临时 CA + Code Signing 叶证书与 PFX，导入本机 Root/TrustedPublisher 信任存储（`certutil -addstore` 非交互）。`latch.exe`、`Latch-Setup-x64.exe` 与上一版本安装器均签名并通过 `Get-AuthenticodeSignature`（`Valid`）与原生 `WinVerifyTrust` 实测（`current_exe_verified=true`、`installer_verified=true`）。
+- **W4 构建产物**：artifact `latch-windows-x64-build` 包含 `signing-mode.txt`（本次 `test-ephemeral`）、`Latch-Setup-x64.exe`（12,815,320 字节，SHA-256 `9fdf661fe54032d39edbe33dc0904e166da7e4d889e6ec2dafafddf3e36f5692`，校验通过）、`Latch-Setup-x64.exe.sha256`、`latch-windows-x64-1.2.9.1-test-signed.zip`（15,602,485 字节，对应 `.sha256` 校验通过）、`windows-test.json`、三次 smoke/安装后 smoke 报告与凭证持久化报告。正式发布仍须配置生产证书替换 `test-ephemeral` 签名并进入 W5。
+- **本地可信 HTTPS 更新链路**：新增 `tool/w4_update_server.py` 生成测试用 TLS 根 CA/叶证书与临时更新清单 `windows.json`，由本机可信 HTTPS 服务提供清单与已签名安装器。Smoke 通过真实 `WindowsAppUpdateService` 完成 HTTPS 获取清单（`1.2.9.1`）、真实下载、sha256/size 比对与进度完成；篡改安装器副本被 SHA-256 校验拒绝并删除（`tampered_rejected=true`）；签名安装器通过 WinVerifyTrust，随机未签名文件被拒绝（`unsigned_file_rejected=true`）；通过默认启动器以 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS` 启动真实安装器并等待安装完成；更新清单同时归档为测试产物 `windows-test.json`（URL 指向 CI 临时本地端口，仅作验证证据；生产 `https://latchapp.top/windows.json` 留待 W5 部署）。
+- **安装/升级/卸载与无管理员运行**：
+  - Smoke 自动更新真实启动安装器后，卸载注册表项 `DisplayName=Latch` 的 `DisplayVersion=1.2.9.1`，安装目录位于 `%LOCALAPPDATA%\Programs\Latch`（per-user，无提权）；开始菜单与桌面快捷方式存在；安装后的 `latch.exe` Authenticode `Valid`；从安装目录启动 smoke 成功（首帧渲染、`WinVerifyTrust` 为 true）。
+  - 通过卸载器 `/VERYSILENT` 静默卸载后，`latch.exe`、开始菜单/桌面快捷方式与卸载注册表项全部清除，且无残留 `latch` 进程。
+  - 重新静默安装上一版本 `1.2.9.0`，验证 `DisplayVersion=1.2.9.0` 且位于 LocalAppData；再用 `1.2.9.1` 安装包覆盖升级，`DisplayVersion` 更新为 `1.2.9.1` 且快捷方式保留；最终静默卸载并确认无文件、快捷方式、注册表项与进程残留。
+- **自动化与回归**：`windows_app` 34 项测试全绿（新增更新服务生产清单/静默参数测试）；CI Run `50306121006` 全绿；根工程代码未改动，继续沿用 W3 已验证的 177 项回归。
+- **仍需正式发布前确认**：本机无生产代码签名证书，正式分发与 SmartScreen 信誉仍需配置真实证书/时间戳后在 W5 验证；Windows 安装器中文语言包与公开 `https://latchapp.top/windows.json`、官网下载入口将在 W5 发布阶段一并落实。
 
 ### 阶段 W5：官网、文档与首个正式发布
 

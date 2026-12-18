@@ -2,7 +2,7 @@
 
 独立 Windows Flutter 应用目录。通过 path 依赖复用根工程 `../lib`（`package:latch`）与 `../rust_builder` / `../rust`。
 
-方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前已完成 **W0/W1/W2/W3**（W3 CI Run `50295723367`）：包含 Latch 图标、客户区/最小窗口尺寸、Windows 凭证/Windows Hello/更新/URL 平台服务、全套 Windows 文案、桌键鼠/IME/Esc/焦点/滚轮/Tooltip 交互回归、DPI/配色/液态玻璃/导航/输入坞/审批条布局测试、启动与回环 SSH/凭证持久化自检、独立锁文件与未签名 Windows 构建产物。详细实测记录见 `../docs/WINDOWS_PLAN.md` 的 W0–W3 阶段。
+方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前已完成 **W0–W4**（W4 CI Run `50306121006`）：包含 Latch 图标、客户区/最小窗口尺寸、Windows 凭证/Windows Hello/更新/URL 平台服务、Windows 文案、桌面交互与 DPI/布局回归，以及 Inno Setup 安装器、Authenticode 签名、可信 HTTPS 本地自动更新、静默安装/覆盖升级/卸载和无管理员 per-user 运行验证。详细实测记录见 `../docs/WINDOWS_PLAN.md` 的 W0–W4 阶段。
 
 ## W0/W1 已落地内容
 
@@ -32,6 +32,15 @@ CI：`.github/workflows/build_windows.yml`（`Windows Desktop CI`，手动触发
 - `lib/platform/windows_platform_bridge.dart` + `windows/runner/flutter_window.cpp`：`WinVerifyTrust` 与 `ShellExecuteW` 原生方法通道。
 - `lib/platform/windows_platform_policy.dart`：隐藏 Android 后台保活设置，切换 Windows 安装包更新文案。
 - `tool/w2_ssh_loopback_server.py`：仅用于 CI 的回环密码认证 SSH 验证服务。
-- 自动化测试 33 项（含 `desktop_interaction_test.dart` 与 `windows_layout_regression_test.dart`），覆盖键盘/IME/Esc/焦点/滚轮/Tooltip、100–200% DPI、最小窗口 `390×720`、5 套配色×明暗×液态玻璃、实时缩放与各页溢出回归。
+- 自动化测试 34 项（含 `desktop_interaction_test.dart`、`windows_layout_regression_test.dart` 与更新服务测试），覆盖键盘/IME/Esc/焦点/滚轮/Tooltip、100–200% DPI、最小窗口 `390×720`、5 套配色×明暗×液态玻璃、实时缩放、各页溢出、更新清单/下载摘要/签名/静默参数。
 - Win32 Runner 将默认 `430×932` 与最小 `390×720` 按客户区经 `AdjustWindowRectExForDpi` 换算为外框；smoke 报告记录实际视口。
-- 仍待真机验证 Windows Hello 实际弹窗、中文 IME 候选窗体验与真实显示器 150%/200% 缩放观感；W4 正式签名安装包的正向验签也待后续完成。
+
+## W4 安装包、签名与更新
+
+- `packaging/latch.iss`：Inno Setup per-user 安装脚本，默认安装到 `%LOCALAPPDATA%\Programs\Latch`，无需管理员权限，创建开始菜单与桌面快捷方式；卸载保留用户凭证与设置并提示。
+- `tool/build_installer.ps1`：构建并生成 `Latch-Setup-x64.exe` 与 `.sha256`；可用 `-ChecksumOnly` 重算签名后的摘要。
+- `tool/sign_windows.ps1` + `tool/create_test_cert.py`：生产证书 Secrets 或 CI 临时测试证书链签名与校验；`tool/w4_update_server.py` 为 CI 提供可信 HTTPS 测试清单/安装器。
+- CI 产出 artifact `latch-windows-x64-build`：`Latch-Setup-x64.exe`、`.sha256`、测试签名 zip、`windows-test.json`、`signing-mode.txt` 与 smoke/安装后报告。
+- 本地已实测：可信 HTTPS 更新清单与下载、SHA-256/大小校验、篡改拒绝、签名/未签名判定、启动真实静默安装器、自动安装 `1.2.9.1`、安装后启动、静默卸载、`1.2.9.0` 干净安装、覆盖升级 `1.2.9.1` 与最终卸载无残留进程。
+- 注意：本次 CI 使用 `test-ephemeral` 临时测试证书（`WINDOWS_CERT_PFX_BASE64` / `WINDOWS_CERT_PASSWORD` / `WINDOWS_TIMESTAMP_URL` Secrets 配置后切换 `production`）；对外发布需生产证书并完成 W5 官网/公开 `windows.json` 部署。
+- 仍待真机人工确认：Windows Hello 实际弹窗、中文 IME 候选窗体验、真实显示器 150%/200% 缩放观感，以及生产证书签名后的 SmartScreen 信誉。
