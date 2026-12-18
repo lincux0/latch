@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 32`（v1.2.7 已发布；后台监控恢复、扁平导航、关于页样式、主机国旗与延迟刷新已合入；F-Droid MR !62769 待 2027-06-15 后重提）
+- **当前所处阶段**：`Step 33`（v1.2.8 已发布；首页视觉细节、主机排序、握手延迟阈值与主机健康状态已合入；F-Droid MR !62769 待 2027-06-15 后重提）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -435,6 +435,18 @@
 
 ---
 
+## Step 33：首页视觉与交互细节、主机排序与健康状态（v1.2.8）
+
+- [x] **首页图标与导航**：主界面 AppBar Logo 34→42dp；设置与连接全部图标统一 24dp，连接全部改为 `Icons.link_rounded`；底部 `NavigationBar` 高度 64→56dp，Dock 在系统安全区上再上移 24dp，选中胶囊与导航栏等高且到 Dock 四边均为 6dp。
+- [x] **模糊过渡与设置样式**：新增 `BlurredEdgeFade` 组件，命令台与 Agent 内容区顶部增加 92dp、sigma 16 的模糊渐隐过渡；所有设置开关改为 `CompactSwitchListTile`（`Switch` 纵向缩放 0.8）；外观页配色 `ChoiceChip` 关闭默认对勾与阴影，选中/未选中统一 8dp 圆点，仅选中项内部增加对勾。
+- [x] **主机排序与延迟**：首页使用 `ReorderableListView` + `ReorderableDelayedDragStartListener` 支持长按拖动排序，`HostListController.reorderHosts` 乐观更新并持久化（失败回滚）；握手延迟颜色阈值改为 >5000ms 橙色、2500–5000ms 灰色、≤2500ms 绿色。
+- [x] **主机健康状态**：新增 `HostHealth` 模型（CPU >95%、内存 >95%、磁盘 >90% 判为异常）；首页为已连接主机订阅监控指标，在 VPS 卡片底部显示绿色“运行正常”/红色“状态异常”/灰色检测或未知状态；`SurfaceCard` 支持自定义背景色，监控页对异常 CPU/内存/磁盘指标卡片使用淡红色背景。
+- [x] **本地验证**：`flutter analyze --no-pub` 无问题、`flutter test --no-pub` 177 项全绿（新增主机健康模型、淡红指标卡片、主机排序持久化、延迟 2500ms 阈值、紧凑开关、配色选中样式、模糊过渡与图标尺寸等测试/断言）；`cargo test --manifest-path rust/Cargo.toml --locked` 87 项全绿、`cargo check --locked` 通过；同步更新 `docs/UI_SPEC.md` 与 `docs/ARCHITECTURE.md`。
+- [x] **v1.2.8 正式发布**：`pubspec.yaml` 升级为 `1.2.8+1039`、`AppInfo` fallback 同步为 `1.2.8`（Commit `bedaca8`）；Fastlane `1039` 中英文更新日志同步，F-Droid 配方版本同步为 `1.2.8/1039`、`commit` 指向完整 64 位发布提交 `bedaca883d16bf5b64cbca987c3c9246b139550f9897c2bb2b32b7d83e5e51c4`；推送 `master` 触发 CI Run `50204290692` 全绿，解析 `1.2.8 (versionCode 1039)`、选择 `production` 渠道、`aapt`/`apksigner` 校验通过；Android 16 / API 36 模拟器烟雾测试通过；自动创建 Release `v1.2.8`，APK `24,869,300` 字节、SHA-256 `89a1be71258ca46b8722bb5803f41de2850e82122b844fe53cb6474544d2ad85`；Tag `v1.2.8` 指向 `bedaca8`。
+- [x] **官网/R2 同步**：上传 v1.2.8 APK 与 `.sha256` 至 R2 并核对公网完整下载 SHA-256 与大小；本机 `/var/www/latchapp.top/downloads/` 同步备份；中英文官网切换 `?v=1.2.8` 与 AtomGit `/v1.2.8/` 链接；`website/version.json` 更新为 `1.2.8/1039` 并部署，公网返回 200 且内容校验一致。
+
+---
+
 ## 关键设计决策与 FFI 变更记录
 
 | 日期 / 阶段 | 涉及模块 | 决策或变更内容 | 原因说明 |
@@ -510,6 +522,7 @@
 | Step 30 | 发布 / 修复 | 合入 P1/P2 审查修复（隐私/更新/监控/Agent/CI/Android 加固）；升级 `1.2.5+1036`（Commit `18d3233`，CI Run `50055628317`），APK `24,737,684` 字节、SHA-256 `c44ec76e4ceb3fe8c0cee93963f20a50b571316affcdd184ec841c510b1d2de3`；同步 Release/R2/官网/`version.json`/AtomGit 镜像（删除旧附件） | 修复审查发现的安全、隐私与可靠性问题并发布 1.2.5 |
 | Step 31 | 命令台 / 设置 / UI / 发布 | 命令台新增 Rust 流式 exec 与 `TerminalOutputBuffer` 清洗 ANSI/进度条序列；检查更新入口移至关于页；底部导航高度 80dp 且选中胶囊收窄为 80%；Agent 工作过程图标去背景；升级 `1.2.6+1037`（Commit `62ba174`，CI Run `50069567445`），APK `24,803,764` 字节、SHA-256 `b9617b43234926547e17b8fc4281544f871393b6d7095c22fea3ca7c36a10d4b`；同步 Release/R2/官网/`version.json`/AtomGit 镜像（删除旧附件） | 按用户反馈优化实时命令输出与界面细节并发布 1.2.6 |
 | Step 32 | 监控 / 主机 / UI / 发布 | 修复后台监控流超时中断（10s 超时、3 次失败阈值、3s 恢复探测、前台自动重订阅与保活 WakeLock 加固）；底部导航整体 64dp 扁平化且选中胶囊四边 6dp 等距；关于页检查更新行样式统一；开启主机地区后卡片左上角无背景国旗替代服务器图标并移除原地区标签；首页每 2 秒刷新最后 SSH 握手延迟并按阈值着色；升级 `1.2.7+1038`（Commit `89e8bc7`，CI Run `50078951230`），APK `24,803,460` 字节、SHA-256 `f57718b914bafe551a1faca6ce5e325cc7a7fdbdf039b647bf6fd7aaeff02880`；同步 Release/R2/官网/`version.json`/AtomGit 镜像（删除旧附件） | 修复后台监控中断并落实五项界面与主机信息优化，发布 1.2.7 |
+| Step 33 | 首页 / 主机 / 设置 / 发布 | 首页图标与连接图标统一 24dp + 链环图标；底部导航 56dp 且安全区上再上移 24dp；命令台/Agent 顶部 92dp 模糊渐隐；设置开关纵向 0.8；配色选中色点统一 8dp 并移除默认对勾阴影；长按排序主机并持久化；延迟阈值 2500/5000ms；主机健康标签与监控异常指标淡红卡片；升级 `1.2.8+1039`（Commit `bedaca8`，CI Run `50204290692`），APK `24,869,300` 字节、SHA-256 `89a1be71258ca46b8722bb5803f41de2850e82122b844fe53cb6474544d2ad85`；同步 Release/R2/官网/`version.json` | 落实九项 App 体验与主机状态优化并发布 1.2.8 |
 | Step 28 | P1 审查修复（隐私 / 更新 / 监控 / 风控） | 主机地区查询改为默认关闭且过滤非公网 IP 并补齐隐私披露；应用内更新强制 64 位 SHA-256（后台线程校验、失败清理缓存重下与下载期禁止返回键关闭）；监控流断线重连后自动重建并支持手动重试；Rust 风控加固 `sed`/`perl`/`awk` 绕过检测（Rust 84/84、Flutter 150/150 全绿） | 修复独立代码审查识别的 4 项 P1 隐私、安全与可靠性缺陷 |
 | Step 29 | P2 修复与 4.3 工程安全硬化 | 修复 OpenCode Python 探测阻断 `opencode session list` 回退、监控内存详情进程按 CPU 截断、`SessionActor` 连接挂起阻塞断开与 `detach_agent` 无响应 PTY 残留、外部 PR 临时证书校验失败、Agent 审批按提示类型/菜单发送载荷；同步落实 SQLite `?mode=ro`、zstd 子进程回收、`tmux set-option` 清理、`cargo-ndk 4.1.2` 固定与 Release 防静默覆盖、`MainActivity` 捕获顺序与表单临时 `FLAG_SECURE`、`allowBackup="false"`、`HostCard.busy` 及删除主机清理 `AgentLastViewedStore`（Rust 86/86、Flutter 152/152 全绿） | 关闭审查报告全部 5 项 P2 与 4.3 非破坏性工程/安全硬化项 |
 

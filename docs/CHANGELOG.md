@@ -1,5 +1,13 @@
 # 变更日志
 
+## v1.2.8（2026-12-18）
+
+- **正式发布**：`v1.2.8`（versionCode `1039`），提交 `bedaca8`，CI Run `50204290692`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,869,300 字节，SHA-256 `89a1be71258ca46b8722bb5803f41de2850e82122b844fe53cb6474544d2ad85`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载与 `https://latchapp.top/version.json` 同步完成。
+- **首页与视觉细节**：主界面左上角 Logo 图标 34→42dp；右上角设置与“连接全部 VPS”图标统一为 24dp，连接图标更换为链环；底部导航栏高度 64→56dp 并在系统安全区上再上移 24dp，选中胶囊四周保持 6dp 等距边距；命令台与 Agent 内容区顶部增加 92dp 模糊渐隐过渡（sigma 16）；设置与外观全部开关采用纵向 0.8 紧凑比例；配色方案选中与未选中色点保持相同 8dp 半径，仅选中项内部显示对勾并移除默认选中对勾及阴影。
+- **主机排序与延迟**：首页 VPS 列表支持长按拖动排序并持久化顺序；SSH 握手延迟标签颜色阈值调整为 ≤2500ms 绿色、2500–5000ms 灰色、>5000ms 橙色。
+- **主机健康状态**：首页 VPS 卡片底部新增健康状态标签，基于最新 CPU、内存、磁盘指标综合判断（CPU >95%、内存 >95%、磁盘 >90% 为异常）；正常显示绿色“运行正常”，异常显示红色“状态异常”，未连接/等待采样显示灰色状态；监控页对异常指标对应的 CPU/内存/磁盘卡片使用淡红色背景。
+- **测试与文档**：`flutter analyze --no-pub` 无问题、`flutter test --no-pub` 177 项全绿（新增主机健康模型、淡红指标卡片、主机排序持久化、延迟 2500ms 阈值、紧凑开关、配色选中样式、模糊过渡与图标尺寸等测试/断言）；`cargo test --manifest-path rust/Cargo.toml --locked` 87 项全绿、`cargo check --locked` 通过；同步更新 `docs/UI_SPEC.md` 与 `docs/ARCHITECTURE.md`。
+
 ## v1.2.7（2026-12-17）
 
 - **正式发布**：`v1.2.7`（versionCode `1038`），提交 `89e8bc7`，CI Run `50078951230`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,803,460 字节，SHA-256 `f57718b914bafe551a1faca6ce5e325cc7a7fdbdf039b647bf6fd7aaeff02880`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载、AtomGit 国内镜像 Release `v1.2.7`（匿名直链校验一致，旧 `v1.2.6` 附件已清理）与 `https://latchapp.top/version.json` 同步完成。
