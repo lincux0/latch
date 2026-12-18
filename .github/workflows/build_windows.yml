@@ -121,16 +121,18 @@ jobs:
         shell: pwsh
         run: |
           $release = (Resolve-Path "windows_app/build/windows/x64/runner/Release").Path
-          $buildDir = (Resolve-Path "windows_app/build").Path
-          $archiveName = "latch-windows-x64-1.2.9.1-unsigned.zip"
-          $archive = Join-Path $buildDir $archiveName
-          if (Test-Path $archive) {
-            Remove-Item -Force $archive
+          $artifactDir = Join-Path (Resolve-Path "windows_app/build").Path "artifact"
+          if (Test-Path $artifactDir) {
+            Remove-Item -Recurse -Force $artifactDir
           }
+          New-Item -ItemType Directory -Path $artifactDir | Out-Null
+          $archiveName = "latch-windows-x64-1.2.9.1-unsigned.zip"
+          $archive = Join-Path $artifactDir $archiveName
           Compress-Archive -Path (Join-Path $release "*") -DestinationPath $archive -CompressionLevel Optimal
           $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
           # Write the conventional "<sha256>  <filename>" line next to the archive.
           "$hash  $archiveName" | Set-Content -Path "$archive.sha256" -Encoding ascii
+          Copy-Item -Path (Join-Path $env:RUNNER_TEMP "latch-w0-report.json") -Destination (Join-Path $artifactDir "windows-smoke-report.json")
           $length = (Get-Item $archive).Length
           Write-Host "Archive: $archiveName ($length bytes)"
           Write-Host "SHA-256: $hash"
@@ -146,9 +148,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: latch-windows-x64-unsigned
-          path: |
-            windows_app/build/latch-windows-x64-1.2.9.1-unsigned.zip
-            windows_app/build/latch-windows-x64-1.2.9.1-unsigned.zip.sha256
-            ${{ runner.temp }}/latch-w0-report.json
+          path: windows_app/build/artifact/
           if-no-files-found: warn
           retention-days: 14
