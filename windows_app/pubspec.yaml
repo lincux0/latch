@@ -14,6 +14,7 @@ dependencies:
   latch_core:
     path: ../rust_builder
   flutter_riverpod: 3.5.0
+  crypto: 3.0.8
   flutter_secure_storage: 11.2.0
   flutter_rust_bridge: 2.13.0
   local_auth: 3.0.3

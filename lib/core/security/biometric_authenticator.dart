@@ -5,6 +5,11 @@ abstract interface class BiometricAuthenticator {
   Future<bool> authenticate(String reason);
 }
 
+/// Optional hook for platform-specific failure guidance shown by callers.
+abstract interface class BiometricFailureMessage {
+  String? get lastFailureMessage;
+}
+
 class LocalAuthBiometricAuthenticator implements BiometricAuthenticator {
   LocalAuthBiometricAuthenticator([LocalAuthentication? auth])
       : _auth = auth ?? LocalAuthentication();

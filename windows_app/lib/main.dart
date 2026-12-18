@@ -2,26 +2,47 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show FlutterError, WidgetsBinding, WidgetsFlutterBinding, runApp;
 import 'package:latch/app.dart';
 import 'package:latch/bridge/api/session.dart' as bridge;
 import 'package:latch/bridge/frb_generated.dart';
+import 'package:latch/core/security/credential_vault.dart';
 import 'package:latch/core/security/key_value_store.dart';
+import 'package:latch/core/update/app_update.dart';
+import 'package:latch/features/hosts/data/host_session_gateway.dart';
+import 'package:latch/features/hosts/models/host_connection.dart';
+import 'package:latch/features/hosts/models/host_profile.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:material_ui/material_ui.dart'
+    show FlutterError, WidgetsBinding, WidgetsFlutterBinding, runApp;
+
+import 'platform/windows_app_update_service.dart';
+import 'platform/windows_biometric_authenticator.dart';
+import 'platform/windows_platform_bridge.dart';
+import 'platform/windows_provider_overrides.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final biometrics = WindowsBiometricAuthenticator();
+  final updateService = WindowsAppUpdateService();
   final smokeMode = Platform.environment['LATCH_W0_SMOKE'] == '1';
   if (!smokeMode) {
     await RustLib.init();
-    runApp(const ProviderScope(child: LatchApp()));
+    runApp(
+      buildWindowsProviderScope(
+        biometrics: biometrics,
+        updateService: updateService,
+        child: const LatchApp(),
+      ),
+    );
     return;
   }
-  await _runW0Smoke();
+  await _runSmoke(biometrics, updateService);
 }
 
-Future<void> _runW0Smoke() async {
+Future<void> _runSmoke(
+  WindowsBiometricAuthenticator biometrics,
+  AppUpdateService updateService,
+) async {
   final reportPath =
       Platform.environment['LATCH_W0_REPORT'] ??
       '${Directory.systemTemp.path}${Platform.pathSeparator}latch-w0-report.json';
@@ -34,7 +55,12 @@ Future<void> _runW0Smoke() async {
 
   report['rust'] = await _checkRustBridge();
   report['secure_storage'] = await _checkSecureStorage();
-  report['windows_hello'] = await _checkWindowsHello();
+  report['windows_hello'] = await _checkWindowsHello(biometrics);
+  report['credential_gate'] = await _checkCredentialGate(biometrics);
+  report['credential_persistence'] = await _checkCredentialPersistence();
+  report['native_bridge'] = await _checkNativeBridge();
+  report['ssh_connection'] = await _checkSshConnection();
+  report['windows_update_service_configured'] = updateService is WindowsAppUpdateService;
 
   FlutterError.onError = (details) {
     flutterErrors.add(details.exceptionAsString());
@@ -44,7 +70,13 @@ Future<void> _runW0Smoke() async {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     firstFrame = true;
   });
-  runApp(const ProviderScope(child: LatchApp()));
+  runApp(
+    buildWindowsProviderScope(
+      biometrics: biometrics,
+      updateService: updateService,
+      child: const LatchApp(),
+    ),
+  );
   try {
     await WidgetsBinding.instance.endOfFrame.timeout(
       const Duration(seconds: 20),
@@ -57,6 +89,10 @@ Future<void> _runW0Smoke() async {
   final rust = report['rust']! as Map<String, Object?>;
   final storage = report['secure_storage']! as Map<String, Object?>;
   final hello = report['windows_hello']! as Map<String, Object?>;
+  final gate = report['credential_gate']! as Map<String, Object?>;
+  final persistence = report['credential_persistence']! as Map<String, Object?>;
+  final nativeBridge = report['native_bridge']! as Map<String, Object?>;
+  final ssh = report['ssh_connection']! as Map<String, Object?>;
   final renderOk = firstFrame && flutterErrors.isEmpty;
   report['page_render'] = <String, Object?>{
     'first_frame': firstFrame,
@@ -64,11 +100,17 @@ Future<void> _runW0Smoke() async {
     'ok': renderOk,
   };
 
+  final persistenceOk =
+      persistence['configured'] != true || persistence['ok'] == true;
+  final sshOk = ssh['configured'] != true || ssh['ok'] == true;
   final ok =
       rust['ok'] == true &&
       storage['all_ok'] == true &&
-      hello['plugin_callable'] == true &&
-      hello['error'] == null &&
+      hello['ok'] == true &&
+      gate['ok'] == true &&
+      persistenceOk &&
+      nativeBridge['ok'] == true &&
+      sshOk &&
       renderOk;
   report['ok'] = ok;
 
@@ -182,8 +224,10 @@ Future<Map<String, Object?>> _checkSecureStorage() async {
   return <String, Object?>{'checks': results, 'all_ok': allOk};
 }
 
-Future<Map<String, Object?>> _checkWindowsHello() async {
-  final result = <String, Object?>{'plugin_callable': false};
+Future<Map<String, Object?>> _checkWindowsHello(
+  WindowsBiometricAuthenticator adapter,
+) async {
+  final result = <String, Object?>{'plugin_callable': false, 'ok': false};
   try {
     final auth = LocalAuthentication();
     final supported = await auth.isDeviceSupported();
@@ -195,8 +239,215 @@ Future<Map<String, Object?>> _checkWindowsHello() async {
       for (final type in biometrics) type.name,
     ];
     result['authenticate_tested'] = false;
+    final adapterAvailable = await adapter.isAvailable();
+    final message = adapter.lastFailureMessage ?? '';
+    result['adapter_available'] = adapterAvailable;
+    result['adapter_failure_message'] = adapter.lastFailureMessage;
+    result['ok'] =
+        adapterAvailable ||
+        (message.contains('Windows Hello') && message.contains('Windows 设置'));
   } catch (error) {
     result['error'] = error.toString();
+  }
+  return result;
+}
+
+Future<Map<String, Object?>> _checkCredentialGate(
+  WindowsBiometricAuthenticator biometrics,
+) async {
+  const hostId = 'w2-gate-host';
+  final store = FlutterSecureKeyValueStore();
+  final vault = CredentialVault(store, biometrics);
+  final reference = vault.newReference();
+  final result = <String, Object?>{'ok': false};
+  try {
+    await vault.saveCredential(
+      hostId,
+      const HostCredential(
+        authMethod: HostAuthMethod.password,
+        secret: 'w2-gate-secret',
+      ),
+      reference: reference,
+    );
+    final available = await biometrics.isAvailable();
+    result['available'] = available;
+    if (available) {
+      final plain = await CredentialVault(
+        store,
+        biometrics,
+        requireBiometric: false,
+      ).readCredential(hostId, reference: reference);
+      final saved = plain?.secret == 'w2-gate-secret';
+      result['interactive_skipped'] = true;
+      result['saved'] = saved;
+      result['ok'] = saved;
+      return result;
+    }
+    try {
+      await vault.readCredential(
+        hostId,
+        reason: 'W2 smoke credential gate',
+        reference: reference,
+      );
+      result['denied'] = false;
+      result['error'] = 'credential unexpectedly readable without Windows Hello';
+    } on CredentialAccessDeniedException catch (error) {
+      final message = error.message;
+      result['denied'] = true;
+      result['message'] = message;
+      result['ok'] =
+          message.contains('Windows Hello') && message.contains('Windows 设置');
+    }
+  } catch (error) {
+    result['error'] = error.toString();
+  } finally {
+    try {
+      await vault.deleteCredentialBestEffort(hostId, reference: reference);
+    } catch (_) {}
+  }
+  return result;
+}
+
+Future<Map<String, Object?>> _checkCredentialPersistence() async {
+  final action = Platform.environment['LATCH_W2_PERSIST_ACTION'] ?? '';
+  if (action.isEmpty) {
+    return <String, Object?>{'configured': false, 'ok': true};
+  }
+  final marker = Platform.environment['LATCH_W2_PERSIST_MARKER'] ?? '';
+  if (marker.isEmpty) {
+    return <String, Object?>{
+      'configured': true,
+      'ok': false,
+      'error': 'missing LATCH_W2_PERSIST_MARKER',
+    };
+  }
+  const hostId = 'w2-persist-host';
+  const reference = 'w2-persist';
+  final store = FlutterSecureKeyValueStore();
+  final vault = CredentialVault(
+    store,
+    WindowsBiometricAuthenticator(),
+    requireBiometric: false,
+  );
+  final result = <String, Object?>{
+    'configured': true,
+    'action': action,
+    'ok': false,
+  };
+  try {
+    if (action == 'write') {
+      await vault.saveCredential(
+        hostId,
+        HostCredential(authMethod: HostAuthMethod.password, secret: marker),
+        reference: reference,
+      );
+      result['written'] = true;
+      result['ok'] = true;
+    } else if (action == 'verify') {
+      final credential = await vault.readCredential(
+        hostId,
+        reason: 'W2 smoke persistence verification',
+        reference: reference,
+      );
+      final matches = credential?.secret == marker;
+      result['matches'] = matches;
+      result['ok'] = matches;
+    } else {
+      result['error'] = 'unknown action: $action';
+    }
+  } catch (error) {
+    result['error'] = error.toString();
+  } finally {
+    if (action == 'verify') {
+      try {
+        await vault.deleteCredentialBestEffort(hostId, reference: reference);
+      } catch (_) {}
+    }
+  }
+  return result;
+}
+
+Future<Map<String, Object?>> _checkNativeBridge() async {
+  const bridge = WindowsPlatformBridge();
+  final result = <String, Object?>{
+    'verify_authenticode_callable': false,
+    'ok': false,
+  };
+  try {
+    final verified = await bridge.verifyAuthenticode(
+      Platform.resolvedExecutable,
+    );
+    result['verify_authenticode_callable'] = true;
+    result['current_exe_verified'] = verified;
+    result['unsigned_exe_rejected'] = !verified;
+    final opened = await bridge.openUrl('not-http://invalid');
+    result['invalid_url_rejected'] = !opened;
+    result['ok'] = !opened;
+  } catch (error) {
+    result['error'] = error.toString();
+  }
+  return result;
+}
+
+Future<Map<String, Object?>> _checkSshConnection() async {
+  final rawPort = Platform.environment['LATCH_W2_SSH_PORT'] ?? '';
+  if (rawPort.isEmpty) {
+    return <String, Object?>{'configured': false, 'ok': true};
+  }
+  final port = int.tryParse(rawPort);
+  final result = <String, Object?>{
+    'configured': true,
+    'port': port,
+    'ok': false,
+  };
+  if (port == null || port <= 0) {
+    result['error'] = 'invalid LATCH_W2_SSH_PORT: $rawPort';
+    return result;
+  }
+  final username = Platform.environment['LATCH_W2_SSH_USER'] ?? 'latch';
+  final password =
+      Platform.environment['LATCH_W2_SSH_PASSWORD'] ?? 'latch-test-pass';
+  final gateway = RustHostSessionGateway();
+  var host = HostProfile(
+    id: 'w2-ssh-smoke',
+    name: 'W2 loopback SSH',
+    host: '127.0.0.1',
+    port: port,
+    username: username,
+    osTag: 'Linux',
+  );
+  try {
+    final probe = await gateway.probeHostKey(host).timeout(
+      const Duration(seconds: 15),
+    );
+    result['fingerprint'] = probe.fingerprint;
+    result['probe_ok'] = probe.fingerprint.isNotEmpty;
+    host = host.copyWith(knownFingerprint: probe.fingerprint);
+    final status = await gateway
+        .connect(
+          host: host,
+          credential: HostCredential(
+            authMethod: HostAuthMethod.password,
+            secret: password,
+          ),
+        )
+        .firstWhere(
+          (value) =>
+              value.phase == HostConnectionPhase.connected ||
+              value.phase == HostConnectionPhase.failed,
+        )
+        .timeout(const Duration(seconds: 20));
+    result['phase'] = status.phase.name;
+    result['reason'] = status.reason;
+    result['connected'] = status.phase == HostConnectionPhase.connected;
+    result['ok'] =
+        result['probe_ok'] == true && status.phase == HostConnectionPhase.connected;
+  } catch (error) {
+    result['error'] = error.toString();
+  } finally {
+    try {
+      await gateway.removeHost('w2-ssh-smoke');
+    } catch (_) {}
   }
   return result;
 }

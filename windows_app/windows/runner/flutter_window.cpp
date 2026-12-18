@@ -1,8 +1,61 @@
 #include "flutter_window.h"
 
+#include <shellapi.h>
+#include <softpub.h>
+#include <wintrust.h>
+
 #include <optional>
+#include <string>
+#include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "utils.h"
+
+namespace {
+
+bool VerifyAuthenticodeSignature(const std::wstring& path) {
+  if (path.empty()) {
+    return false;
+  }
+  const DWORD attributes = GetFileAttributesW(path.c_str());
+  if (attributes == INVALID_FILE_ATTRIBUTES ||
+      (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+    return false;
+  }
+  WINTRUST_FILE_INFO file_info{};
+  file_info.cbStruct = sizeof(WINTRUST_FILE_INFO);
+  file_info.pcwszFilePath = path.c_str();
+
+  WINTRUST_DATA trust_data{};
+  trust_data.cbStruct = sizeof(WINTRUST_DATA);
+  trust_data.dwUIChoice = WTD_UI_NONE;
+  trust_data.fdwRevocationChecks = WTD_REVOKE_NONE;
+  trust_data.dwUnionChoice = WTD_CHOICE_FILE;
+  trust_data.pFile = &file_info;
+  trust_data.dwStateAction = WTD_STATEACTION_VERIFY;
+  trust_data.dwProvFlags = WTD_CACHE_ONLY_URL_RETRIEVAL;
+
+  GUID action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+  const LONG status = WinVerifyTrust(nullptr, &action, &trust_data);
+  trust_data.dwStateAction = WTD_STATEACTION_CLOSE;
+  WinVerifyTrust(nullptr, &action, &trust_data);
+  return status == ERROR_SUCCESS;
+}
+
+bool OpenExternalUrl(const std::wstring& url) {
+  if (url.empty()) {
+    return false;
+  }
+  if (_wcsnicmp(url.c_str(), L"https://", 8) != 0 &&
+      _wcsnicmp(url.c_str(), L"http://", 7) != 0) {
+    return false;
+  }
+  const HINSTANCE result = ShellExecuteW(nullptr, L"open", url.c_str(),
+                                         nullptr, nullptr, SW_SHOWNORMAL);
+  return reinterpret_cast<INT_PTR>(result) > 32;
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +78,30 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  platform_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "com.latch.latch/windows_platform",
+          &flutter::StandardMethodCodec::GetInstance());
+  platform_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        const auto* argument = std::get_if<std::string>(call.arguments());
+        if (argument == nullptr) {
+          result->Error("INVALID_ARGUMENT", "Expected a string argument");
+          return;
+        }
+        const std::wstring value = Utf16FromUtf8(*argument);
+        if (call.method_name() == "verifyAuthenticode") {
+          result->Success(
+              flutter::EncodableValue(VerifyAuthenticodeSignature(value)));
+        } else if (call.method_name() == "openUrl") {
+          result->Success(flutter::EncodableValue(OpenExternalUrl(value)));
+        } else {
+          result->NotImplemented();
+        }
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,6 +117,10 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (platform_channel_) {
+    platform_channel_->SetMethodCallHandler(nullptr);
+    platform_channel_ = nullptr;
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

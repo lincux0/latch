@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/gateway/gateway_providers.dart';
 import '../../../core/gateway/host_console_gateway.dart';
+import '../../../core/security/biometric_authenticator.dart';
 import '../../../core/security/security_providers.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -1286,9 +1287,8 @@ class _HighRiskConfirmSheetState extends ConsumerState<_HighRiskConfirmSheet> {
 
   Future<void> _confirmWithBiometrics() async {
     setState(() => _authenticating = true);
-    final ok = await ref
-        .read(biometricAuthenticatorProvider)
-        .authenticate('验证生物识别以执行高危命令');
+    final authenticator = ref.read(biometricAuthenticatorProvider);
+    final ok = await authenticator.authenticate('验证生物识别以执行高危命令');
     if (!mounted) {
       return;
     }
@@ -1296,9 +1296,19 @@ class _HighRiskConfirmSheetState extends ConsumerState<_HighRiskConfirmSheet> {
     if (ok) {
       Navigator.of(context).pop(true);
     } else {
+      final detail = authenticator is BiometricFailureMessage
+          ? (authenticator as BiometricFailureMessage).lastFailureMessage
+                ?.trim()
+          : null;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('生物识别未通过')));
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              detail == null || detail.isEmpty ? '生物识别未通过' : detail,
+            ),
+          ),
+        );
     }
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_info.dart';
+import '../../../core/platform/app_platform_policy.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/update/app_update.dart';
 import '../../../widgets/surface_card.dart';
@@ -196,13 +197,14 @@ class _CheckUpdateTileState extends ConsumerState<_CheckUpdateTile> {
         release: release!,
         currentVersion: AppInfo.version,
         service: service,
+        policy: ref.read(appPlatformPolicyProvider),
       ),
     );
     if (!mounted) {
       return;
     }
     if (started == true) {
-      _showMessage('已调起系统安装器');
+      _showMessage(ref.read(appPlatformPolicyProvider).updateInstalledMessage);
     }
   }
 
@@ -235,11 +237,13 @@ class _UpdateDialog extends StatefulWidget {
     required this.release,
     required this.currentVersion,
     required this.service,
+    required this.policy,
   });
 
   final AppRelease release;
   final String currentVersion;
   final AppUpdateService service;
+  final AppPlatformPolicy policy;
 
   @override
   State<_UpdateDialog> createState() => _UpdateDialogState();
@@ -376,7 +380,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     if (_downloadedPath != null) {
       return '安装更新';
     }
-    return '仍从官网更新';
+    return widget.policy.updateActionLabel;
   }
 
   @override
@@ -417,7 +421,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      '继续操作将从官网下载安装包并调起系统安装器，这会绕过 F-Droid 的更新检查。如果你通过 F-Droid 安装 Latch，建议改用 F-Droid 客户端更新。',
+                      widget.policy.updateChannelNotice,
                       key: const ValueKey<String>('update-fdroid-notice'),
                       style: text.bodySmall?.copyWith(
                         color: colors.textPrimary,
@@ -439,17 +443,19 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                _progress == null ? '正在下载安装包…' : '正在下载安装包 $percent%',
+                _progress == null
+                    ? '${widget.policy.updateDownloadLabel}…'
+                    : '${widget.policy.updateDownloadLabel} $percent%',
                 style: text.bodySmall,
               ),
             ],
             if (_installing) ...<Widget>[
               const SizedBox(height: AppSpacing.md),
-              Text('正在调起系统安装器…', style: text.bodySmall),
+              Text(widget.policy.updateInstallingLabel, style: text.bodySmall),
             ],
             if (_waitingPermission) ...<Widget>[
               const SizedBox(height: AppSpacing.md),
-              Text('请在系统设置中允许 Latch 安装应用，返回后将自动继续安装。', style: text.bodyMedium),
+              Text(widget.policy.updatePermissionHint, style: text.bodyMedium),
             ],
             if (_error != null) ...<Widget>[
               const SizedBox(height: AppSpacing.md),

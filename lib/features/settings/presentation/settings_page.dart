@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/platform/app_platform_policy.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/surface_card.dart';
@@ -47,6 +48,7 @@ class SettingsPage extends ConsumerWidget {
     final colors = context.latchColors;
     final text = context.latchText;
     final settings = ref.watch(appSettingsProvider);
+    final policy = ref.watch(appPlatformPolicyProvider);
     final controller = ref.read(appSettingsProvider.notifier);
     final seconds = settings.sampleIntervalSeconds;
 
@@ -222,31 +224,33 @@ class SettingsPage extends ConsumerWidget {
                   endIndent: 16,
                   color: colors.hairline,
                 ),
-                SwitchListTile(
-                  key: const ValueKey<String>(
-                    'settings-background-keep-alive-switch',
+                if (policy.showBackgroundKeepAlive) ...<Widget>[
+                  SwitchListTile(
+                    key: const ValueKey<String>(
+                      'settings-background-keep-alive-switch',
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.xxs,
+                    ),
+                    title: Text('后台保持连接', style: text.titleMedium),
+                    subtitle: Text(
+                      settings.backgroundKeepAlive
+                          ? '后台常驻通知并保持 SSH 连接与监控（Android 15+ 最长 6 小时）'
+                          : '已关闭后台保活，切到后台后系统可能暂停连接',
+                      style: text.bodySmall,
+                    ),
+                    value: settings.backgroundKeepAlive,
+                    onChanged: (value) =>
+                        controller.setBackgroundKeepAlive(value),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.xxs,
+                  Divider(
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: colors.hairline,
                   ),
-                  title: Text('后台保持连接', style: text.titleMedium),
-                  subtitle: Text(
-                    settings.backgroundKeepAlive
-                        ? '后台常驻通知并保持 SSH 连接与监控（Android 15+ 最长 6 小时）'
-                        : '已关闭后台保活，切到后台后系统可能暂停连接',
-                    style: text.bodySmall,
-                  ),
-                  value: settings.backgroundKeepAlive,
-                  onChanged: (value) =>
-                      controller.setBackgroundKeepAlive(value),
-                ),
-                Divider(
-                  height: 1,
-                  indent: 16,
-                  endIndent: 16,
-                  color: colors.hairline,
-                ),
+                ],
                 SwitchListTile(
                   key: const ValueKey<String>('settings-host-region-switch'),
                   contentPadding: const EdgeInsets.symmetric(

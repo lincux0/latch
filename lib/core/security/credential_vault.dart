@@ -62,6 +62,17 @@ class CredentialVault {
 
   static int _referenceSequence = 0;
 
+  CredentialAccessDeniedException _deniedException() {
+    final biometrics = _biometrics;
+    final detail = biometrics is BiometricFailureMessage
+        ? (biometrics as BiometricFailureMessage).lastFailureMessage?.trim()
+        : null;
+    if (detail != null && detail.isNotEmpty) {
+      return CredentialAccessDeniedException(detail);
+    }
+    return const CredentialAccessDeniedException('生物识别或锁屏密码验证未通过，已拒绝读取凭证');
+  }
+
   String newReference() {
     _referenceSequence++;
     return '${DateTime.now().microsecondsSinceEpoch}-$_referenceSequence';
@@ -120,7 +131,7 @@ class CredentialVault {
       return null;
     }
     if (requireBiometric && !await _biometrics.authenticate(reason)) {
-      throw const CredentialAccessDeniedException('生物识别或锁屏密码验证未通过，已拒绝读取凭证');
+      throw _deniedException();
     }
     final raw = await _storage.read(key);
     if (raw == null) {
@@ -149,7 +160,7 @@ class CredentialVault {
       return const <String, HostCredential>{};
     }
     if (requireBiometric && !await _biometrics.authenticate(reason)) {
-      throw const CredentialAccessDeniedException('生物识别或锁屏密码验证未通过，已拒绝读取凭证');
+      throw _deniedException();
     }
     final credentials = <String, HostCredential>{};
     for (final entry in existingKeys.entries) {
