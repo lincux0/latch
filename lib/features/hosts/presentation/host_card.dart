@@ -260,6 +260,12 @@ class HostCard extends ConsumerWidget {
                 icon: Icons.speed_rounded,
                 monospace: true,
               ),
+              PillBadge(
+                key: ValueKey<String>('host-health-${host.id}'),
+                label: healthLabel,
+                color: healthColor,
+                icon: healthIcon,
+              ),
             ],
           ),
           if (isBusy) ...<Widget>[
@@ -295,16 +301,6 @@ class HostCard extends ConsumerWidget {
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.xs),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: PillBadge(
-              key: ValueKey<String>('host-health-${host.id}'),
-              label: healthLabel,
-              color: healthColor,
-              icon: healthIcon,
-            ),
-          ),
         ],
       ),
     );
