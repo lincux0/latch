@@ -81,7 +81,7 @@ jobs:
 
       - name: Prepare Windows code signing
         id: signing
-        timeout-minutes: 3
+        timeout-minutes: 2
         shell: pwsh
         env:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
@@ -102,9 +102,9 @@ jobs:
             $leafCer = Join-Path $env:RUNNER_TEMP 'latch-test-signer-leaf.cer'
             python windows_app/tool/create_test_cert.py --pfx $pfx --password $password --root-cert $rootCer --leaf-cert $leafCer
             if ($LASTEXITCODE -ne 0) { throw "create_test_cert.py failed with exit code $LASTEXITCODE" }
-            & certutil.exe -user -addstore -f Root $rootCer | Out-Host
+            & certutil.exe -addstore -f Root $rootCer | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust signing root ($LASTEXITCODE)" }
-            & certutil.exe -user -addstore -f TrustedPublisher $leafCer | Out-Host
+            & certutil.exe -addstore -f TrustedPublisher $leafCer | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust signing publisher ($LASTEXITCODE)" }
             $timestamp = ''
           }
@@ -267,7 +267,7 @@ jobs:
             $env:LATCH_W2_SSH_PORT = "$($ssh.port)"
             $env:LATCH_W2_SSH_USER = "$($ssh.username)"
             $env:LATCH_W2_SSH_PASSWORD = "$($ssh.password)"
-            & certutil.exe -user -addstore -f Root $update.caCertPath | Out-Host
+            & certutil.exe -addstore -f Root $update.caCertPath | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust TLS root ($LASTEXITCODE)" }
             $tlsCert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($update.caCertPath)
 
@@ -315,7 +315,7 @@ jobs:
               try { Stop-Process -Id $updateServer.Id -Force } catch {}
             }
             if ($tlsCert -ne $null) {
-              try { & certutil.exe -user -delstore Root "$($tlsCert.Thumbprint)" | Out-Null } catch {}
+              try { & certutil.exe -delstore Root "$($tlsCert.Thumbprint)" | Out-Null } catch {}
             }
             if (Test-Path $sshErr) {
               $errText = Get-Content -Raw -ErrorAction SilentlyContinue $sshErr
