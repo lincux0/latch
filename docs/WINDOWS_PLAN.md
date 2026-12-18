@@ -1,6 +1,6 @@
 # Latch Windows 版本开发方案
 
-> 状态：方案已定稿；W0、W1 已完成（2026-12-18，W1 CI Run `50287833475`），待进入 W2。
+> 状态：方案已定稿；W0、W1、W2 已完成（2026-12-18，W2 CI Run `50292052157`），待进入 W3。
 >
 > 当前基线：`1.2.9+1040`（Android 正式版）。  
 > 本文定义范围、目录边界、技术路线、阶段门禁与验收标准；W0/W1 实际实施记录见对应阶段。
@@ -251,7 +251,7 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 - 启动自检通过：`RustLib.init()` 与风险判定 FFI、4KB/16KB 安全存储往返、`LatchApp` 首帧渲染均通过；Windows Hello 插件可调用但仍为 CI 虚拟环境不可用状态（真机弹窗仍需在 W2 前验收）。
 - 回归确认：根 Android 代码与测试未改动（仅调整 Windows 专用 `rust_builder/windows/CMakeLists.txt`）；本地 `flutter analyze --no-pub` 无问题、`flutter test --no-pub` 177 项全绿、`cargo test --locked` 87 项、`cargo check --locked` 通过；`windows_app` 静态检查无问题、2 项组件/图标测试全绿。
 
-### 阶段 W2：平台服务与安全边界
+### 阶段 W2：平台服务与安全边界（已完成，2026-12-18）
 
 工作项：
 
@@ -260,6 +260,16 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 - 增加更新清单校验、下载摘要校验、安装包签名验证测试。
 
 退出标准：Windows 上主机连接、凭证持久化、生物识别门禁、失败提示与重试全部通过；Android 回归测试无变化。
+
+**W2 实测结果**（GitHub Actions Run [`50292052157`](https://github.com/lincux0/latch/actions/runs/50292052157)，`windows-latest` / Windows Server 2025 Datacenter Build 26100）：
+
+- **凭证存储与持久化**：继续复用 `flutter_secure_storage_windows` 的 DPAPI 保护存储，无需自研替代实现。首次启动 smoke 进程写入 `HostCredential`，第二个独立 `latch.exe` 进程读取并比对标记一致后删除（`windows-smoke-report.json` 中 `credential_persistence.action=write`、`windows-credential-persistence-report.json` 中 `action=verify`、`matches=true`）。
+- **Windows Hello 门禁**：`windows_app/lib/platform/windows_biometric_authenticator.dart` 通过可注入 `WindowsHelloGateway` 封装 `local_auth_windows`，对未设置 Hello、取消、校验失败、无生物识别硬件等均返回含“Windows 设置 > 账户 > 登录选项”的可操作提示；根工程 `CredentialVault` 与命令台高危确认通过可选 `BiometricFailureMessage` 接口展示该提示，Android 默认文案与行为逐字不变。CI 虚拟 runner 无 Windows Hello，smoke 验证读取凭证被拒绝且提示正确、原凭证未被删除；成功/取消/异常/凭证门禁路径由 6 项单元测试使用假 Gateway 覆盖。真实 Windows Hello 弹窗仍需具备 PIN/生物识别的真机验收。
+- **独立更新服务**：`windows_app/lib/platform/windows_app_update_service.dart` 读取独立清单 `https://latchapp.top/windows.json`（要求数值 version、HTTPS `installerUrl`、64 位 `sha256`、可选正整数 `size`），下载到 `%LOCALAPPDATA%\Latch\updates\`，清理旧 `latch-setup-*.exe`，校验文件大小与流式 SHA-256；`installApk` 再次校验摘要，签名失败或摘要不一致时删除文件并拒绝启动；`openUrl` 仅允许 HTTP/HTTPS 并由原生 `ShellExecuteW` 打开。
+- **原生 Windows 桥**：`FlutterWindow` 新增 `com.latch.latch/windows_platform` 方法通道，`verifyAuthenticode` 调用 `WinVerifyTrust`，`openUrl` 用 `ShellExecuteW` 且校验协议。Smoke 验证通道可调用、当前未签名 `latch.exe` 的 `WinVerifyTrust` 返回未通过（`current_exe_verified=false`、`unsigned_exe_rejected=true`），非法 URL 被通道拒绝且未启动外部程序。正式签名安装包的正向验签待 W4 证书与安装器就绪后验证。
+- **平台能力描述层**：根工程新增 `AppPlatformPolicy` Provider，默认值完整保持 Android 文案与能力；Windows 覆盖 `showBackgroundKeepAlive=false`（隐藏后台保活开关）并将关于页更新弹窗改为 Windows 安装包/“已启动 Windows 安装程序”/“下载并更新”等文案，不显示 APK、F-Droid 或未知来源安装提示。组件测试覆盖 Windows 设置隐藏项与更新弹窗文案。
+- **主机连接实测**：CI 启动临时 Python Paramiko 回环 SSH 服务，Windows 应用通过真实 `RustHostSessionGateway` 执行 `probeHostKey` 并完成密码认证连接，状态达到 `connected`（`ssh_connection.connected=true`、`probe_ok=true`、返回指纹），随后清理会话；Python 服务在步骤结束后终止。
+- **自动化与回归**：`windows_app` 共 19 项测试全绿（Windows Hello/凭证门禁 6、更新清单/下载/摘要/签名/URL 9、平台文案 2、图标同步 1、共享宿主渲染 1）；CI 未签名 artifact `latch-windows-x64-unsigned` 含 zip（15,587,886 字节，SHA-256 `5a6c0cd4de2c7a2b9ef5dd7296dfe06bf6d27a478f94f8329ab5636fd741241f`，校验通过）、`.sha256`、`windows-smoke-report.json` 与 `windows-credential-persistence-report.json`。根工程 `flutter analyze --no-pub` 无问题、Flutter 177 项全绿、Rust `cargo test --locked` 87 项与 `cargo check --locked` 通过，Android 行为与既有测试未回退。
 
 ### 阶段 W3：桌面交互与视觉回归
 

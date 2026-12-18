@@ -2,7 +2,7 @@
 
 独立 Windows Flutter 应用目录。通过 path 依赖复用根工程 `../lib`（`package:latch`）与 `../rust_builder` / `../rust`。
 
-方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前已完成 **W0 预研**与 **W1 骨架/CI**（W1 CI Run `50287833475`）：包含 Latch 图标、最小窗口尺寸、启动自检、独立锁文件与未签名 Windows 构建产物。详细实测记录见 `../docs/WINDOWS_PLAN.md` 的 W0/W1 阶段。
+方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前已完成 **W0/W1/W2**（W2 CI Run `50292052157`）：包含 Latch 图标、最小窗口尺寸、Windows 凭证/Windows Hello/更新/URL 平台服务、平台文案适配、启动与回环 SSH/凭证持久化自检、独立锁文件与未签名 Windows 构建产物。详细实测记录见 `../docs/WINDOWS_PLAN.md` 的 W0–W2 阶段。
 
 ## W0/W1 已落地内容
 
@@ -22,5 +22,14 @@ flutter build windows --release --dart-define=APP_VERSION=1.2.9.1
 
 CI：`.github/workflows/build_windows.yml`（`Windows Desktop CI`，手动触发或共享代码/Windows 路径变更触发）。
 
-- artifact `latch-windows-x64-unsigned` 包含 `latch-windows-x64-1.2.9.1-unsigned.zip`、`.sha256` 与 `windows-smoke-report.json`。
+- artifact `latch-windows-x64-unsigned` 包含 `latch-windows-x64-1.2.9.1-unsigned.zip`、`.sha256`、`windows-smoke-report.json` 与 `windows-credential-persistence-report.json`。
 - 该构建未进行代码签名，仅用于开发内测，不可直接作为正式分发稳定版。
+
+## W2 平台服务
+
+- `lib/platform/windows_biometric_authenticator.dart`：Windows Hello 封装与可操作失败提示；无 Hello 时拒绝读取凭证。
+- `lib/platform/windows_app_update_service.dart`：独立 `windows.json` 清单校验、下载到 `%LOCALAPPDATA%\Latch\updates\`、大小与 SHA-256 校验、Authenticode 验签后启动安装器。
+- `lib/platform/windows_platform_bridge.dart` + `windows/runner/flutter_window.cpp`：`WinVerifyTrust` 与 `ShellExecuteW` 原生方法通道。
+- `lib/platform/windows_platform_policy.dart`：隐藏 Android 后台保活设置，切换 Windows 安装包更新文案。
+- `tool/w2_ssh_loopback_server.py`：仅用于 CI 的回环密码认证 SSH 验证服务。
+- 自动化测试 19 项；仍待真机验证 Windows Hello 实际弹窗与 W4 正式签名安装包的正向验签。
