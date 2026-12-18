@@ -81,6 +81,7 @@ jobs:
 
       - name: Prepare Windows code signing
         id: signing
+        timeout-minutes: 3
         shell: pwsh
         env:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
@@ -97,9 +98,12 @@ jobs:
           } else {
             $mode = 'test-ephemeral'
             $password = 'latch-w4-test-cert'
-            $cer = Join-Path $env:RUNNER_TEMP 'latch-test-signer.cer'
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'windows_app/tool/create_test_cert.ps1' -PfxPath $pfx -Password $password -CerPath $cer
-            if ($LASTEXITCODE -ne 0) { throw "create_test_cert.ps1 failed with exit code $LASTEXITCODE" }
+            $rootCer = Join-Path $env:RUNNER_TEMP 'latch-test-signer-root.cer'
+            $leafCer = Join-Path $env:RUNNER_TEMP 'latch-test-signer-leaf.cer'
+            python windows_app/tool/create_test_cert.py --pfx $pfx --password $password --root-cert $rootCer --leaf-cert $leafCer
+            if ($LASTEXITCODE -ne 0) { throw "create_test_cert.py failed with exit code $LASTEXITCODE" }
+            Import-Certificate -FilePath $rootCer -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
+            Import-Certificate -FilePath $leafCer -CertStoreLocation 'Cert:\CurrentUser\TrustedPublisher' | Out-Null
             $timestamp = ''
           }
           if ($mode -eq 'production') { Write-Host "::add-mask::$password" }
