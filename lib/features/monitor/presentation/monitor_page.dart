@@ -12,6 +12,7 @@ import '../../../widgets/metric_sparkline.dart';
 import '../../../widgets/skeleton_block.dart';
 import '../../../widgets/surface_card.dart';
 import '../../hosts/models/host_connection.dart';
+import '../../hosts/models/host_health.dart';
 import '../../hosts/models/host_profile.dart';
 import '../../hosts/state/host_controllers.dart';
 
@@ -507,8 +508,23 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = metric.color(context.latchColors);
+    final colors = context.latchColors;
+    final color = metric.color(colors);
+    final health = HostHealth.fromMetrics(samples.lastOrNull);
+    final abnormal = switch (metric) {
+      _Metric.cpu => health.cpuAbnormal,
+      _Metric.memory => health.memoryAbnormal,
+      _Metric.disk => health.diskAbnormal,
+      _Metric.network => false,
+    };
+    final abnormalTint = abnormal
+        ? Color.alphaBlend(
+            colors.danger.withValues(alpha: colors.isDark ? 0.16 : 0.10),
+            colors.surface,
+          )
+        : null;
     return SurfaceCard(
+      backgroundColor: abnormalTint,
       padding: EdgeInsets.all(compact ? 12 : 16),
       onTap: onTap,
       child: Column(

@@ -4,12 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_info.dart';
+import '../../../core/gateway/gateway_providers.dart';
+import '../../../core/gateway/host_console_gateway.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/connection_status_banner.dart';
 import '../../../widgets/empty_state.dart';
 import '../../../widgets/skeleton_block.dart';
 import '../models/host_connection.dart';
+import '../models/host_health.dart';
 import '../models/host_profile.dart';
 import '../state/host_controllers.dart';
 import '../../settings/presentation/settings_page.dart';
@@ -30,6 +33,12 @@ class _HostsPageState extends ConsumerState<HostsPage> {
   bool _autoConnectStarted = false;
   final Set<String> _busyHostIds = <String>{};
   Timer? _latencyTimer;
+  final Map<String, StreamSubscription<SystemMetricsView>>
+  _healthSubscriptions = <String, StreamSubscription<SystemMetricsView>>{};
+  final Map<String, SystemMetricsView> _latestMetrics =
+      <String, SystemMetricsView>{};
+  bool _healthSyncScheduled = false;
+  bool _forceHealthResubscribe = false;
 
   @override
   void initState() {
@@ -38,12 +47,86 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     _latencyTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       _refreshLatencies();
     });
+    _scheduleHealthSync();
   }
 
   @override
   void dispose() {
     _latencyTimer?.cancel();
+    for (final subscription in _healthSubscriptions.values) {
+      unawaited(subscription.cancel());
+    }
+    _healthSubscriptions.clear();
+    _latestMetrics.clear();
     super.dispose();
+  }
+
+  void _scheduleHealthSync() {
+    if (_healthSyncScheduled) {
+      return;
+    }
+    _healthSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _healthSyncScheduled = false;
+      if (mounted) {
+        _syncHealthSubscriptions();
+      }
+    });
+  }
+
+  void _syncHealthSubscriptions() {
+    if (!mounted) {
+      return;
+    }
+    if (_forceHealthResubscribe) {
+      _forceHealthResubscribe = false;
+      for (final subscription in _healthSubscriptions.values) {
+        unawaited(subscription.cancel());
+      }
+      _healthSubscriptions.clear();
+      _latestMetrics.clear();
+    }
+    final hosts = ref.read(hostListProvider).value;
+    final runtimes = ref.read(hostConnectionProvider);
+    final activeIds = <String>{};
+    if (hosts != null) {
+      for (final host in hosts) {
+        if (runtimes[host.id]?.status.phase == HostConnectionPhase.connected) {
+          activeIds.add(host.id);
+        }
+      }
+    }
+    final staleIds = _healthSubscriptions.keys
+        .where((id) => !activeIds.contains(id))
+        .toList(growable: false);
+    for (final id in staleIds) {
+      unawaited(_healthSubscriptions.remove(id)?.cancel());
+      _latestMetrics.remove(id);
+    }
+    final intervalMs = ref.read(appSettingsProvider).sampleIntervalMs;
+    final gateway = ref.read(hostConsoleGatewayProvider);
+    for (final id in activeIds) {
+      if (_healthSubscriptions.containsKey(id)) {
+        continue;
+      }
+      late final StreamSubscription<SystemMetricsView> subscription;
+      subscription = gateway.watchMetrics(id, intervalMs: intervalMs).listen(
+        (metrics) {
+          if (!mounted || !identical(_healthSubscriptions[id], subscription)) {
+            return;
+          }
+          setState(() => _latestMetrics[id] = metrics);
+        },
+        onError: (Object error, StackTrace stackTrace) {},
+        onDone: () {
+          if (identical(_healthSubscriptions[id], subscription)) {
+            _healthSubscriptions.remove(id);
+          }
+        },
+        cancelOnError: false,
+      );
+      _healthSubscriptions[id] = subscription;
+    }
   }
 
   void _refreshLatencies() {
@@ -84,6 +167,24 @@ class _HostsPageState extends ConsumerState<HostsPage> {
   Widget build(BuildContext context) {
     final hostsAsync = ref.watch(hostListProvider);
     final runtimes = ref.watch(hostConnectionProvider);
+    ref.listen<Map<String, HostRuntime>>(
+      hostConnectionProvider,
+      (_, _) => _scheduleHealthSync(),
+    );
+    ref.listen<AsyncValue<List<HostProfile>>>(
+      hostListProvider,
+      (_, _) => _scheduleHealthSync(),
+    );
+    ref.listen<int>(
+      appSettingsProvider.select((settings) => settings.sampleIntervalMs),
+      (previous, next) {
+        if (previous != next) {
+          _forceHealthResubscribe = true;
+          _scheduleHealthSync();
+        }
+      },
+    );
+    _scheduleHealthSync();
     final hosts = hostsAsync.value;
     final reconnecting = _findReconnectingHost(hosts, runtimes);
 
@@ -98,8 +199,8 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                 ? context.latchColors.accent
                 : null,
             key: const ValueKey<String>('home-app-icon'),
-            height: 34,
-            width: 34,
+            height: 42,
+            width: 42,
             filterQuality: FilterQuality.high,
             semanticLabel: AppInfo.name,
           ),
@@ -109,7 +210,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
             key: const ValueKey<String>('settings-button'),
             tooltip: '设置',
             onPressed: () => _openSettings(),
-            icon: const Icon(Icons.settings_outlined, size: 20),
+            icon: const Icon(Icons.settings_outlined, size: 24),
           ),
           const SizedBox(width: AppSpacing.xs),
           _AppBarAction(
@@ -124,7 +225,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.hub_rounded, size: 20),
+                : const Icon(Icons.link_rounded, size: 24),
           ),
           const SizedBox(width: AppSpacing.xs),
         ],
@@ -209,33 +310,57 @@ class _HostsPageState extends ConsumerState<HostsPage> {
             onAction: () => _openForm(),
           );
         }
-        return ListView.separated(
+        return ReorderableListView.builder(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.md,
             AppSpacing.md,
             AppSpacing.md,
             AppSpacing.lg,
           ),
+          buildDefaultDragHandles: false,
+          onReorderItem: _reorderHosts,
           itemCount: hosts.length,
-          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
           itemBuilder: (context, index) {
             final host = hosts[index];
             final runtime = runtimes[host.id] ?? const HostRuntime();
-            return HostCard(
-              host: host,
-              runtime: runtime,
-              busy: _busyHostIds.contains(host.id),
-              onConnect: () => _quickConnect(host, runtime),
-              onDisconnect: () =>
-                  ref.read(hostConnectionProvider.notifier).disconnect(host.id),
-              onOpen: () => _openWorkspace(host),
-              onEdit: () => _openForm(host: host),
-              onDelete: () => _deleteHost(host),
+            return Padding(
+              key: ValueKey<String>('host-reorder-${host.id}'),
+              padding: EdgeInsets.only(
+                bottom: index == hosts.length - 1 ? 0 : AppSpacing.sm,
+              ),
+              child: ReorderableDelayedDragStartListener(
+                index: index,
+                child: HostCard(
+                  host: host,
+                  runtime: runtime,
+                  health: HostHealth.fromMetrics(_latestMetrics[host.id]),
+                  busy: _busyHostIds.contains(host.id),
+                  onConnect: () => _quickConnect(host, runtime),
+                  onDisconnect: () => ref
+                      .read(hostConnectionProvider.notifier)
+                      .disconnect(host.id),
+                  onOpen: () => _openWorkspace(host),
+                  onEdit: () => _openForm(host: host),
+                  onDelete: () => _deleteHost(host),
+                ),
+              ),
             );
           },
         );
       },
     );
+  }
+
+  Future<void> _reorderHosts(int oldIndex, int newIndex) async {
+    try {
+      await ref
+          .read(hostListProvider.notifier)
+          .reorderHosts(oldIndex, newIndex);
+    } catch (error) {
+      if (mounted) {
+        _showError('保存主机排序失败：$error');
+      }
+    }
   }
 
   void _openSettings() {

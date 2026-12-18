@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/app.dart';
 import 'package:latch/core/app_info.dart';
 import 'package:latch/core/gateway/gateway_providers.dart';
+import 'package:latch/core/gateway/host_console_gateway.dart';
 import 'package:latch/core/security/credential_vault.dart';
 import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
@@ -80,6 +81,26 @@ class _FakeAppUpdateService implements AppUpdateService {
   Future<void> openUrl(String url) async {
     openedUrls.add(url);
   }
+}
+
+SystemMetricsView _healthMetrics({
+  required DateTime timestamp,
+  double cpu = 20,
+  double memoryPercent = 50,
+  double disk = 40,
+}) {
+  const totalMb = 2048;
+  return SystemMetricsView(
+    timestamp: timestamp,
+    cpuUsagePercent: cpu,
+    loadAvg1m: 0.4,
+    memUsedMb: (totalMb * memoryPercent / 100).round(),
+    memTotalMb: totalMb,
+    swapUsedMb: 0,
+    diskRootPercent: disk,
+    netRxKbps: 1,
+    netTxKbps: 1,
+  );
 }
 
 void main() {
@@ -178,7 +199,7 @@ void main() {
     expect(find.byKey(const ValueKey<String>('home-app-icon')), findsOneWidget);
     expect(
       tester.getSize(find.byKey(const ValueKey<String>('home-app-icon'))),
-      const Size(34, 34),
+      const Size(42, 42),
     );
     expect(find.text('Latch'), findsNothing);
     expect(find.text('主机 · VPS 运维与 CLI Agent 控制台'), findsNothing);
@@ -186,6 +207,22 @@ void main() {
       find.byKey(const ValueKey<String>('connect-all-hosts-button')),
       findsOneWidget,
     );
+    final settingsIcon = tester.widget<Icon>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('settings-button')),
+        matching: find.byType(Icon),
+      ),
+    );
+    final connectIcon = tester.widget<Icon>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('connect-all-hosts-button')),
+        matching: find.byType(Icon),
+      ),
+    );
+    expect(settingsIcon.size, 24);
+    expect(connectIcon.size, 24);
+    expect(settingsIcon.icon, Icons.settings_outlined);
+    expect(connectIcon.icon, Icons.link_rounded);
     expect(
       find.byKey(const ValueKey<String>('theme-toggle-button')),
       findsNothing,
@@ -664,11 +701,91 @@ void main() {
     expect(find.text('2000 ms'), findsOneWidget);
     expect(pill().color, colors.success);
 
+    gateway.handshakeLatencyValue = 2500;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.text('2500 ms'), findsOneWidget);
+    expect(pill().color, colors.success);
+
+    gateway.handshakeLatencyValue = 2501;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.text('2501 ms'), findsOneWidget);
+    expect(pill().color, colors.textSecondary);
+
     gateway.handshakeLatencyValue = 5000;
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
     expect(find.text('5000 ms'), findsOneWidget);
     expect(pill().color, colors.textSecondary);
+  });
+
+  testWidgets('host card health badge reflects cpu/memory/disk metrics', (
+    tester,
+  ) async {
+    await seedHost(knownFingerprint: 'SHA256:known');
+    await pumpLatchApp(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('状态未知'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('host-connect-h1')));
+    await pumpUntilFound(tester, onlineStatus('h1'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('检测中'), findsOneWidget);
+
+    consoleGateway.emitMetrics(
+      _healthMetrics(timestamp: DateTime.now()),
+    );
+    await tester.pump();
+    final healthFinder = find.byKey(
+      const ValueKey<String>('host-health-h1'),
+    );
+    expect(find.text('运行正常'), findsOneWidget);
+    expect(
+      tester.widget<PillBadge>(healthFinder).color,
+      tester.element(healthFinder).latchColors.success,
+    );
+
+    consoleGateway.emitMetrics(
+      _healthMetrics(timestamp: DateTime.now(), cpu: 96),
+    );
+    await tester.pump();
+    expect(find.text('状态异常'), findsOneWidget);
+    expect(find.text('运行正常'), findsNothing);
+    expect(
+      tester.widget<PillBadge>(healthFinder).color,
+      tester.element(healthFinder).latchColors.danger,
+    );
+  });
+
+  testWidgets('hosts can be reordered by long press drag list', (tester) async {
+    const secondHost = HostProfile(
+      id: 'h2',
+      name: '欧洲节点',
+      host: '203.0.113.20',
+      port: 22,
+      username: 'deploy',
+      osTag: 'Debian 12',
+    );
+    await HostRepository(store).saveHosts(<HostProfile>[host, secondHost]);
+    await pumpLatchApp(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ReorderableListView), findsOneWidget);
+    expect(find.byType(ReorderableDelayedDragStartListener), findsNWidgets(2));
+    final list = tester.widget<ReorderableListView>(
+      find.byType(ReorderableListView),
+    );
+    expect(list.buildDefaultDragHandles, isFalse);
+    expect(list.onReorderItem, isNotNull);
+    list.onReorderItem!(0, 1);
+    await tester.pumpAndSettle();
+    expect(
+      (await HostRepository(store).loadHosts())
+          .map((item) => item.id)
+          .toList(),
+      <String>['h2', 'h1'],
+    );
   });
 
   testWidgets(

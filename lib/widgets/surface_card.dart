@@ -11,6 +11,7 @@ class SurfaceCard extends StatelessWidget {
     this.highlighted = false,
     this.semanticLabel,
     this.radius = AppRadii.card,
+    this.backgroundColor,
   });
 
   final Widget child;
@@ -19,12 +20,14 @@ class SurfaceCard extends StatelessWidget {
   final bool highlighted;
   final String? semanticLabel;
   final double radius;
+  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.latchColors;
     final borderRadius = BorderRadius.circular(radius);
-    final fill = highlighted ? colors.surfaceRaised : colors.surface;
+    final fill =
+        backgroundColor ?? (highlighted ? colors.surfaceRaised : colors.surface);
     final content = Padding(padding: padding, child: child);
     final card = Material(
       color: Colors.transparent,

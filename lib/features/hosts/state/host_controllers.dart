@@ -234,6 +234,38 @@ class HostListController extends AsyncNotifier<List<HostProfile>> {
     });
   }
 
+  Future<void> reorderHosts(int oldIndex, int newIndex) async {
+    final current = _loadedHosts();
+    if (oldIndex < 0 || oldIndex >= current.length) {
+      return;
+    }
+    final target = newIndex < 0
+        ? 0
+        : (newIndex >= current.length ? current.length - 1 : newIndex);
+    if (target == oldIndex) {
+      return;
+    }
+    final reordered = [...current];
+    final moved = reordered.removeAt(oldIndex);
+    reordered.insert(target, moved);
+    if (ref.mounted) {
+      state = AsyncData(reordered);
+    }
+    try {
+      await _enqueue(() async {
+        if (!ref.mounted) {
+          throw StateError('主机控制器已释放');
+        }
+        await ref.read(hostRepositoryProvider).saveHosts(reordered);
+      });
+    } catch (error) {
+      if (ref.mounted) {
+        state = AsyncData(current);
+      }
+      rethrow;
+    }
+  }
+
   Future<bool> trustFingerprint(
     String hostId,
     String fingerprint, {

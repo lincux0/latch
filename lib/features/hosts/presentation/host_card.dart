@@ -8,6 +8,7 @@ import '../../../widgets/status_pulse_dot.dart';
 import '../../../widgets/surface_card.dart';
 import '../data/host_geo_lookup.dart';
 import '../models/host_connection.dart';
+import '../models/host_health.dart';
 import '../models/host_profile.dart';
 
 class HostCard extends ConsumerWidget {
@@ -21,6 +22,7 @@ class HostCard extends ConsumerWidget {
     required this.onEdit,
     required this.onDelete,
     this.busy = false,
+    this.health = const HostHealth(),
   });
 
   final HostProfile host;
@@ -31,6 +33,7 @@ class HostCard extends ConsumerWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final bool busy;
+  final HostHealth health;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -48,6 +51,11 @@ class HostCard extends ConsumerWidget {
     final isBusy = busy || status.isBusy;
     final connected = status.phase == HostConnectionPhase.connected;
     final canOpen = connected && !isBusy;
+    final (healthColor, healthLabel, healthIcon) = _healthVisual(
+      connected,
+      health,
+      colors,
+    );
 
     return SurfaceCard(
       key: ValueKey<String>('host-card-${host.id}'),
@@ -287,9 +295,36 @@ class HostCard extends ConsumerWidget {
               ),
             ),
           ],
+          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: PillBadge(
+              key: ValueKey<String>('host-health-${host.id}'),
+              label: healthLabel,
+              color: healthColor,
+              icon: healthIcon,
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  (Color, String, IconData) _healthVisual(
+    bool connected,
+    HostHealth health,
+    LatchColors colors,
+  ) {
+    if (!connected) {
+      return (colors.textMuted, '状态未知', Icons.help_outline_rounded);
+    }
+    if (!health.hasMetrics) {
+      return (colors.textMuted, '检测中', Icons.hourglass_empty_rounded);
+    }
+    if (health.abnormal) {
+      return (colors.danger, '状态异常', Icons.error_outline_rounded);
+    }
+    return (colors.success, '运行正常', Icons.check_circle_outline_rounded);
   }
 
   (Color, String, bool) _statusVisual(
@@ -317,7 +352,7 @@ Color hostLatencyColor(int? latencyMs, LatchColors colors) {
   if (latencyMs > 5000) {
     return colors.warning;
   }
-  if (latencyMs > 2000) {
+  if (latencyMs > 2500) {
     return colors.textSecondary;
   }
   return colors.success;

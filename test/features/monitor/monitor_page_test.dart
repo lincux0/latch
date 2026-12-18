@@ -12,6 +12,7 @@ import 'package:latch/features/hosts/models/host_profile.dart';
 import 'package:latch/features/hosts/state/host_controllers.dart';
 import 'package:latch/features/monitor/presentation/monitor_page.dart';
 import 'package:latch/features/workspace/presentation/host_workspace_page.dart';
+import 'package:latch/widgets/surface_card.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/console_fakes.dart';
@@ -464,4 +465,46 @@ void main() {
       expect(closableGateway.watchCalls, 2);
     },
   );
+  testWidgets('monitor metric cards tint light red for abnormal metrics', (
+    tester,
+  ) async {
+    await pumpMonitor(tester);
+    connectionOf(tester).setPhase(host.id, HostConnectionPhase.connected);
+    final now = DateTime.now();
+    SystemMetricsView sample({
+      required double cpu,
+      required double memoryPercent,
+      required double disk,
+    }) => SystemMetricsView(
+      timestamp: now,
+      cpuUsagePercent: cpu,
+      loadAvg1m: 0.4,
+      memUsedMb: (2048 * memoryPercent / 100).round(),
+      memTotalMb: 2048,
+      swapUsedMb: 0,
+      diskRootPercent: disk,
+      netRxKbps: 1,
+      netTxKbps: 1,
+    );
+    SurfaceCard card(String metric) => tester.widget<SurfaceCard>(
+      find.descendant(
+        of: find.byKey(ValueKey<String>('metric-card-$metric')),
+        matching: find.byType(SurfaceCard),
+      ),
+    );
+
+    gateway.emitMetrics(sample(cpu: 20, memoryPercent: 50, disk: 40));
+    await tester.pump();
+    expect(card('cpu').backgroundColor, isNull);
+    expect(card('memory').backgroundColor, isNull);
+    expect(card('disk').backgroundColor, isNull);
+
+    gateway.emitMetrics(sample(cpu: 96, memoryPercent: 96, disk: 91));
+    await tester.pump();
+    expect(card('cpu').backgroundColor, isNotNull);
+    expect(card('memory').backgroundColor, isNotNull);
+    expect(card('disk').backgroundColor, isNotNull);
+    expect(card('network').backgroundColor, isNull);
+  });
+
 }

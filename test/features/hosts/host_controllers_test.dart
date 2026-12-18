@@ -665,6 +665,32 @@ void main() {
     },
   );
 
+  test('reorderHosts persists new host order', () async {
+    await seedHost();
+    const secondHost = HostProfile(
+      id: 'host-2',
+      name: '欧洲节点',
+      host: '203.0.113.20',
+      port: 22,
+      username: 'deploy',
+      osTag: 'Debian 12',
+    );
+    await container
+        .read(hostListProvider.notifier)
+        .saveHost(profile: secondHost, credential: credential);
+    await container.read(hostListProvider.notifier).reorderHosts(0, 1);
+    expect(
+      container.read(hostListProvider).value!.map((item) => item.id).toList(),
+      <String>['host-2', 'host-1'],
+    );
+    expect(
+      (await HostRepository(store).loadHosts())
+          .map((item) => item.id)
+          .toList(),
+      <String>['host-2', 'host-1'],
+    );
+  });
+
   test(
     'foreground resume reconnects active hosts and coalesces concurrent calls',
     () async {
