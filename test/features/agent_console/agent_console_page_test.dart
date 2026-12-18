@@ -1410,7 +1410,7 @@ void main() {
     expect(tester.getSize(bar), barSizeBefore);
     expect(tester.getSize(field), fieldSizeBefore);
     expect(tester.getSize(send), sendSizeBefore);
-    expect(tester.getSize(send), const Size(44, 44));
+    expect(tester.getSize(send), const Size(36, 36));
   });
 
   testWidgets('renders markdown tables, code blocks, and task lists', (

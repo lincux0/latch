@@ -82,33 +82,22 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.md),
             child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: (online ? colors.success : colors.textMuted)
-                      .withValues(alpha: 0.11),
-                  borderRadius: BorderRadius.circular(AppRadii.pill),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    StatusPulseDot(
-                      color: online ? colors.success : colors.textMuted,
-                      active: online,
-                      size: 7,
-                    ),
-                    const SizedBox(width: 2),
-                    Text(
-                      statusLabel,
-                      style: text.bodySmall?.copyWith(
-                        color: online ? colors.success : colors.textMuted,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+              child: Tooltip(
+                message: statusLabel,
+                child: Container(
+                  key: const ValueKey<String>('workspace-connection-status'),
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: (online ? colors.success : colors.textMuted)
+                        .withValues(alpha: 0.11),
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                  child: StatusPulseDot(
+                    color: online ? colors.success : colors.textMuted,
+                    active: online,
+                    size: 7,
+                    semanticLabel: statusLabel,
+                  ),
                 ),
               ),
             ),
@@ -153,8 +142,21 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
                         heightFactor: 1,
                         child: DecoratedBox(
                           decoration: ShapeDecoration(
-                            shape: const StadiumBorder(),
+                            shape: StadiumBorder(
+                              side: BorderSide(
+                                color: colors.accent.withValues(alpha: 0.42),
+                              ),
+                            ),
                             color: colors.accentSoft,
+                            shadows: <BoxShadow>[
+                              BoxShadow(
+                                color: colors.accent.withValues(
+                                  alpha: colors.isDark ? 0.26 : 0.20,
+                                ),
+                                blurRadius: 14,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
                           ),
                         ),
                       ),

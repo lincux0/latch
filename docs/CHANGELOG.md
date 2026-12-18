@@ -1,5 +1,14 @@
 # 变更日志
 
+## v1.2.9（2026-12-18）
+
+- **主机卡片**：健康状态标签从卡片底部移动到状态行，与系统标签、SSH 握手延迟标签在同一行排列，空间不足时自动换行。
+- **输入区发送按钮**：命令台与 Agent 控制台共用的发送按钮由 44dp 缩小为 36dp，箭头图标与忙碌指示器同步缩小。
+- **底部导航**：选中胶囊增加主题色细描边与柔和投影，保持 56dp 高度与四边 6dp 等距边距不变，提升选中态视觉层次。
+- **详情页状态标签**：工作台右上角连接状态标签移除文字，仅保留状态圆点图标，并通过 Tooltip/语义标签保留状态说明。
+- **设置开关**：恢复设置页与外观页开关为系统默认 `SwitchListTile` 样式，移除上一版本引入的纵向 0.8 压扁效果及 `CompactSwitchListTile`。
+- **测试与文档**：`flutter analyze --no-pub` 无问题、`flutter test --no-pub` 177 项全绿（更新详情页状态图标化、输入栏发送按钮 36dp 与开关恢复默认比例等测试断言，主机健康标签同行布局沿用既有断言）；`cargo test --manifest-path rust/Cargo.toml --locked` 87 项全绿、`cargo check --locked` 通过；同步更新 `docs/UI_SPEC.md` 与 `docs/ARCHITECTURE.md`。
+
 ## v1.2.8（2026-12-18）
 
 - **正式发布**：`v1.2.8`（versionCode `1039`），提交 `bedaca8`，CI Run `50204290692`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,869,300 字节，SHA-256 `89a1be71258ca46b8722bb5803f41de2850e82122b844fe53cb6474544d2ad85`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载、AtomGit 国内镜像 Release `v1.2.8`（匿名直链校验一致，旧 `v1.2.7` 附件已清理）与 `https://latchapp.top/version.json` 同步完成。

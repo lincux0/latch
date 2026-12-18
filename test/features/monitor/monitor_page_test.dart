@@ -149,7 +149,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('已连接'), findsOneWidget);
+    expect(find.byTooltip('已连接'), findsOneWidget);
+    expect(find.text('已连接'), findsNothing);
     expect(find.text('最后采样 12:34:56'), findsOneWidget);
     expect(find.text('东京生产'), findsOneWidget);
     expect(find.text('deploy@203.0.113.10'), findsOneWidget);
@@ -358,17 +359,20 @@ void main() {
       gateway.emitMetrics(metrics);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('未连接'), findsOneWidget);
+      expect(find.byTooltip('未连接'), findsOneWidget);
+      expect(find.text('未连接'), findsNothing);
       expect(find.text('25.0%'), findsOneWidget);
       expect(find.text('最后采样 12:34:56'), findsOneWidget);
 
       connectionOf(tester).setPhase(host.id, HostConnectionPhase.connected);
       await tester.pump();
-      expect(find.text('已连接'), findsOneWidget);
+      expect(find.byTooltip('已连接'), findsOneWidget);
+      expect(find.text('已连接'), findsNothing);
 
       connectionOf(tester).setPhase(host.id, HostConnectionPhase.reconnecting);
       await tester.pump();
-      expect(find.text('恢复中'), findsOneWidget);
+      expect(find.byTooltip('恢复中'), findsOneWidget);
+      expect(find.text('恢复中'), findsNothing);
       expect(find.text('25.0%'), findsOneWidget);
       expect(find.text('最后采样 12:34:56'), findsOneWidget);
 

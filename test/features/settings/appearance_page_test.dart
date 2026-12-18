@@ -9,7 +9,6 @@ import 'package:latch/core/theme/app_theme.dart';
 import 'package:latch/core/theme/app_tokens.dart';
 import 'package:latch/core/theme/theme_provider.dart';
 import 'package:latch/features/settings/presentation/appearance_page.dart';
-import 'package:latch/widgets/compact_switch_list_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -108,7 +107,7 @@ void main() {
       tester.widget<SwitchListTile>(
         find.byKey(const ValueKey<String>('settings-liquid-glass-switch')),
       ),
-      isA<CompactSwitchListTile>(),
+      isA<SwitchListTile>(),
     );
 
     await tester.tap(

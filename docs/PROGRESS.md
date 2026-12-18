@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 33`（v1.2.8 已发布；首页视觉细节、主机排序、握手延迟阈值与主机健康状态已合入；F-Droid MR !62769 待 2027-06-15 后重提）
+- **当前所处阶段**：`Step 34`（v1.2.9 发布中；主机健康标签同行、发送按钮缩小、导航胶囊突出、详情页状态图标化与设置开关恢复默认；F-Droid MR !62769 待 2027-06-15 后重提）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -445,6 +445,17 @@
 - [x] **v1.2.8 正式发布**：`pubspec.yaml` 升级为 `1.2.8+1039`、`AppInfo` fallback 同步为 `1.2.8`（Commit `bedaca8`）；Fastlane `1039` 中英文更新日志同步，F-Droid 配方版本同步为 `1.2.8/1039`、`commit` 指向完整 64 位发布提交 `bedaca883d16bf5b64cbca987c3c9246b139550f9897c2bb2b32b7d83e5e51c4`；推送 `master` 触发 CI Run `50204290692` 全绿，解析 `1.2.8 (versionCode 1039)`、选择 `production` 渠道、`aapt`/`apksigner` 校验通过；Android 16 / API 36 模拟器烟雾测试通过；自动创建 Release `v1.2.8`，APK `24,869,300` 字节、SHA-256 `89a1be71258ca46b8722bb5803f41de2850e82122b844fe53cb6474544d2ad85`；Tag `v1.2.8` 指向 `bedaca8`。
 - [x] **官网/R2 同步**：上传 v1.2.8 APK 与 `.sha256` 至 R2 并核对公网完整下载 SHA-256 与大小；本机 `/var/www/latchapp.top/downloads/` 同步备份；中英文官网切换 `?v=1.2.8` 与 AtomGit `/v1.2.8/` 链接；`website/version.json` 更新为 `1.2.8/1039` 并部署，公网返回 200 且内容校验一致。
 - [x] **AtomGit 国内镜像同步**：同步源码快照 `d2c7581` 与 tag `v1.2.8`，创建 Release `v1.2.8` 并通过临时 Cloudflare Worker 从 GitHub Release 中转上传 `app-release.apk`（24,869,300 字节）与 `app-release.apk.sha256`（首次路由传播返回 401 后重试成功），上传后删除临时 Worker 与路由；删除旧 `v1.2.7` 附件（只保留最新版本）；匿名直链返回 HTTP 200、`Content-Type: application/vnd.android.package-archive`、24,869,300 字节，完整下载 SHA-256 `89a1be71258ca46b8722bb5803f41de2850e82122b844fe53cb6474544d2ad85` 与官方主源一致。
+
+---
+
+## Step 34：1.2.9 界面细节调整
+
+- [x] **主机卡片健康标签同行**：`HostCard` 将健康状态 `PillBadge` 移入系统标签与延迟标签所在的 `Wrap`，移除底部独立 `Align` 行。
+- [x] **发送按钮缩小**：共享 `ConsoleInputBar` 发送按钮由 44dp 调整为 36dp（最小尺寸 36×36），箭头图标 20→18、忙碌指示器 16→14，命令台与 Agent 同步生效。
+- [x] **底部导航胶囊突出**：选中胶囊 `ShapeDecoration` 增加主题色细描边与柔和主题色投影，保持 56dp 高度及四边 6dp 边距。
+- [x] **详情页状态图标化**：`HostWorkspacePage` 右上角状态标签移除文字，仅保留 `StatusPulseDot`，通过 `Tooltip` 与语义标签保留状态说明（`workspace-connection-status`）。
+- [x] **设置开关恢复默认**：设置页与外观页全部 `CompactSwitchListTile` 改回标准 `SwitchListTile`，删除 `compact_switch_list_tile.dart`，测试改为断言默认比例。
+- [ ] **本地验证**：`flutter analyze --no-pub` 无问题、`flutter test --no-pub` 177 项全绿（更新详情页状态图标化、输入栏发送按钮 36dp 与开关恢复默认比例等测试断言，主机健康标签同行布局沿用既有断言）；`cargo test --manifest-path rust/Cargo.toml --locked` 87 项全绿、`cargo check --locked` 通过；同步更新 `docs/UI_SPEC.md` 与 `docs/ARCHITECTURE.md`。
 
 ---
 

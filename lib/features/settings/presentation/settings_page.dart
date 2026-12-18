@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../widgets/compact_switch_list_tile.dart';
 import '../../../widgets/surface_card.dart';
 import '../../hosts/presentation/host_form_sheet.dart';
 import '../../hosts/state/host_controllers.dart';
@@ -130,7 +129,7 @@ class SettingsPage extends ConsumerWidget {
             padding: EdgeInsets.zero,
             child: Column(
               children: <Widget>[
-                CompactSwitchListTile(
+                SwitchListTile(
                   key: const ValueKey<String>('settings-send-on-enter-switch'),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.md,
@@ -152,7 +151,7 @@ class SettingsPage extends ConsumerWidget {
                   endIndent: 16,
                   color: colors.hairline,
                 ),
-                CompactSwitchListTile(
+                SwitchListTile(
                   key: const ValueKey<String>(
                     'settings-skip-mutating-confirm-switch',
                   ),
@@ -177,7 +176,7 @@ class SettingsPage extends ConsumerWidget {
                   endIndent: 16,
                   color: colors.hairline,
                 ),
-                CompactSwitchListTile(
+                SwitchListTile(
                   key: const ValueKey<String>('settings-quick-actions-switch'),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.md,
@@ -201,7 +200,7 @@ class SettingsPage extends ConsumerWidget {
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                CompactSwitchListTile(
+                SwitchListTile(
                   key: const ValueKey<String>('settings-auto-connect-switch'),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.md,
@@ -223,7 +222,7 @@ class SettingsPage extends ConsumerWidget {
                   endIndent: 16,
                   color: colors.hairline,
                 ),
-                CompactSwitchListTile(
+                SwitchListTile(
                   key: const ValueKey<String>(
                     'settings-background-keep-alive-switch',
                   ),
@@ -248,7 +247,7 @@ class SettingsPage extends ConsumerWidget {
                   endIndent: 16,
                   color: colors.hairline,
                 ),
-                CompactSwitchListTile(
+                SwitchListTile(
                   key: const ValueKey<String>('settings-host-region-switch'),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.md,
@@ -272,7 +271,7 @@ class SettingsPage extends ConsumerWidget {
             padding: EdgeInsets.zero,
             child: Column(
               children: <Widget>[
-                CompactSwitchListTile(
+                SwitchListTile(
                   key: const ValueKey<String>(
                     'settings-agent-work-process-switch',
                   ),
@@ -297,7 +296,7 @@ class SettingsPage extends ConsumerWidget {
                   endIndent: 16,
                   color: colors.hairline,
                 ),
-                CompactSwitchListTile(
+                SwitchListTile(
                   key: const ValueKey<String>(
                     'settings-agent-work-collapse-switch',
                   ),

@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/theme_provider.dart';
-import '../../../widgets/compact_switch_list_tile.dart';
 import '../../../widgets/surface_card.dart';
 
 class AppearancePage extends ConsumerWidget {
@@ -217,7 +216,7 @@ class AppearancePage extends ConsumerWidget {
           const SizedBox(height: AppSpacing.sm),
           SurfaceCard(
             padding: EdgeInsets.zero,
-            child: CompactSwitchListTile(
+            child: SwitchListTile(
               key: const ValueKey<String>('settings-liquid-glass-switch'),
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.md,

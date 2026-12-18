@@ -84,14 +84,14 @@ class ConsoleInputBar extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           SizedBox(
-            width: 44,
-            height: 44,
+            width: 36,
+            height: 36,
             child: FilledButton(
               key: sendButtonKey,
               onPressed: sendEnabled && !busy ? onSend : null,
               style: FilledButton.styleFrom(
                 padding: EdgeInsets.zero,
-                minimumSize: const Size(44, 44),
+                minimumSize: const Size(36, 36),
                 shape: const CircleBorder(),
                 backgroundColor: colors.accent,
                 foregroundColor: colors.onAccent,
@@ -102,14 +102,14 @@ class ConsoleInputBar extends StatelessWidget {
               ),
               child: busy
                   ? SizedBox(
-                      width: 16,
-                      height: 16,
+                      width: 14,
+                      height: 14,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: colors.textMuted,
                       ),
                     )
-                  : const Icon(Icons.arrow_upward_rounded, size: 20),
+                  : const Icon(Icons.arrow_upward_rounded, size: 18),
             ),
           ),
         ],
