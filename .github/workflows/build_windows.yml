@@ -1,25 +1,29 @@
-name: Windows W0 Preflight
+name: Windows Desktop CI
 
 on:
   workflow_dispatch:
   push:
     paths:
       - 'windows_app/**'
+      - 'lib/**'
+      - 'assets/branding/**'
+      - 'rust/**'
+      - 'rust_builder/**'
+      - 'rust-toolchain.toml'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
       - '.github/workflows/build_windows.yml'
 
 permissions:
   contents: read
-
-env:
-  CARGOKIT_VERBOSE: "1"
 
 concurrency:
   group: windows-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  windows-w0:
-    name: Windows W0 preflight
+  windows-build:
+    name: Windows x64 build and tests
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -50,6 +54,12 @@ jobs:
         working-directory: windows_app
         run: flutter pub get --enforce-lockfile
 
+      - name: Sync and validate brand icon assets
+        shell: pwsh
+        run: |
+          ./windows_app/tool/sync_icon.ps1
+          ./windows_app/tool/sync_icon.ps1 -Check
+
       - name: Analyze Windows app
         working-directory: windows_app
         run: flutter analyze --no-pub
@@ -60,9 +70,9 @@ jobs:
 
       - name: Build Windows release
         working-directory: windows_app
-        run: flutter build windows --release -v --dart-define=APP_VERSION=1.2.9.1
+        run: flutter build windows --release --dart-define=APP_VERSION=1.2.9.1
 
-      - name: Verify Windows bundle contents
+      - name: Verify Windows release bundle
         shell: pwsh
         run: |
           $release = (Resolve-Path "windows_app/build/windows/x64/runner/Release").Path
@@ -74,11 +84,17 @@ jobs:
               throw "Missing expected Windows bundle file: $required"
             }
           }
-          if (-not (Test-Path (Join-Path $release "data\flutter_assets\assets\branding\app_icon.png"))) {
+          $bundledIcon = Join-Path $release "data\flutter_assets\assets\branding\app_icon.png"
+          if (-not (Test-Path $bundledIcon)) {
             throw "Missing bundled app icon asset"
           }
+          $sourceHash = (Get-FileHash -Algorithm SHA256 "assets/branding/app_icon.png").Hash
+          $bundledHash = (Get-FileHash -Algorithm SHA256 $bundledIcon).Hash
+          if ($sourceHash -ne $bundledHash) {
+            throw "Bundled app icon asset does not match assets/branding/app_icon.png"
+          }
 
-      - name: Run W0 smoke checks in Windows app
+      - name: Run Windows startup smoke checks
         shell: pwsh
         run: |
           $release = (Resolve-Path "windows_app/build/windows/x64/runner/Release").Path
@@ -90,25 +106,49 @@ jobs:
           $proc = Start-Process -FilePath $exe -WorkingDirectory $release -PassThru
           if (-not $proc.WaitForExit(150000)) {
             try { $proc.Kill() } catch {}
-            throw "Latch W0 smoke app timed out after 150 seconds"
+            throw "Latch Windows smoke app timed out after 150 seconds"
           }
           Write-Host "Exit code: $($proc.ExitCode)"
           if (-not (Test-Path $report)) {
-            throw "W0 smoke report was not written: $report"
+            throw "Windows smoke report was not written: $report"
           }
           Get-Content -Path $report -Raw
           if ($proc.ExitCode -ne 0) {
-            throw "W0 smoke checks failed with exit code $($proc.ExitCode)"
+            throw "Windows smoke checks failed with exit code $($proc.ExitCode)"
           }
 
-      - name: Upload W0 smoke report and build log
+      - name: Package unsigned Windows release
+        shell: pwsh
+        run: |
+          $release = (Resolve-Path "windows_app/build/windows/x64/runner/Release").Path
+          $buildDir = (Resolve-Path "windows_app/build").Path
+          $archiveName = "latch-windows-x64-1.2.9.1-unsigned.zip"
+          $archive = Join-Path $buildDir $archiveName
+          if (Test-Path $archive) {
+            Remove-Item -Force $archive
+          }
+          Compress-Archive -Path (Join-Path $release "*") -DestinationPath $archive -CompressionLevel Optimal
+          $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          # Write the conventional "<sha256>  <filename>" line next to the archive.
+          "$hash  $archiveName" | Set-Content -Path "$archive.sha256" -Encoding ascii
+          $length = (Get-Item $archive).Length
+          Write-Host "Archive: $archiveName ($length bytes)"
+          Write-Host "SHA-256: $hash"
+          @"
+          ### Unsigned Windows build
+          - Archive: `$archiveName` (`$length` bytes)
+          - SHA-256: `$hash`
+          - Startup smoke checks: passed
+          "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload unsigned Windows build artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-w0-report
+          name: latch-windows-x64-unsigned
           path: |
+            windows_app/build/latch-windows-x64-1.2.9.1-unsigned.zip
+            windows_app/build/latch-windows-x64-1.2.9.1-unsigned.zip.sha256
             ${{ runner.temp }}/latch-w0-report.json
-            windows_app/build/windows/x64/runner/Release/latch.exe
-            windows_app/build/windows/x64/runner/Release/latch_core.dll
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 14
