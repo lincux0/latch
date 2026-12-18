@@ -1,6 +1,7 @@
 # Latch Windows 版本开发方案
 
-> 状态：方案已定稿，待后续在独立目录实施。  
+> 状态：方案已定稿；W0 预研已完成（2026-12-18，CI Run `50284173423`），待进入 W1。
+>
 > 当前基线：`1.2.9+1040`（Android 正式版）。  
 > 本文只定义范围、目录边界、技术路线、阶段门禁与验收标准；实施前不创建 `windows_app/`、不修改现有 Android 代码与发布流水线。
 
@@ -209,7 +210,7 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 
 ## 6. 实施阶段与门禁
 
-### 阶段 W0：Windows 预研与关键路径验证
+### 阶段 W0：Windows 预研与关键路径验证（已完成，2026-12-18）
 
 工作项：
 
@@ -218,6 +219,17 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 - 验证 `flutter_secure_storage_windows` 对长 SSH 私钥的读写容量、`local_auth_windows` 的 Windows Hello 可用性、页面基础渲染。
 
 退出标准：上述三项在 Windows 真机或 CI 构建产物中实测通过；若凭据存储容量不足，确定自研 DPAPI 存储路径。
+
+**W0 实测结果**（GitHub Actions Run [`50284173423`](https://github.com/lincux0/latch/actions/runs/50284173423)，`windows-latest` / Windows Server 2025 Datacenter Build 26100）：
+
+- `windows_app/` 独立工程通过 path 依赖编译共享 `LatchApp` 与 Rust 核心，release 产物含 `latch.exe`、`latch_core.dll`、`flutter_secure_storage_windows_plugin.dll`、`local_auth_windows_plugin.dll`，并正确打包 `assets/branding/app_icon.png`。
+- `RustLib.init()` 成功加载 `latch_core.dll`；FFI 调用 `evaluateCommandRisk` 对 `ls -la` 返回 `safeReadOnly`，对 `rm -rf /` 返回 `highDanger`。
+- `flutter_secure_storage_windows 4.2.2` 的 DPAPI JSON 存储对 4096/16384 字符私钥样式负载完成写入、读取、精确比对、存在性与删除清理，无截断，暂不需要自研存储实现。
+- `local_auth_windows` 插件已注册且 `isDeviceSupported()` / `getAvailableBiometrics()` 可正常调用；CI 虚拟 runner 返回 `is_device_supported=false`、`available_biometrics=[]`，未触发 Windows Hello 实际弹窗，需在具备 Windows Hello（PIN/生物识别）的真机上于 W2 完成弹窗验收。
+- 共享 `LatchApp` 在 430×932 窗口首帧渲染成功、无 Flutter 错误；Windows 宿主组件测试通过。
+- 实施中发现并修复两项 Windows 路径/工具链问题：
+  - `rust_builder/windows/CMakeLists.txt` 原先硬编码 `../../../../../../rust`，在嵌套 `windows_app/` 下指向错误目录；改为由宿主 `windows_app/windows/CMakeLists.txt` 传入 `../rust` 绝对路径，插件内用 `file(RELATIVE_PATH ...)` 动态计算相对清单路径。
+  - `local_auth_windows 2.0.2` 的 `/await` 实验协程在 runner 的 VS 18 / MSVC v145 STL 下触发弃用编译错误；在 `windows_app` 中仅为该插件目标定义 `_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS`，不修改共享插件或 Android 构建。
 
 ### 阶段 W1：`windows_app` 骨架与 CI
 

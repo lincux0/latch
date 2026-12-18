@@ -2,7 +2,7 @@
 
 独立 Windows Flutter 应用目录。通过 path 依赖复用根工程 `../lib`（`package:latch`）与 `../rust_builder` / `../rust`。
 
-方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前处于 **W0 预研**：仅包含最小运行壳、W0 自检与独立 Windows CI。
+方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前已完成 **W0 预研**（CI Run `50284173423`）：包含最小运行壳、W0 自检与独立 Windows CI。详细实测记录见 `../docs/WINDOWS_PLAN.md` 的 W0 阶段。
 
 ## W0 验证内容
 
