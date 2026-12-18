@@ -22,7 +22,7 @@ AllowedAPKSigningKeys: 3471c226841e610c986d2d7d1c6df82c0cf7c4249aab7ce0b649fcbd6
 Builds:
   - versionName: '1.2.9'
     versionCode: 1040
-    commit: c7a2abe45a449717c01b36b37e949556f9a189c862670a6409ae8195eb3fc17b
+    commit: 3c3549082ad64e05632e58c9e572f1403e316111946185207881198107f2be17
     sudo:
       - apt-get update
       - apt-get install -y --no-install-recommends openjdk-17-jdk-headless rustup

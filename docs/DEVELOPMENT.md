@@ -62,8 +62,8 @@ flutter_rust_bridge_codegen generate
 
 ### 自动发布 GitHub Release
 
-- 版本规则：`versionName` 与 `versionCode` 均取 `pubspec.yaml` 的 `version: <versionName>+<versionCode>`（当前 `1.2.8+1039`），两者不再依赖 `github.run_number`；`AppInfo` 默认版本与 `pubspec.yaml`、数值 build number 由单元测试校验一致
-- Tag：`v${VERSION_NAME}`（当前 `v1.2.8`）；同名标签指向不同 commit 时拒绝覆盖，避免版本错配
+- 版本规则：`versionName` 与 `versionCode` 均取 `pubspec.yaml` 的 `version: <versionName>+<versionCode>`（当前 `1.2.9+1040`），两者不再依赖 `github.run_number`；`AppInfo` 默认版本与 `pubspec.yaml`、数值 build number 由单元测试校验一致
+- Tag：`v${VERSION_NAME}`（当前 `v1.2.9`）；同名标签指向不同 commit 时拒绝覆盖，避免版本错配
 - 资产：`app-release.apk`、`app-release.apk.sha256`
 - Release 标题：`Latch Android arm64 · v${VERSION_NAME}`；说明包含触发 commit、版本号、versionCode 与 Actions Run 链接
 - 签名：仓库不保存任何 keystore 或签名口令。正式渠道使用 Secrets `LATCH_RELEASE_KEYSTORE_BASE64`、`LATCH_RELEASE_STORE_PASSWORD`、`LATCH_RELEASE_KEY_ALIAS`、`LATCH_RELEASE_KEY_PASSWORD`（可选 `LATCH_RELEASE_STORE_TYPE`）；内测渠道使用 `LATCH_INTERNAL_*` 对应 Secrets。旧签名迁移见 [`SIGNING_MIGRATION.md`](SIGNING_MIGRATION.md)

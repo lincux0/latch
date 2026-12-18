@@ -4,7 +4,7 @@
 
 ## 当前总览
 
-- **当前所处阶段**：`Step 34`（v1.2.9 发布中；主机健康标签同行、发送按钮缩小、导航胶囊突出、详情页状态图标化与设置开关恢复默认；F-Droid MR !62769 待 2027-06-15 后重提）
+- **当前所处阶段**：`Step 34`（v1.2.9 已发布；主机健康标签同行、发送按钮缩小、导航胶囊突出、详情页状态图标化与设置开关恢复默认；F-Droid MR !62769 待 2027-06-15 后重提）
 - **核心技术栈锁定**：Flutter `3.50.3` / Dart `3.14.3` / `flutter_rust_bridge 2.13.0` / `russh 0.66.1`（`ring` 后端）/ `tokio 1.54.2` / `vt100 0.18.1`
 - **环境红线提醒**：
   - 严禁执行 `flutter build apk` 或任何会拉起 Gradle 的命令（2 vCPU / 6GB 虚拟机保护）。
@@ -455,7 +455,9 @@
 - [x] **底部导航胶囊突出**：选中胶囊 `ShapeDecoration` 增加主题色细描边与柔和主题色投影，保持 56dp 高度及四边 6dp 边距。
 - [x] **详情页状态图标化**：`HostWorkspacePage` 右上角状态标签移除文字，仅保留 `StatusPulseDot`，通过 `Tooltip` 与语义标签保留状态说明（`workspace-connection-status`）。
 - [x] **设置开关恢复默认**：设置页与外观页全部 `CompactSwitchListTile` 改回标准 `SwitchListTile`，删除 `compact_switch_list_tile.dart`，测试改为断言默认比例。
-- [ ] **本地验证**：`flutter analyze --no-pub` 无问题、`flutter test --no-pub` 177 项全绿（更新详情页状态图标化、输入栏发送按钮 36dp 与开关恢复默认比例等测试断言，主机健康标签同行布局沿用既有断言）；`cargo test --manifest-path rust/Cargo.toml --locked` 87 项全绿、`cargo check --locked` 通过；同步更新 `docs/UI_SPEC.md` 与 `docs/ARCHITECTURE.md`。
+- [x] **本地验证**：`flutter analyze --no-pub` 无问题、`flutter test --no-pub` 177 项全绿（更新详情页状态图标化、输入栏发送按钮 36dp 与开关恢复默认比例等测试断言，主机健康标签同行布局沿用既有断言）；`cargo test --manifest-path rust/Cargo.toml --locked` 87 项全绿、`cargo check --locked` 通过；同步更新 `docs/UI_SPEC.md` 与 `docs/ARCHITECTURE.md`。
+- [x] **v1.2.9 正式发布**：`pubspec.yaml` 升级为 `1.2.9+1040`、`AppInfo` fallback 同步为 `1.2.9`（Commit `3c35490`）；Fastlane `1040` 中英文更新日志同步，F-Droid 配方版本同步为 `1.2.9/1040`、`commit` 指向完整 64 位发布提交 `3c3549082ad64e05632e58c9e572f1403e316111946185207881198107f2be17`；推送 `master` 触发 CI Run `50210518587` 全绿，解析 `1.2.9 (versionCode 1040)`、选择 `production` 渠道、`aapt`/`apksigner` 校验通过；Android 16 / API 36 模拟器烟雾测试通过；自动创建 Release `v1.2.9`，APK `24,869,300` 字节、SHA-256 `a8cdceb7fee3e91afb96f1609eb71b04b076a67095735001e7bf9aaad59c1fee`；Tag `v1.2.9` 指向 `3c35490`。
+- [x] **官网/R2 同步**：上传 v1.2.9 APK 与 `.sha256` 至 R2 并核对公网完整下载 SHA-256 与大小；本机 `/var/www/latchapp.top/downloads/` 同步备份；中英文官网切换 `?v=1.2.9` 与 AtomGit `/v1.2.9/` 链接；`website/version.json` 更新为 `1.2.9/1040` 并部署，公网返回 200 且内容校验一致。
 
 ---
 
@@ -535,6 +537,7 @@
 | Step 31 | 命令台 / 设置 / UI / 发布 | 命令台新增 Rust 流式 exec 与 `TerminalOutputBuffer` 清洗 ANSI/进度条序列；检查更新入口移至关于页；底部导航高度 80dp 且选中胶囊收窄为 80%；Agent 工作过程图标去背景；升级 `1.2.6+1037`（Commit `62ba174`，CI Run `50069567445`），APK `24,803,764` 字节、SHA-256 `b9617b43234926547e17b8fc4281544f871393b6d7095c22fea3ca7c36a10d4b`；同步 Release/R2/官网/`version.json`/AtomGit 镜像（删除旧附件） | 按用户反馈优化实时命令输出与界面细节并发布 1.2.6 |
 | Step 32 | 监控 / 主机 / UI / 发布 | 修复后台监控流超时中断（10s 超时、3 次失败阈值、3s 恢复探测、前台自动重订阅与保活 WakeLock 加固）；底部导航整体 64dp 扁平化且选中胶囊四边 6dp 等距；关于页检查更新行样式统一；开启主机地区后卡片左上角无背景国旗替代服务器图标并移除原地区标签；首页每 2 秒刷新最后 SSH 握手延迟并按阈值着色；升级 `1.2.7+1038`（Commit `89e8bc7`，CI Run `50078951230`），APK `24,803,460` 字节、SHA-256 `f57718b914bafe551a1faca6ce5e325cc7a7fdbdf039b647bf6fd7aaeff02880`；同步 Release/R2/官网/`version.json`/AtomGit 镜像（删除旧附件） | 修复后台监控中断并落实五项界面与主机信息优化，发布 1.2.7 |
 | Step 33 | 首页 / 主机 / 设置 / 发布 | 首页图标与连接图标统一 24dp + 链环图标；底部导航 56dp 且安全区上再上移 24dp；命令台/Agent 顶部 92dp 模糊渐隐；设置开关纵向 0.8；配色选中色点统一 8dp 并移除默认对勾阴影；长按排序主机并持久化；延迟阈值 2500/5000ms；主机健康标签与监控异常指标淡红卡片；升级 `1.2.8+1039`（Commit `bedaca8`，CI Run `50204290692`），APK `24,869,300` 字节、SHA-256 `89a1be71258ca46b8722bb5803f41de2850e82122b844fe53cb6474544d2ad85`；同步 Release/R2/官网/`version.json`/AtomGit 镜像（删除旧附件） | 落实九项 App 体验与主机状态优化并发布 1.2.8 |
+| Step 34 | 主机 / 输入区 / 导航 / 设置 / 发布 | 主机健康状态标签移入系统与延迟标签同一行；命令台与 Agent 输入框发送按钮 44→36dp；底部导航选中胶囊增加主题色描边与柔和投影；详情页右上角连接状态仅保留状态圆点图标与 Tooltip；设置与外观开关恢复系统默认 `SwitchListTile` 并删除 `CompactSwitchListTile`；升级 `1.2.9+1040`（Commit `3c35490`，CI Run `50210518587`），APK `24,869,300` 字节、SHA-256 `a8cdceb7fee3e91afb96f1609eb71b04b076a67095735001e7bf9aaad59c1fee`；同步 Release/R2/官网/`version.json` | 落实五项界面细节调整并发布 1.2.9 |
 | Step 28 | P1 审查修复（隐私 / 更新 / 监控 / 风控） | 主机地区查询改为默认关闭且过滤非公网 IP 并补齐隐私披露；应用内更新强制 64 位 SHA-256（后台线程校验、失败清理缓存重下与下载期禁止返回键关闭）；监控流断线重连后自动重建并支持手动重试；Rust 风控加固 `sed`/`perl`/`awk` 绕过检测（Rust 84/84、Flutter 150/150 全绿） | 修复独立代码审查识别的 4 项 P1 隐私、安全与可靠性缺陷 |
 | Step 29 | P2 修复与 4.3 工程安全硬化 | 修复 OpenCode Python 探测阻断 `opencode session list` 回退、监控内存详情进程按 CPU 截断、`SessionActor` 连接挂起阻塞断开与 `detach_agent` 无响应 PTY 残留、外部 PR 临时证书校验失败、Agent 审批按提示类型/菜单发送载荷；同步落实 SQLite `?mode=ro`、zstd 子进程回收、`tmux set-option` 清理、`cargo-ndk 4.1.2` 固定与 Release 防静默覆盖、`MainActivity` 捕获顺序与表单临时 `FLAG_SECURE`、`allowBackup="false"`、`HostCard.busy` 及删除主机清理 `AgentLastViewedStore`（Rust 86/86、Flutter 152/152 全绿） | 关闭审查报告全部 5 项 P2 与 4.3 非破坏性工程/安全硬化项 |
 

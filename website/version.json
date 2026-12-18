@@ -1,7 +1,7 @@
 {
-  "version": "1.2.8",
-  "versionCode": 1039,
-  "apkUrl": "https://dl.latchapp.top/downloads/app-release.apk?v=1.2.8",
-  "sha256": "89a1be71258ca46b8722bb5803f41de2850e82122b844fe53cb6474544d2ad85",
-  "notes": "优化首页图标与底部导航，命令台/Agent 内容区增加模糊过渡，开关与配色选中样式更精致；支持长按拖动排序 VPS；主机卡片新增健康状态标签并高亮异常监控卡片；连接延迟阈值调整为 ≤2500ms 绿色、2500-5000ms 灰色、>5000ms 橙色。"
+  "version": "1.2.9",
+  "versionCode": 1040,
+  "apkUrl": "https://dl.latchapp.top/downloads/app-release.apk?v=1.2.9",
+  "sha256": "a8cdceb7fee3e91afb96f1609eb71b04b076a67095735001e7bf9aaad59c1fee",
+  "notes": "主机健康状态标签移入与系统、延迟标签同一行；命令台与 Agent 输入框发送按钮缩小；底部导航选中胶囊更醒目；详情页右上角连接状态仅显示图标；设置开关恢复默认样式。"
 }
