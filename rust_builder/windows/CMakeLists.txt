@@ -9,7 +9,13 @@ set(PROJECT_NAME "latch_core")
 project(${PROJECT_NAME} LANGUAGES CXX)
 
 include("../cargokit/cmake/cargokit.cmake")
-apply_cargokit(${PROJECT_NAME} ../../../../../../rust latch_core "")
+if(NOT DEFINED LATCH_RUST_MANIFEST_DIR)
+  get_filename_component(LATCH_RUST_MANIFEST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../rust" ABSOLUTE)
+endif()
+get_filename_component(LATCH_RUST_MANIFEST_DIR "${LATCH_RUST_MANIFEST_DIR}" ABSOLUTE)
+file(RELATIVE_PATH LATCH_RUST_MANIFEST_RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "${LATCH_RUST_MANIFEST_DIR}")
+message(STATUS "Latch Rust manifest relative path: ${LATCH_RUST_MANIFEST_RELATIVE}")
+apply_cargokit(${PROJECT_NAME} "${LATCH_RUST_MANIFEST_RELATIVE}" latch_core "")
 
 # List of absolute paths to libraries that should be bundled with the plugin.
 # This list could contain prebuilt libraries, or libraries created by an
