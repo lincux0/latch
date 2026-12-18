@@ -1,0 +1,2 @@
+- Host health badge now sits in the same row as OS and latency tags; detail page connection status shows icon only.
+- Smaller send button on command deck and Agent input bars; selected bottom navigation pill stands out more; setting switches restored to default size.
