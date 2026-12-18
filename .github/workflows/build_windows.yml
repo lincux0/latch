@@ -3,6 +3,8 @@ name: Windows Desktop CI
 on:
   workflow_dispatch:
   push:
+    tags:
+      - 'windows-v*'
     paths:
       - 'windows_app/**'
       - 'lib/**'
@@ -115,6 +117,15 @@ jobs:
           "LATCH_WINDOWS_TIMESTAMP_URL=$timestamp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "mode=$mode" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Signing mode: $mode"
+
+      - name: Require production signing for Windows release tags
+        if: startsWith(github.ref, 'refs/tags/windows-v')
+        shell: pwsh
+        run: |
+          if ($env:LATCH_SIGN_MODE -ne 'production') {
+            throw "Windows release tag requires production signing secrets (WINDOWS_CERT_PFX_BASE64 and WINDOWS_CERT_PASSWORD); refusing test-ephemeral signature."
+          }
+          Write-Host "Production signing mode confirmed for $env:GITHUB_REF_NAME"
 
       - name: Resolve Windows app dependencies
         working-directory: windows_app
@@ -468,3 +479,59 @@ jobs:
           path: windows_app/build/artifact/
           if-no-files-found: warn
           retention-days: 14
+
+  publish-windows-release:
+    name: Publish independent Windows Release
+    needs: windows-build
+    if: startsWith(github.ref, 'refs/tags/windows-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed Windows build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: latch-windows-x64-build
+          path: release-artifacts
+
+      - name: Verify production signing and checksum
+        run: |
+          set -euo pipefail
+          ls -la release-artifacts
+          test -f release-artifacts/Latch-Setup-x64.exe
+          test -f release-artifacts/Latch-Setup-x64.exe.sha256
+          MODE="$(tr -d '\r\n' < release-artifacts/signing-mode.txt)"
+          echo "Signing mode: $MODE"
+          test "$MODE" = "production" || { echo "Refusing to publish non-production signed Windows build" >&2; exit 1; }
+          (cd release-artifacts && sha256sum -c Latch-Setup-x64.exe.sha256)
+          VERSION="${GITHUB_REF_NAME#windows-v}"
+          test -n "$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          SHA="$(cut -d' ' -f1 release-artifacts/Latch-Setup-x64.exe.sha256 | tr -d '\r\n')"
+          echo "INSTALLER_SHA256=$SHA" >> "$GITHUB_ENV"
+          SIZE="$(stat -c '%s' release-artifacts/Latch-Setup-x64.exe)"
+          echo "INSTALLER_SIZE=$SIZE" >> "$GITHUB_ENV"
+
+      - name: Create independent Windows GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<EOF
+          Latch Windows x64 v${VERSION} 正式版安装包（生产证书签名，Windows 10/11 x64）。
+
+          - 安装器：\`Latch-Setup-x64.exe\`（${INSTALLER_SIZE} 字节）
+          - SHA-256：\`${INSTALLER_SHA256}\`
+          - 官方更新清单：https://latchapp.top/windows.json
+          - 官网下载：https://latchapp.top/#windows
+
+          安装器在普通用户权限下安装到 \`%LOCALAPPDATA%\Programs\Latch\`，创建开始菜单与桌面快捷方式；卸载保留 Windows 受保护存储中的主机凭证与应用设置。
+          EOF
+          gh release create "$GITHUB_REF_NAME" \
+            release-artifacts/Latch-Setup-x64.exe \
+            release-artifacts/Latch-Setup-x64.exe.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Latch Windows x64 · v${VERSION}" \
+            --notes-file release-notes.md \
+            --verify-tag \
+            --latest=false
