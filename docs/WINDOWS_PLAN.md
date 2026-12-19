@@ -1,6 +1,6 @@
 # Latch Windows 版本开发方案
 
-> 状态：W0–W4 已完成（2026-12-18，W4 CI Run `50306121006`）；W5 Microsoft Store（MSIX）打包与 Store 渠道改造已完成（2026-12-19），待用户在 Partner Center 上传 MSIX、完成列表/年龄分级并提交认证；独立签名 Inno 安装器路线保留为未启用备选。Android 正式版基线 `1.2.9+1040` 不变。
+> 状态：W0–W4 已完成（2026-12-18，W4 CI Run `50306121006`）；W5 Microsoft Store（MSIX）打包与 Store 渠道改造已完成（2026-12-19），当前 `1.2.9.0` 提交正在 Store 认证；Windows 宽屏桌面布局改造已完成（2026-12-19，CI Run `50444548448`，待认证通过后随新版本发布）；独立签名 Inno 安装器路线保留为未启用备选。Android 正式版基线 `1.2.9+1040` 不变。
 >
 > 当前基线：`1.2.9+1040`（Android 正式版）。  
 > 本文定义范围、目录边界、技术路线、阶段门禁与验收标准；各阶段实测记录见对应阶段。
@@ -357,6 +357,15 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 - 包内 smoke 报告 `windows-store-smoke-report.json`：`ok=true`、`store_build=true`、`store_managed=true`、`store_managed_update_service=true`、`windows_update_service_configured=false`、`store_update_policy={configured:true, store_service:true, ok:true, fetch_latest_null:true, download_rejected:true, install_rejected:true}`、`native_bridge={packaged:true, package_full_name:zavier.LatchVPS_1.2.9.0_x64__213wbb7h06a2r, invalid_url_rejected:true}`、`rust.ok=true`、`secure_storage.all_ok=true`、`windows_hello.ok=true`、`credential_gate.ok=true`、`page_render.first_frame=true`。第二进程报告 `windows-store-persistence-report.json` 中 `credential_persistence={action:verify, ok:true, matches:true}`。
 - W4 回归产物继续生成（`Latch-Setup-x64.exe` 测试签名 12,813,944 字节、`windows-smoke-report.json`/`windows-installed-smoke-report.json`/`windows-credential-persistence-report.json` 均通过），仅作开发内测与 CI 证据；W4 非 Store 自动更新链路保持正常。
 - `windows_app` 40 项测试全绿；根工程 `flutter analyze --no-pub` 无问题、`flutter test --no-pub` 177 项全绿，Rust `cargo test --locked` 87 项全绿、`cargo check --locked` 通过。
+**Windows 宽屏桌面适配（认证等待期间，2026-12-19）**
+
+- **背景**：当前正在 Store 认证的 `1.2.9.0` 提交仍为窄屏移动布局；在等待认证期间完成 Windows 原生宽屏改造，不改动已提交包内容与版本号。
+- **布局策略**：根 `AppPlatformPolicy` 增加 `wideLayout`（默认 `false`，Android 保持原布局；Windows 非 Store/Store 策略均为 `true`）。仅当 `wideLayout=true` 且窗口逻辑宽度 `>= 960` 时启用桌面布局；窄窗口继续回退原移动端布局与全部既有 Key。
+- **桌面壳与页面**：新增 `lib/widgets/desktop_shell.dart`（`236dp` 侧栏、品牌区、导航项、标题/操作区）；主机页使用响应式 3/2/1 列主机卡片网格并支持长按拖拽重排；工作台去掉底部浮动导航，改为侧栏主机摘要 + 监控/命令台/Agent + 返回主机列表；监控按内容宽度切换 4/2 列；命令台快捷动作 4 列横排且输入栏最大 `1080dp`；Agent 内容/输入/审批按 `980dp` 居中；设置页双列（最大 `1120dp`），外观/关于最大 `920/760dp`。
+- **Win32 Runner**：`main.cpp` 默认请求 `1280×820` 逻辑客户区；`win32_window.cpp` 按当前显示器工作区收敛初始尺寸（含 56 逻辑像素边距），最小窗口调整为 `720×560`，`AdjustWindowRectExForDpi` 与 PerMonitorV2 DPI 处理保留。
+- **测试与 CI**：新增 `windows_app/test/windows_desktop_layout_test.dart` 4 项测试（策略开关、宽屏首页/设置/断点回退/拖拽排序、宽屏监控/命令台/Agent/审批、外观/关于）；`windows_app` 共 44 项测试全绿，根工程 `flutter analyze --no-pub` 无问题、177 项 Flutter 测试与 Rust 87 项测试保持全绿。Windows CI Run [`50444548448`](https://github.com/lincux0/latch/actions/runs/50444548448)（commit `3c38c07`）全绿：W4 回归、Store MSIX 构建/签名、WACK（总体 PASS）、包内 smoke 与跨进程持久化全部通过；Windows smoke 实测视口 `968×664`（`ok=true`，宽屏布局在 CI 工作区收敛后生效）。该 CI 产物包版本仍为 `1.2.9.0`，仅用于宽屏预览与验证，**不能**以同版本上传 Partner Center（与已提交 `1.2.9.0` 包全名冲突）。
+- **后续**：等待当前 Store 认证结果；通过后将 Store 包版本递增到末段为 `0` 且更高的版本（例如 `1.2.10.0` 或 `1.3.0.0`），同步更新 `APP_VERSION`/CI `Version`/产物文件名后重新构建上传更新包，并按需替换 Store 列表截图。
+
 - **待 Store 上架后完成的 W5 验收**：Partner Center 应用预订/包身份、MSIX 构建与认证签名、Store 审核通过、官网 Store 链接上线，并再次确认 Android `v1.2.9` Latest、官网 Android 下载、`version.json`、R2 与 AtomGit 镜像无变化。
 
 ## 7. 测试与验收清单

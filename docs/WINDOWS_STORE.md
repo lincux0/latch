@@ -82,3 +82,4 @@ CI 运行结果与产物摘要：
 - 更新版本时同步调整 `.github/workflows/build_windows.yml` 中的 `APP_VERSION` 与 Store `Version` / 产物文件名，以及 `windows_app/tool/build_msix.ps1` 默认 `Version`（脚本会拒绝末段非 `0` 的版本）。
 - 重新运行 Windows CI，确认 WACK、Store 渠道 smoke 与新版本 MSIX 全部通过，再上传 Partner Center 新提交。
 - 不部署公开 `windows.json` 或 R2 Windows 安装器，除非未来明确开启独立 exe 渠道并另做数据路径与签名设计。
+- **认证等待期间的宽屏改造**：当前认证中的 `1.2.9.0` 提交为窄屏移动布局；宽屏桌面布局已在等待期间完成（CI Run `50444548448`，提交 `3c38c07`），但该 CI 产物仍使用 `1.2.9.0`，仅用于本机预览/验证。**不要**用同版本 `1.2.9.0` 上传内容不同的新包，否则会因包全名冲突被 Partner Center/Store 拒绝。当前提交认证通过后，先将 Store 包版本递增为末段 `0` 的更高版本（例如 `1.2.10.0` 或 `1.3.0.0`），同步更新 `APP_VERSION`/CI `Version`/产物文件名，重新运行 CI 生成新 `.msixupload`，再上传更新提交；可在更新提交中一并替换 Store 列表截图为宽屏实机截图。
