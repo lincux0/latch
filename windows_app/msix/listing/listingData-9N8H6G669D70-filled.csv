@@ -1,0 +1,552 @@
+﻿Field,ID,Type (类型),default,zh,zh-hans,zh-hans-sg,zh-hans-cn,zh-sg,zh-cn
+Description,2,文本,"Latch VPS is a local-first Windows console for VPS operations and remote CLI agents. Use a direct SSH connection from one desktop workspace to monitor your server, run commands with risk-aware safeguards, and resume remote AI coding sessions — with no developer account or cloud relay.
+
+Features:
+• Live monitoring: real-time CPU/load, memory/swap, root disk, and network trends, plus process, listening port, and key service details.
+• Safer command deck: Rust-based lexical risk analysis distinguishes read-only, mutating, and high-risk commands. Read-only commands run directly, mutating commands require a light confirmation, and high-risk commands require slide-to-confirm or Windows Hello. Streaming output strips terminal control sequences, and failed results can be handed off to an Agent for analysis.
+• Remote CLI Agent console: works with OpenCode, Claude Code, Codex, and Antigravity sessions, with conversation view, work-process timeline, approvals, session resume, and reattach retry.
+• Host and credential protection: confirm the SHA-256 host fingerprint on first connection and block connections when a known fingerprint changes. Credentials are stored in Windows protected secure storage and require Windows Hello before retrieval; the Rust core zeroizes in-memory credentials on disconnect.
+• Desktop experience: Chinese UI, multiple color palettes and dark/light themes, resizable window, and high-DPI scaling. App updates are delivered automatically by Microsoft Store.
+• Local-first privacy: no developer account, no cloud backend, no analytics, ads, or crash-reporting SDK. Network access outside your SSH connection only happens when you explicitly enable the optional host-region lookup or open an external link.
+
+Requirements:
+A Linux VPS reachable over SSH with valid login credentials (password or private key). Agent sessions require tmux and the corresponding CLI on the remote host. Latch does not provide VPN, proxy, SSH server, or cloud hosting services.","Latch VPS 是一款本地优先的 Windows VPS 运维与远程 CLI Agent 控制台。通过一条直连 SSH 会话，在同一个桌面工作台中完成实时监控、安全命令执行与远程编程会话管理，无需开发者账号或云端中转。
+
+主要功能：
+• 实时性能监控：查看 CPU/负载、内存/Swap、根分区磁盘与网络吞吐的实时趋势，支持进程、监听端口与关键服务状态下钻。
+• 安全命令台：Rust 词法级风险分析区分只读、变更与高危命令；只读命令直接执行，变更命令轻确认，高危命令需要滑动确认或 Windows Hello 验证。命令输出流式展示并清理控制序列，失败结果可转交 Agent 分析。
+• 远程 CLI Agent 控制台：支持 OpenCode、Claude Code、Codex 与 Antigravity 会话，提供对话视图、工作过程时间线、审批操作、会话恢复与重试附着。
+• 主机与凭证保护：首次连接确认 SHA-256 主机指纹，已知指纹变化时阻断连接；主机凭证保存在 Windows 受保护的系统安全存储中，读取前通过 Windows Hello 验证，Rust 内核在断开连接时擦除内存凭证。
+• 桌面体验：支持中文界面、多套配色与深浅主题、可调整窗口尺寸及高 DPI 缩放；应用更新由 Microsoft Store 自动提供。
+• 本地优先与隐私：无开发者账号、无云端后端、无统计/广告/崩溃上报 SDK；仅在你主动开启“显示主机地区”时查询公网 IP 的国家/地区，或在你明确操作时访问外部链接。
+
+使用要求：
+需要一台可通过 SSH 访问的 Linux VPS，以及有效的登录凭证（密码或私钥）。Agent 会话需要远程主机安装 tmux 与对应的 CLI。Latch 不提供 VPN、代理、SSH 服务器或云端主机服务。","Latch VPS 是一款本地优先的 Windows VPS 运维与远程 CLI Agent 控制台。通过一条直连 SSH 会话，在同一个桌面工作台中完成实时监控、安全命令执行与远程编程会话管理，无需开发者账号或云端中转。
+
+主要功能：
+• 实时性能监控：查看 CPU/负载、内存/Swap、根分区磁盘与网络吞吐的实时趋势，支持进程、监听端口与关键服务状态下钻。
+• 安全命令台：Rust 词法级风险分析区分只读、变更与高危命令；只读命令直接执行，变更命令轻确认，高危命令需要滑动确认或 Windows Hello 验证。命令输出流式展示并清理控制序列，失败结果可转交 Agent 分析。
+• 远程 CLI Agent 控制台：支持 OpenCode、Claude Code、Codex 与 Antigravity 会话，提供对话视图、工作过程时间线、审批操作、会话恢复与重试附着。
+• 主机与凭证保护：首次连接确认 SHA-256 主机指纹，已知指纹变化时阻断连接；主机凭证保存在 Windows 受保护的系统安全存储中，读取前通过 Windows Hello 验证，Rust 内核在断开连接时擦除内存凭证。
+• 桌面体验：支持中文界面、多套配色与深浅主题、可调整窗口尺寸及高 DPI 缩放；应用更新由 Microsoft Store 自动提供。
+• 本地优先与隐私：无开发者账号、无云端后端、无统计/广告/崩溃上报 SDK；仅在你主动开启“显示主机地区”时查询公网 IP 的国家/地区，或在你明确操作时访问外部链接。
+
+使用要求：
+需要一台可通过 SSH 访问的 Linux VPS，以及有效的登录凭证（密码或私钥）。Agent 会话需要远程主机安装 tmux 与对应的 CLI。Latch 不提供 VPN、代理、SSH 服务器或云端主机服务。","Latch VPS 是一款本地优先的 Windows VPS 运维与远程 CLI Agent 控制台。通过一条直连 SSH 会话，在同一个桌面工作台中完成实时监控、安全命令执行与远程编程会话管理，无需开发者账号或云端中转。
+
+主要功能：
+• 实时性能监控：查看 CPU/负载、内存/Swap、根分区磁盘与网络吞吐的实时趋势，支持进程、监听端口与关键服务状态下钻。
+• 安全命令台：Rust 词法级风险分析区分只读、变更与高危命令；只读命令直接执行，变更命令轻确认，高危命令需要滑动确认或 Windows Hello 验证。命令输出流式展示并清理控制序列，失败结果可转交 Agent 分析。
+• 远程 CLI Agent 控制台：支持 OpenCode、Claude Code、Codex 与 Antigravity 会话，提供对话视图、工作过程时间线、审批操作、会话恢复与重试附着。
+• 主机与凭证保护：首次连接确认 SHA-256 主机指纹，已知指纹变化时阻断连接；主机凭证保存在 Windows 受保护的系统安全存储中，读取前通过 Windows Hello 验证，Rust 内核在断开连接时擦除内存凭证。
+• 桌面体验：支持中文界面、多套配色与深浅主题、可调整窗口尺寸及高 DPI 缩放；应用更新由 Microsoft Store 自动提供。
+• 本地优先与隐私：无开发者账号、无云端后端、无统计/广告/崩溃上报 SDK；仅在你主动开启“显示主机地区”时查询公网 IP 的国家/地区，或在你明确操作时访问外部链接。
+
+使用要求：
+需要一台可通过 SSH 访问的 Linux VPS，以及有效的登录凭证（密码或私钥）。Agent 会话需要远程主机安装 tmux 与对应的 CLI。Latch 不提供 VPN、代理、SSH 服务器或云端主机服务。","Latch VPS 是一款本地优先的 Windows VPS 运维与远程 CLI Agent 控制台。通过一条直连 SSH 会话，在同一个桌面工作台中完成实时监控、安全命令执行与远程编程会话管理，无需开发者账号或云端中转。
+
+主要功能：
+• 实时性能监控：查看 CPU/负载、内存/Swap、根分区磁盘与网络吞吐的实时趋势，支持进程、监听端口与关键服务状态下钻。
+• 安全命令台：Rust 词法级风险分析区分只读、变更与高危命令；只读命令直接执行，变更命令轻确认，高危命令需要滑动确认或 Windows Hello 验证。命令输出流式展示并清理控制序列，失败结果可转交 Agent 分析。
+• 远程 CLI Agent 控制台：支持 OpenCode、Claude Code、Codex 与 Antigravity 会话，提供对话视图、工作过程时间线、审批操作、会话恢复与重试附着。
+• 主机与凭证保护：首次连接确认 SHA-256 主机指纹，已知指纹变化时阻断连接；主机凭证保存在 Windows 受保护的系统安全存储中，读取前通过 Windows Hello 验证，Rust 内核在断开连接时擦除内存凭证。
+• 桌面体验：支持中文界面、多套配色与深浅主题、可调整窗口尺寸及高 DPI 缩放；应用更新由 Microsoft Store 自动提供。
+• 本地优先与隐私：无开发者账号、无云端后端、无统计/广告/崩溃上报 SDK；仅在你主动开启“显示主机地区”时查询公网 IP 的国家/地区，或在你明确操作时访问外部链接。
+
+使用要求：
+需要一台可通过 SSH 访问的 Linux VPS，以及有效的登录凭证（密码或私钥）。Agent 会话需要远程主机安装 tmux 与对应的 CLI。Latch 不提供 VPN、代理、SSH 服务器或云端主机服务。","Latch VPS 是一款本地优先的 Windows VPS 运维与远程 CLI Agent 控制台。通过一条直连 SSH 会话，在同一个桌面工作台中完成实时监控、安全命令执行与远程编程会话管理，无需开发者账号或云端中转。
+
+主要功能：
+• 实时性能监控：查看 CPU/负载、内存/Swap、根分区磁盘与网络吞吐的实时趋势，支持进程、监听端口与关键服务状态下钻。
+• 安全命令台：Rust 词法级风险分析区分只读、变更与高危命令；只读命令直接执行，变更命令轻确认，高危命令需要滑动确认或 Windows Hello 验证。命令输出流式展示并清理控制序列，失败结果可转交 Agent 分析。
+• 远程 CLI Agent 控制台：支持 OpenCode、Claude Code、Codex 与 Antigravity 会话，提供对话视图、工作过程时间线、审批操作、会话恢复与重试附着。
+• 主机与凭证保护：首次连接确认 SHA-256 主机指纹，已知指纹变化时阻断连接；主机凭证保存在 Windows 受保护的系统安全存储中，读取前通过 Windows Hello 验证，Rust 内核在断开连接时擦除内存凭证。
+• 桌面体验：支持中文界面、多套配色与深浅主题、可调整窗口尺寸及高 DPI 缩放；应用更新由 Microsoft Store 自动提供。
+• 本地优先与隐私：无开发者账号、无云端后端、无统计/广告/崩溃上报 SDK；仅在你主动开启“显示主机地区”时查询公网 IP 的国家/地区，或在你明确操作时访问外部链接。
+
+使用要求：
+需要一台可通过 SSH 访问的 Linux VPS，以及有效的登录凭证（密码或私钥）。Agent 会话需要远程主机安装 tmux 与对应的 CLI。Latch 不提供 VPN、代理、SSH 服务器或云端主机服务。","Latch VPS 是一款本地优先的 Windows VPS 运维与远程 CLI Agent 控制台。通过一条直连 SSH 会话，在同一个桌面工作台中完成实时监控、安全命令执行与远程编程会话管理，无需开发者账号或云端中转。
+
+主要功能：
+• 实时性能监控：查看 CPU/负载、内存/Swap、根分区磁盘与网络吞吐的实时趋势，支持进程、监听端口与关键服务状态下钻。
+• 安全命令台：Rust 词法级风险分析区分只读、变更与高危命令；只读命令直接执行，变更命令轻确认，高危命令需要滑动确认或 Windows Hello 验证。命令输出流式展示并清理控制序列，失败结果可转交 Agent 分析。
+• 远程 CLI Agent 控制台：支持 OpenCode、Claude Code、Codex 与 Antigravity 会话，提供对话视图、工作过程时间线、审批操作、会话恢复与重试附着。
+• 主机与凭证保护：首次连接确认 SHA-256 主机指纹，已知指纹变化时阻断连接；主机凭证保存在 Windows 受保护的系统安全存储中，读取前通过 Windows Hello 验证，Rust 内核在断开连接时擦除内存凭证。
+• 桌面体验：支持中文界面、多套配色与深浅主题、可调整窗口尺寸及高 DPI 缩放；应用更新由 Microsoft Store 自动提供。
+• 本地优先与隐私：无开发者账号、无云端后端、无统计/广告/崩溃上报 SDK；仅在你主动开启“显示主机地区”时查询公网 IP 的国家/地区，或在你明确操作时访问外部链接。
+
+使用要求：
+需要一台可通过 SSH 访问的 Linux VPS，以及有效的登录凭证（密码或私钥）。Agent 会话需要远程主机安装 tmux 与对应的 CLI。Latch 不提供 VPN、代理、SSH 服务器或云端主机服务。"
+ReleaseNotes,3,文本,"First Windows Microsoft Store release:
+• New Windows x64 desktop app with live monitoring, a risk-aware command deck, and remote CLI Agent sessions.
+• Credentials use Windows protected storage and Windows Hello verification.
+• App updates are managed automatically by Microsoft Store.","首个 Windows Microsoft Store 版本：
+• 新增 Windows x64 桌面应用，支持实时监控、安全命令台与远程 CLI Agent 会话。
+• 凭证使用 Windows 受保护存储与 Windows Hello 验证。
+• 应用更新由 Microsoft Store 自动管理。","首个 Windows Microsoft Store 版本：
+• 新增 Windows x64 桌面应用，支持实时监控、安全命令台与远程 CLI Agent 会话。
+• 凭证使用 Windows 受保护存储与 Windows Hello 验证。
+• 应用更新由 Microsoft Store 自动管理。","首个 Windows Microsoft Store 版本：
+• 新增 Windows x64 桌面应用，支持实时监控、安全命令台与远程 CLI Agent 会话。
+• 凭证使用 Windows 受保护存储与 Windows Hello 验证。
+• 应用更新由 Microsoft Store 自动管理。","首个 Windows Microsoft Store 版本：
+• 新增 Windows x64 桌面应用，支持实时监控、安全命令台与远程 CLI Agent 会话。
+• 凭证使用 Windows 受保护存储与 Windows Hello 验证。
+• 应用更新由 Microsoft Store 自动管理。","首个 Windows Microsoft Store 版本：
+• 新增 Windows x64 桌面应用，支持实时监控、安全命令台与远程 CLI Agent 会话。
+• 凭证使用 Windows 受保护存储与 Windows Hello 验证。
+• 应用更新由 Microsoft Store 自动管理。","首个 Windows Microsoft Store 版本：
+• 新增 Windows x64 桌面应用，支持实时监控、安全命令台与远程 CLI Agent 会话。
+• 凭证使用 Windows 受保护存储与 Windows Hello 验证。
+• 应用更新由 Microsoft Store 自动管理。"
+Title,4,文本,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS
+ShortTitle,5,文本,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS
+SortTitle,6,文本,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS
+VoiceTitle,7,文本,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS,Latch VPS
+ShortDescription,8,文本,"Manage Linux VPS over SSH with live monitoring, a risk-aware command deck, Windows Hello credential protection, and remote CLI Agent sessions.",通过 SSH 管理 Linux VPS：实时监控、安全命令台、Windows Hello 凭证保护与远程 CLI Agent 会话。,通过 SSH 管理 Linux VPS：实时监控、安全命令台、Windows Hello 凭证保护与远程 CLI Agent 会话。,通过 SSH 管理 Linux VPS：实时监控、安全命令台、Windows Hello 凭证保护与远程 CLI Agent 会话。,通过 SSH 管理 Linux VPS：实时监控、安全命令台、Windows Hello 凭证保护与远程 CLI Agent 会话。,通过 SSH 管理 Linux VPS：实时监控、安全命令台、Windows Hello 凭证保护与远程 CLI Agent 会话。,通过 SSH 管理 Linux VPS：实时监控、安全命令台、Windows Hello 凭证保护与远程 CLI Agent 会话。
+DevStudio,9,文本,zavier,zavier,zavier,zavier,zavier,zavier,zavier
+CopyrightTrademarkInformation,12,文本,© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier)
+AdditionalLicenseTerms,13,文本,This app is released under the Apache License 2.0. See https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE
+DesktopScreenshot1,100,相对路径(或指向合作伙伴中心文件的 URL),DesktopScreenshot1.png,DesktopScreenshot1.png,DesktopScreenshot1.png,DesktopScreenshot1.png,DesktopScreenshot1.png,DesktopScreenshot1.png,DesktopScreenshot1.png
+DesktopScreenshot2,101,相对路径(或指向合作伙伴中心文件的 URL),DesktopScreenshot2.png,DesktopScreenshot2.png,DesktopScreenshot2.png,DesktopScreenshot2.png,DesktopScreenshot2.png,DesktopScreenshot2.png,DesktopScreenshot2.png
+DesktopScreenshot3,102,相对路径(或指向合作伙伴中心文件的 URL),DesktopScreenshot3.png,DesktopScreenshot3.png,DesktopScreenshot3.png,DesktopScreenshot3.png,DesktopScreenshot3.png,DesktopScreenshot3.png,DesktopScreenshot3.png
+DesktopScreenshot4,103,相对路径(或指向合作伙伴中心文件的 URL),DesktopScreenshot4.png,DesktopScreenshot4.png,DesktopScreenshot4.png,DesktopScreenshot4.png,DesktopScreenshot4.png,DesktopScreenshot4.png,DesktopScreenshot4.png
+DesktopScreenshot5,104,相对路径(或指向合作伙伴中心文件的 URL),DesktopScreenshot5.png,DesktopScreenshot5.png,DesktopScreenshot5.png,DesktopScreenshot5.png,DesktopScreenshot5.png,DesktopScreenshot5.png,DesktopScreenshot5.png
+DesktopScreenshot6,105,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot7,106,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot8,107,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot9,108,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot10,109,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot11,110,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot12,111,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot13,112,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot14,113,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot15,114,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot16,115,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot17,116,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot18,117,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot19,118,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot20,119,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot21,120,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot22,121,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot23,122,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot24,123,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot25,124,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot26,125,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot27,126,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot28,127,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot29,128,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot30,129,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshotCaption1,150,文本,Online VPS hosts with SSH handshake latency,多台 VPS 在线状态与 SSH 握手延迟,多台 VPS 在线状态与 SSH 握手延迟,多台 VPS 在线状态与 SSH 握手延迟,多台 VPS 在线状态与 SSH 握手延迟,多台 VPS 在线状态与 SSH 握手延迟,多台 VPS 在线状态与 SSH 握手延迟
+DesktopScreenshotCaption2,151,文本,Live monitoring dashboard and key services,实时监控仪表盘与关键服务,实时监控仪表盘与关键服务,实时监控仪表盘与关键服务,实时监控仪表盘与关键服务,实时监控仪表盘与关键服务,实时监控仪表盘与关键服务
+DesktopScreenshotCaption3,152,文本,Risk-aware command deck and command output,安全命令台与命令输出,安全命令台与命令输出,安全命令台与命令输出,安全命令台与命令输出,安全命令台与命令输出,安全命令台与命令输出
+DesktopScreenshotCaption4,153,文本,Remote CLI Agent conversations and work timeline,远程 CLI Agent 会话与工作过程,远程 CLI Agent 会话与工作过程,远程 CLI Agent 会话与工作过程,远程 CLI Agent 会话与工作过程,远程 CLI Agent 会话与工作过程,远程 CLI Agent 会话与工作过程
+DesktopScreenshotCaption5,154,文本,Real-time metric trends and server details,实时指标趋势与服务器详情,实时指标趋势与服务器详情,实时指标趋势与服务器详情,实时指标趋势与服务器详情,实时指标趋势与服务器详情,实时指标趋势与服务器详情
+DesktopScreenshotCaption6,155,文本,,,,,,,
+DesktopScreenshotCaption7,156,文本,,,,,,,
+DesktopScreenshotCaption8,157,文本,,,,,,,
+DesktopScreenshotCaption9,158,文本,,,,,,,
+DesktopScreenshotCaption10,159,文本,,,,,,,
+DesktopScreenshotCaption11,160,文本,,,,,,,
+DesktopScreenshotCaption12,161,文本,,,,,,,
+DesktopScreenshotCaption13,162,文本,,,,,,,
+DesktopScreenshotCaption14,163,文本,,,,,,,
+DesktopScreenshotCaption15,164,文本,,,,,,,
+DesktopScreenshotCaption16,165,文本,,,,,,,
+DesktopScreenshotCaption17,166,文本,,,,,,,
+DesktopScreenshotCaption18,167,文本,,,,,,,
+DesktopScreenshotCaption19,168,文本,,,,,,,
+DesktopScreenshotCaption20,169,文本,,,,,,,
+DesktopScreenshotCaption21,170,文本,,,,,,,
+DesktopScreenshotCaption22,171,文本,,,,,,,
+DesktopScreenshotCaption23,172,文本,,,,,,,
+DesktopScreenshotCaption24,173,文本,,,,,,,
+DesktopScreenshotCaption25,174,文本,,,,,,,
+DesktopScreenshotCaption26,175,文本,,,,,,,
+DesktopScreenshotCaption27,176,文本,,,,,,,
+DesktopScreenshotCaption28,177,文本,,,,,,,
+DesktopScreenshotCaption29,178,文本,,,,,,,
+DesktopScreenshotCaption30,179,文本,,,,,,,
+MobileScreenshot1,200,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot2,201,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot3,202,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot4,203,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot5,204,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot6,205,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot7,206,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot8,207,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot9,208,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot10,209,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot11,210,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot12,211,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot13,212,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot14,213,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot15,214,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot16,215,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot17,216,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot18,217,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot19,218,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot20,219,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot21,220,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot22,221,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot23,222,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot24,223,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot25,224,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot26,225,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot27,226,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot28,227,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot29,228,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshot30,229,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+MobileScreenshotCaption1,250,文本,,,,,,,
+MobileScreenshotCaption2,251,文本,,,,,,,
+MobileScreenshotCaption3,252,文本,,,,,,,
+MobileScreenshotCaption4,253,文本,,,,,,,
+MobileScreenshotCaption5,254,文本,,,,,,,
+MobileScreenshotCaption6,255,文本,,,,,,,
+MobileScreenshotCaption7,256,文本,,,,,,,
+MobileScreenshotCaption8,257,文本,,,,,,,
+MobileScreenshotCaption9,258,文本,,,,,,,
+MobileScreenshotCaption10,259,文本,,,,,,,
+MobileScreenshotCaption11,260,文本,,,,,,,
+MobileScreenshotCaption12,261,文本,,,,,,,
+MobileScreenshotCaption13,262,文本,,,,,,,
+MobileScreenshotCaption14,263,文本,,,,,,,
+MobileScreenshotCaption15,264,文本,,,,,,,
+MobileScreenshotCaption16,265,文本,,,,,,,
+MobileScreenshotCaption17,266,文本,,,,,,,
+MobileScreenshotCaption18,267,文本,,,,,,,
+MobileScreenshotCaption19,268,文本,,,,,,,
+MobileScreenshotCaption20,269,文本,,,,,,,
+MobileScreenshotCaption21,270,文本,,,,,,,
+MobileScreenshotCaption22,271,文本,,,,,,,
+MobileScreenshotCaption23,272,文本,,,,,,,
+MobileScreenshotCaption24,273,文本,,,,,,,
+MobileScreenshotCaption25,274,文本,,,,,,,
+MobileScreenshotCaption26,275,文本,,,,,,,
+MobileScreenshotCaption27,276,文本,,,,,,,
+MobileScreenshotCaption28,277,文本,,,,,,,
+MobileScreenshotCaption29,278,文本,,,,,,,
+MobileScreenshotCaption30,279,文本,,,,,,,
+XboxScreenshot1,300,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot2,301,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot3,302,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot4,303,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot5,304,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot6,305,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot7,306,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot8,307,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot9,308,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot10,309,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot11,310,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot12,311,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot13,312,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot14,313,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot15,314,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot16,315,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot17,316,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot18,317,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot19,318,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot20,319,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot21,320,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot22,321,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot23,322,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot24,323,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot25,324,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot26,325,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot27,326,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot28,327,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot29,328,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshot30,329,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxScreenshotCaption1,350,文本,,,,,,,
+XboxScreenshotCaption2,351,文本,,,,,,,
+XboxScreenshotCaption3,352,文本,,,,,,,
+XboxScreenshotCaption4,353,文本,,,,,,,
+XboxScreenshotCaption5,354,文本,,,,,,,
+XboxScreenshotCaption6,355,文本,,,,,,,
+XboxScreenshotCaption7,356,文本,,,,,,,
+XboxScreenshotCaption8,357,文本,,,,,,,
+XboxScreenshotCaption9,358,文本,,,,,,,
+XboxScreenshotCaption10,359,文本,,,,,,,
+XboxScreenshotCaption11,360,文本,,,,,,,
+XboxScreenshotCaption12,361,文本,,,,,,,
+XboxScreenshotCaption13,362,文本,,,,,,,
+XboxScreenshotCaption14,363,文本,,,,,,,
+XboxScreenshotCaption15,364,文本,,,,,,,
+XboxScreenshotCaption16,365,文本,,,,,,,
+XboxScreenshotCaption17,366,文本,,,,,,,
+XboxScreenshotCaption18,367,文本,,,,,,,
+XboxScreenshotCaption19,368,文本,,,,,,,
+XboxScreenshotCaption20,369,文本,,,,,,,
+XboxScreenshotCaption21,370,文本,,,,,,,
+XboxScreenshotCaption22,371,文本,,,,,,,
+XboxScreenshotCaption23,372,文本,,,,,,,
+XboxScreenshotCaption24,373,文本,,,,,,,
+XboxScreenshotCaption25,374,文本,,,,,,,
+XboxScreenshotCaption26,375,文本,,,,,,,
+XboxScreenshotCaption27,376,文本,,,,,,,
+XboxScreenshotCaption28,377,文本,,,,,,,
+XboxScreenshotCaption29,378,文本,,,,,,,
+XboxScreenshotCaption30,379,文本,,,,,,,
+HolographicScreenshot1,400,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot2,401,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot3,402,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot4,403,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot5,404,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot6,405,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot7,406,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot8,407,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot9,408,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot10,409,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot11,410,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot12,411,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot13,412,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot14,413,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot15,414,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot16,415,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot17,416,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot18,417,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot19,418,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot20,419,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot21,420,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot22,421,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot23,422,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot24,423,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot25,424,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot26,425,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot27,426,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot28,427,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot29,428,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshot30,429,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+HolographicScreenshotCaption1,450,文本,,,,,,,
+HolographicScreenshotCaption2,451,文本,,,,,,,
+HolographicScreenshotCaption3,452,文本,,,,,,,
+HolographicScreenshotCaption4,453,文本,,,,,,,
+HolographicScreenshotCaption5,454,文本,,,,,,,
+HolographicScreenshotCaption6,455,文本,,,,,,,
+HolographicScreenshotCaption7,456,文本,,,,,,,
+HolographicScreenshotCaption8,457,文本,,,,,,,
+HolographicScreenshotCaption9,458,文本,,,,,,,
+HolographicScreenshotCaption10,459,文本,,,,,,,
+HolographicScreenshotCaption11,460,文本,,,,,,,
+HolographicScreenshotCaption12,461,文本,,,,,,,
+HolographicScreenshotCaption13,462,文本,,,,,,,
+HolographicScreenshotCaption14,463,文本,,,,,,,
+HolographicScreenshotCaption15,464,文本,,,,,,,
+HolographicScreenshotCaption16,465,文本,,,,,,,
+HolographicScreenshotCaption17,466,文本,,,,,,,
+HolographicScreenshotCaption18,467,文本,,,,,,,
+HolographicScreenshotCaption19,468,文本,,,,,,,
+HolographicScreenshotCaption20,469,文本,,,,,,,
+HolographicScreenshotCaption21,470,文本,,,,,,,
+HolographicScreenshotCaption22,471,文本,,,,,,,
+HolographicScreenshotCaption23,472,文本,,,,,,,
+HolographicScreenshotCaption24,473,文本,,,,,,,
+HolographicScreenshotCaption25,474,文本,,,,,,,
+HolographicScreenshotCaption26,475,文本,,,,,,,
+HolographicScreenshotCaption27,476,文本,,,,,,,
+HolographicScreenshotCaption28,477,文本,,,,,,,
+HolographicScreenshotCaption29,478,文本,,,,,,,
+HolographicScreenshotCaption30,479,文本,,,,,,,
+SurfaceHubScreenshot11,510,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot12,511,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot13,512,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot14,513,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot15,514,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot16,515,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot17,516,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot18,517,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot19,518,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot20,519,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot21,520,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot22,521,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot23,522,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot24,523,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot25,524,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot26,525,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot27,526,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot28,527,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot29,528,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshot30,529,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+SurfaceHubScreenshotCaption11,560,文本,,,,,,,
+SurfaceHubScreenshotCaption12,561,文本,,,,,,,
+SurfaceHubScreenshotCaption13,562,文本,,,,,,,
+SurfaceHubScreenshotCaption14,563,文本,,,,,,,
+SurfaceHubScreenshotCaption15,564,文本,,,,,,,
+SurfaceHubScreenshotCaption16,565,文本,,,,,,,
+SurfaceHubScreenshotCaption17,566,文本,,,,,,,
+SurfaceHubScreenshotCaption18,567,文本,,,,,,,
+SurfaceHubScreenshotCaption19,568,文本,,,,,,,
+SurfaceHubScreenshotCaption20,569,文本,,,,,,,
+SurfaceHubScreenshotCaption21,570,文本,,,,,,,
+SurfaceHubScreenshotCaption22,571,文本,,,,,,,
+SurfaceHubScreenshotCaption23,572,文本,,,,,,,
+SurfaceHubScreenshotCaption24,573,文本,,,,,,,
+SurfaceHubScreenshotCaption25,574,文本,,,,,,,
+SurfaceHubScreenshotCaption26,575,文本,,,,,,,
+SurfaceHubScreenshotCaption27,576,文本,,,,,,,
+SurfaceHubScreenshotCaption28,577,文本,,,,,,,
+SurfaceHubScreenshotCaption29,578,文本,,,,,,,
+SurfaceHubScreenshotCaption30,579,文本,,,,,,,
+StoreLogo720x1080,600,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+StoreLogo1080x1080,601,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+StoreLogo300x300,602,相对路径(或指向合作伙伴中心文件的 URL),StoreLogo300x300.png,StoreLogo300x300.png,StoreLogo300x300.png,StoreLogo300x300.png,StoreLogo300x300.png,StoreLogo300x300.png,StoreLogo300x300.png
+OverrideLogosForWin10,603,True/False,False,False,False,False,False,False,False
+StoreLogoOverride150x150,604,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+StoreLogoOverride71x71,605,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+PromoImage1920x1080,606,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+PromoImage2400x1200,607,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxBrandedKeyArt584x800,608,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxTitledHero1920x1080,609,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+XboxFeaturedPromo1080x1080,610,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+OptionalPromo358x358,611,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+OptionalPromo1000x800,612,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+OptionalPromo414x180,613,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Feature1,700,文本,"Live CPU, memory, disk, and network monitoring",实时监控 CPU、内存、磁盘与网络,实时监控 CPU、内存、磁盘与网络,实时监控 CPU、内存、磁盘与网络,实时监控 CPU、内存、磁盘与网络,实时监控 CPU、内存、磁盘与网络,实时监控 CPU、内存、磁盘与网络
+Feature2,701,文本,Rust-based command risk analysis with tiered confirmations,Rust 词法级命令风险分析与分级确认,Rust 词法级命令风险分析与分级确认,Rust 词法级命令风险分析与分级确认,Rust 词法级命令风险分析与分级确认,Rust 词法级命令风险分析与分级确认,Rust 词法级命令风险分析与分级确认
+Feature3,702,文本,Slide-to-confirm or Windows Hello for high-risk commands,高危命令滑动确认或 Windows Hello 放行,高危命令滑动确认或 Windows Hello 放行,高危命令滑动确认或 Windows Hello 放行,高危命令滑动确认或 Windows Hello 放行,高危命令滑动确认或 Windows Hello 放行,高危命令滑动确认或 Windows Hello 放行
+Feature4,703,文本,"Works with OpenCode, Claude Code, Codex, and Antigravity",支持 OpenCode、Claude Code、Codex、Antigravity,支持 OpenCode、Claude Code、Codex、Antigravity,支持 OpenCode、Claude Code、Codex、Antigravity,支持 OpenCode、Claude Code、Codex、Antigravity,支持 OpenCode、Claude Code、Codex、Antigravity,支持 OpenCode、Claude Code、Codex、Antigravity
+Feature5,704,文本,"Session resume, work timeline, and approval handling",会话恢复、工作过程时间线与审批,会话恢复、工作过程时间线与审批,会话恢复、工作过程时间线与审批,会话恢复、工作过程时间线与审批,会话恢复、工作过程时间线与审批,会话恢复、工作过程时间线与审批
+Feature6,705,文本,Windows protected storage and SHA-256 host key checks,Windows 受保护存储与 SHA-256 主机指纹校验,Windows 受保护存储与 SHA-256 主机指纹校验,Windows 受保护存储与 SHA-256 主机指纹校验,Windows 受保护存储与 SHA-256 主机指纹校验,Windows 受保护存储与 SHA-256 主机指纹校验,Windows 受保护存储与 SHA-256 主机指纹校验
+Feature7,706,文本,"Light and dark themes, multiple palettes, high-DPI support",浅色/深色主题、多套配色与高 DPI 缩放,浅色/深色主题、多套配色与高 DPI 缩放,浅色/深色主题、多套配色与高 DPI 缩放,浅色/深色主题、多套配色与高 DPI 缩放,浅色/深色主题、多套配色与高 DPI 缩放,浅色/深色主题、多套配色与高 DPI 缩放
+Feature8,707,文本,"No account, no cloud backend, no telemetry SDK",无账号、无云端后端、无遥测 SDK,无账号、无云端后端、无遥测 SDK,无账号、无云端后端、无遥测 SDK,无账号、无云端后端、无遥测 SDK,无账号、无云端后端、无遥测 SDK,无账号、无云端后端、无遥测 SDK
+Feature9,708,文本,Automatic updates delivered by Microsoft Store,由 Microsoft Store 自动提供应用更新,由 Microsoft Store 自动提供应用更新,由 Microsoft Store 自动提供应用更新,由 Microsoft Store 自动提供应用更新,由 Microsoft Store 自动提供应用更新,由 Microsoft Store 自动提供应用更新
+Feature10,709,文本,Direct SSH connection; no server agent required,直连 SSH，无需在 VPS 安装服务端,直连 SSH，无需在 VPS 安装服务端,直连 SSH，无需在 VPS 安装服务端,直连 SSH，无需在 VPS 安装服务端,直连 SSH，无需在 VPS 安装服务端,直连 SSH，无需在 VPS 安装服务端
+Feature11,710,文本,,,,,,,
+Feature12,711,文本,,,,,,,
+Feature13,712,文本,,,,,,,
+Feature14,713,文本,,,,,,,
+Feature15,714,文本,,,,,,,
+Feature16,715,文本,,,,,,,
+Feature17,716,文本,,,,,,,
+Feature18,717,文本,,,,,,,
+Feature19,718,文本,,,,,,,
+Feature20,719,文本,,,,,,,
+MinimumHardwareReq1,800,文本,,,,,,,
+MinimumHardwareReq2,801,文本,,,,,,,
+MinimumHardwareReq3,802,文本,,,,,,,
+MinimumHardwareReq4,803,文本,,,,,,,
+MinimumHardwareReq5,804,文本,,,,,,,
+MinimumHardwareReq6,805,文本,,,,,,,
+MinimumHardwareReq7,806,文本,,,,,,,
+MinimumHardwareReq8,807,文本,,,,,,,
+MinimumHardwareReq9,808,文本,,,,,,,
+MinimumHardwareReq10,809,文本,,,,,,,
+MinimumHardwareReq11,810,文本,,,,,,,
+RecommendedHardwareReq1,850,文本,,,,,,,
+RecommendedHardwareReq2,851,文本,,,,,,,
+RecommendedHardwareReq3,852,文本,,,,,,,
+RecommendedHardwareReq4,853,文本,,,,,,,
+RecommendedHardwareReq5,854,文本,,,,,,,
+RecommendedHardwareReq6,855,文本,,,,,,,
+RecommendedHardwareReq7,856,文本,,,,,,,
+RecommendedHardwareReq8,857,文本,,,,,,,
+RecommendedHardwareReq9,858,文本,,,,,,,
+RecommendedHardwareReq10,859,文本,,,,,,,
+RecommendedHardwareReq11,860,文本,,,,,,,
+SearchTerm1,900,文本,VPS,VPS,VPS,VPS,VPS,VPS,VPS
+SearchTerm2,901,文本,SSH client,SSH 客户端,SSH 客户端,SSH 客户端,SSH 客户端,SSH 客户端,SSH 客户端
+SearchTerm3,902,文本,server monitor,服务器监控,服务器监控,服务器监控,服务器监控,服务器监控,服务器监控
+SearchTerm4,903,文本,remote terminal,远程终端,远程终端,远程终端,远程终端,远程终端,远程终端
+SearchTerm5,904,文本,CLI agent,CLI Agent,CLI Agent,CLI Agent,CLI Agent,CLI Agent,CLI Agent
+SearchTerm6,905,文本,Linux operations,Linux 运维,Linux 运维,Linux 运维,Linux 运维,Linux 运维,Linux 运维
+SearchTerm7,906,文本,DevOps,DevOps,DevOps,DevOps,DevOps,DevOps,DevOps
+TrailerToPlayAtTopOfListing,999,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer1,1000,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer2,1001,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer3,1002,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer4,1003,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer5,1004,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer6,1005,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer7,1006,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer8,1007,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer9,1008,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer10,1009,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer11,1010,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer12,1011,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer13,1012,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer14,1013,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+Trailer15,1014,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerTitle1,1020,文本,,,,,,,
+TrailerTitle2,1021,文本,,,,,,,
+TrailerTitle3,1022,文本,,,,,,,
+TrailerTitle4,1023,文本,,,,,,,
+TrailerTitle5,1024,文本,,,,,,,
+TrailerTitle6,1025,文本,,,,,,,
+TrailerTitle7,1026,文本,,,,,,,
+TrailerTitle8,1027,文本,,,,,,,
+TrailerTitle9,1028,文本,,,,,,,
+TrailerTitle10,1029,文本,,,,,,,
+TrailerTitle11,1030,文本,,,,,,,
+TrailerTitle12,1031,文本,,,,,,,
+TrailerTitle13,1032,文本,,,,,,,
+TrailerTitle14,1033,文本,,,,,,,
+TrailerTitle15,1034,文本,,,,,,,
+TrailerThumbnail1,1040,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail2,1041,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail3,1042,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail4,1043,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail5,1044,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail6,1045,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail7,1046,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail8,1047,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail9,1048,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail10,1049,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail11,1050,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail12,1051,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail13,1052,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail14,1053,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerThumbnail15,1054,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption1,1055,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption2,1056,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption3,1057,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption4,1058,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption5,1059,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption6,1060,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption7,1061,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption8,1062,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption9,1063,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption10,1064,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption11,1065,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption12,1066,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption13,1067,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption14,1068,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerClosedCaption15,1069,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription1,1070,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription2,1071,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription3,1072,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription4,1073,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription5,1074,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription6,1075,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription7,1076,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription8,1077,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription9,1078,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription10,1079,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription11,1080,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription12,1081,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription13,1082,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription14,1083,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+TrailerAudioDescription15,1084,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
+,,,,,,,,,
