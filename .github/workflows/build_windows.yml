@@ -471,7 +471,211 @@ jobs:
           - Smoke, auto-update, install/upgrade/uninstall checks: passed
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
-      - name: Upload Windows W4 build artifacts
+      - name: Build Windows Store release (self-update disabled)
+        working-directory: windows_app
+        run: flutter build windows --release --dart-define=APP_VERSION=1.2.9.1 --dart-define=LATCH_STORE_BUILD=true
+
+      - name: Prepare Store MSIX test signing certificate
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'latch-msix-test.pfx'
+          $password = 'latch-msix-test-cert'
+          $rootCer = Join-Path $env:RUNNER_TEMP 'latch-msix-test-root.cer'
+          $leafCer = Join-Path $env:RUNNER_TEMP 'latch-msix-test-leaf.cer'
+          python windows_app/tool/create_test_cert.py --pfx $pfx --password $password --root-cert $rootCer --leaf-cert $leafCer --leaf-cn '880C5A09-57F8-4A18-8304-003AE41070AD'
+          if ($LASTEXITCODE -ne 0) { throw "create_test_cert.py failed with exit code $LASTEXITCODE" }
+          & certutil.exe -addstore -f Root $rootCer | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust MSIX test root ($LASTEXITCODE)" }
+          & certutil.exe -addstore -f TrustedPeople $leafCer | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust MSIX test signer ($LASTEXITCODE)" }
+          "LATCH_MSIX_SIGN_PFX=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "LATCH_MSIX_SIGN_PASSWORD=$password" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Prepared Store MSIX test signing certificate"
+
+      - name: Build and sign Store MSIX package
+        shell: pwsh
+        run: |
+          ./windows_app/tool/build_msix.ps1 `
+            -ReleaseDir 'windows_app/build/windows/x64/runner/Release' `
+            -OutputDir 'windows_app/build/msix' `
+            -Version '1.2.9.1' `
+            -SignPfx $env:LATCH_MSIX_SIGN_PFX `
+            -SignPassword $env:LATCH_MSIX_SIGN_PASSWORD
+          $msix = 'windows_app/build/msix/LatchVPS-1.2.9.1-x64.msix'
+          $upload = 'windows_app/build/msix/LatchVPS-1.2.9.1-x64.msixupload'
+          if (-not (Test-Path $msix)) { throw 'Store MSIX output missing' }
+          if (-not (Test-Path $upload)) { throw 'MSIX upload package missing' }
+          $signature = Get-AuthenticodeSignature -FilePath $msix
+          Write-Host "MSIX Authenticode status: $($signature.Status), subject=$($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid') {
+            throw "MSIX Authenticode verification failed: $($signature.Status)"
+          }
+
+      - name: Run Windows App Certification Kit (WACK)
+        shell: pwsh
+        run: |
+          $appcert = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\App Certification Kit\appcert.exe'
+          if (-not (Test-Path $appcert)) {
+            $searchRoots = @(
+              (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'),
+              (Join-Path $env:ProgramFiles 'Windows Kits\10')
+            ) | Where-Object { $_ -and (Test-Path $_) }
+            foreach ($root in $searchRoots) {
+              $found = Get-ChildItem -Path $root -Recurse -Filter 'appcert.exe' -ErrorAction SilentlyContinue |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+              if ($found) { $appcert = $found.FullName; break }
+            }
+          }
+          if (-not (Test-Path $appcert)) { throw 'WACK appcert.exe not found' }
+          $msix = (Resolve-Path 'windows_app/build/msix/LatchVPS-1.2.9.1-x64.msix').Path
+          $wackReport = Join-Path $env:RUNNER_TEMP 'latch-store-wack-report.xml'
+          Remove-Item -Force -ErrorAction SilentlyContinue $wackReport
+          & $appcert reset | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "WACK reset failed with exit code $LASTEXITCODE" }
+          & $appcert test -appxpackagepath $msix -reportoutputpath $wackReport | Out-Host
+          $wackExit = $LASTEXITCODE
+          Write-Host "WACK exit code: $wackExit"
+          if (-not (Test-Path $wackReport)) { throw "WACK report missing: $wackReport" }
+          $reportText = Get-Content -Path $wackReport -Raw
+          $failureMatches = [regex]::Matches($reportText, '(?i)(?:Result|Status)="(?:Fail|Failed|Blocked|Error)"')
+          if ($wackExit -ne 0 -or $failureMatches.Count -gt 0) {
+            Write-Host $reportText
+            throw "WACK reported failures (exit=$wackExit, failures=$($failureMatches.Count))"
+          }
+          Write-Host "WACK report: $wackReport"
+
+      - name: Install and smoke-test packaged MSIX
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msix = (Resolve-Path 'windows_app/build/msix/LatchVPS-1.2.9.1-x64.msix').Path
+          $framework = Get-AppxPackage -Name 'Microsoft.VCLibs.140.00.UWPDesktop' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Architecture -eq 'X64' } |
+            Select-Object -First 1
+          if (-not $framework) {
+            $frameworkPath = Join-Path $env:RUNNER_TEMP 'Microsoft.VCLibs.x64.14.00.Desktop.appx'
+            Invoke-WebRequest -Uri 'https://aka.ms/Microsoft.VCLibs.x64.14.00.Desktop.appx' -OutFile $frameworkPath -UseBasicParsing
+            Add-AppxPackage -Path $frameworkPath
+            $framework = Get-AppxPackage -Name 'Microsoft.VCLibs.140.00.UWPDesktop' |
+              Where-Object { $_.Architecture -eq 'X64' } |
+              Select-Object -First 1
+          }
+          if (-not $framework) { throw 'VCLibs desktop framework dependency is unavailable' }
+          Get-AppxPackage -Name 'zavier.LatchVPS' -ErrorAction SilentlyContinue |
+            ForEach-Object { Remove-AppxPackage -Package $_.PackageFullName -ErrorAction SilentlyContinue }
+          Add-AppxPackage -Path $msix
+          $pkg = Get-AppxPackage -Name 'zavier.LatchVPS' |
+            Sort-Object Version -Descending |
+            Select-Object -First 1
+          if (-not $pkg) { throw 'MSIX package was not installed' }
+          if ($pkg.Publisher -ne 'CN=880C5A09-57F8-4A18-8304-003AE41070AD') {
+            throw "Unexpected installed publisher: $($pkg.Publisher)"
+          }
+          $installedExe = Join-Path $pkg.InstallLocation 'latch.exe'
+          if (-not (Test-Path $installedExe)) { throw "Packaged latch.exe missing: $installedExe" }
+          Write-Host "Installed package: $($pkg.PackageFullName)"
+          Write-Host "Install location: $($pkg.InstallLocation)"
+
+          function Invoke-PackagedSmoke {
+            param(
+              [string]$Label,
+              [string]$ReportPath,
+              [string]$PersistAction,
+              [string]$Marker
+            )
+            $exitFile = "$ReportPath.exit"
+            Remove-Item -Force -ErrorAction SilentlyContinue $ReportPath, $exitFile
+            $wrapper = Join-Path $env:RUNNER_TEMP 'latch-store-smoke.cmd'
+            $cmdLines = @(
+              '@echo off',
+              'set "LATCH_W0_SMOKE=1"',
+              ('set "LATCH_W0_REPORT={0}"' -f $ReportPath),
+              ('set "LATCH_W2_PERSIST_ACTION={0}"' -f $PersistAction),
+              ('set "LATCH_W2_PERSIST_MARKER={0}"' -f $Marker),
+              ('"{0}"' -f $installedExe),
+              'set "LATCH_RC=%ERRORLEVEL%"',
+              ('>"{0}" echo %LATCH_RC%' -f $exitFile)
+            )
+            Set-Content -Path $wrapper -Value $cmdLines -Encoding ASCII
+            $argLine = '/d /c "{0}"' -f $wrapper
+            Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName -AppId 'Latch' -Command "$env:SystemRoot\System32\cmd.exe" -Args $argLine -PreventBreakaway
+            $deadline = (Get-Date).AddSeconds(180)
+            while (-not (Test-Path $exitFile)) {
+              if ((Get-Date) -gt $deadline) {
+                throw "Packaged smoke '$Label' timed out after 180 seconds"
+              }
+              Start-Sleep -Milliseconds 250
+            }
+            $exitCode = [int]((Get-Content -Path $exitFile -Raw).Trim())
+            Write-Host "$Label exit code: $exitCode"
+            if (-not (Test-Path $ReportPath)) { throw "Packaged smoke report missing for '$Label'" }
+            Get-Content -Path $ReportPath -Raw
+            if ($exitCode -ne 0) { throw "Packaged smoke '$Label' failed with exit code $exitCode" }
+          }
+
+          $marker = [guid]::NewGuid().ToString('N')
+          $smokeReport = Join-Path $env:RUNNER_TEMP 'latch-store-smoke-report.json'
+          $persistReport = Join-Path $env:RUNNER_TEMP 'latch-store-persistence-report.json'
+          Invoke-PackagedSmoke -Label 'store packaged smoke + credential write' -ReportPath $smokeReport -PersistAction 'write' -Marker $marker
+          $smoke = Get-Content -Path $smokeReport -Raw | ConvertFrom-Json
+          if (-not $smoke.ok) { throw 'Packaged smoke report is not ok' }
+          if (-not $smoke.store_build) { throw 'Packaged smoke did not run a Store build' }
+          if (-not $smoke.store_managed_update_service) { throw 'Packaged smoke did not disable in-app updates' }
+          if ($smoke.windows_update_service_configured) { throw 'Packaged Store build still configures the external installer updater' }
+          if (-not $smoke.store_update_policy.configured -or -not $smoke.store_update_policy.ok) {
+            throw 'Store update policy verification failed'
+          }
+          if (-not $smoke.native_bridge.packaged) { throw 'Packaged app lost MSIX package identity' }
+          if ($smoke.native_bridge.package_full_name -ne $pkg.PackageFullName) {
+            throw "Package identity mismatch: report=$($smoke.native_bridge.package_full_name), installed=$($pkg.PackageFullName)"
+          }
+          if (-not $smoke.rust.ok) { throw 'Packaged Rust bridge check failed' }
+          if (-not $smoke.secure_storage.all_ok) { throw 'Packaged DPAPI secure storage check failed' }
+          if (-not $smoke.windows_hello.ok) { throw 'Packaged Windows Hello check failed' }
+          if (-not $smoke.credential_gate.ok) { throw 'Packaged credential gate check failed' }
+          if (-not $smoke.page_render.first_frame) { throw 'Packaged app did not render first frame' }
+
+          Invoke-PackagedSmoke -Label 'store packaged credential verify' -ReportPath $persistReport -PersistAction 'verify' -Marker $marker
+          $persist = Get-Content -Path $persistReport -Raw | ConvertFrom-Json
+          if (-not $persist.ok -or -not $persist.credential_persistence.matches) {
+            throw 'Packaged credential persistence verification failed across processes'
+          }
+          Remove-AppxPackage -Package $pkg.PackageFullName
+          if (Get-AppxPackage -Name 'zavier.LatchVPS' -ErrorAction SilentlyContinue) {
+            throw 'MSIX package remained installed after cleanup'
+          }
+
+      - name: Collect Store MSIX artifacts
+        shell: pwsh
+        run: |
+          $artifactDir = (Resolve-Path 'windows_app/build/artifact').Path
+          $msixDir = (Resolve-Path 'windows_app/build/msix').Path
+          foreach ($file in @('LatchVPS-1.2.9.1-x64.msix', 'LatchVPS-1.2.9.1-x64.msix.sha256', 'LatchVPS-1.2.9.1-x64.msixupload', 'AppxManifest.xml')) {
+            $src = Join-Path $msixDir $file
+            if (-not (Test-Path $src)) { throw "Missing Store MSIX artifact: $file" }
+            Copy-Item -Path $src -Destination (Join-Path $artifactDir $file)
+          }
+          Copy-Item -Path (Join-Path $env:RUNNER_TEMP 'latch-store-smoke-report.json') -Destination (Join-Path $artifactDir 'windows-store-smoke-report.json')
+          Copy-Item -Path (Join-Path $env:RUNNER_TEMP 'latch-store-persistence-report.json') -Destination (Join-Path $artifactDir 'windows-store-persistence-report.json')
+          Copy-Item -Path (Join-Path $env:RUNNER_TEMP 'latch-store-wack-report.xml') -Destination (Join-Path $artifactDir 'windows-store-wack-report.xml')
+          if (Test-Path 'windows_app/msix/listing') {
+            Copy-Item -Path 'windows_app/msix/listing' -Destination (Join-Path $artifactDir 'store-listing') -Recurse -Force
+          }
+          $msixHash = (Get-FileHash -Algorithm SHA256 (Join-Path $artifactDir 'LatchVPS-1.2.9.1-x64.msix')).Hash.ToLowerInvariant()
+          $uploadSize = (Get-Item (Join-Path $artifactDir 'LatchVPS-1.2.9.1-x64.msixupload')).Length
+          Write-Host "Store MSIX SHA-256: $msixHash"
+          Write-Host "Store upload package: $uploadSize bytes"
+          @"
+          ### Windows Store MSIX build
+          - Identity: `zavier.LatchVPS`
+          - MSIX: `LatchVPS-1.2.9.1-x64.msix` (`$msixHash`)
+          - Store upload: `LatchVPS-1.2.9.1-x64.msixupload` (`$uploadSize` bytes)
+          - WACK, packaged install/smoke, credential persistence, Store-managed update policy: passed
+          - Test-signed package is CI/submission evidence only; Microsoft Store re-signs on certification
+          "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload Windows build artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:

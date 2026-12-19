@@ -20,4 +20,9 @@ class WindowsPlatformBridge {
     final result = await _channel.invokeMethod<bool>('openUrl', url);
     return result ?? false;
   }
+
+  Future<String> getPackageFullName() async {
+    final result = await _channel.invokeMethod<String>('getPackageFullName');
+    return result ?? '';
+  }
 }

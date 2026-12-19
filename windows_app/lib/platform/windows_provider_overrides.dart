@@ -8,21 +8,29 @@ import 'package:latch/core/update/app_update.dart';
 import 'windows_app_update_service.dart';
 import 'windows_biometric_authenticator.dart';
 import 'windows_platform_policy.dart';
+import 'windows_store_update_service.dart';
 
 ProviderScope buildWindowsProviderScope({
   required Widget child,
   WindowsBiometricAuthenticator? biometrics,
   AppUpdateService? updateService,
   SecureKeyValueStore? secureStore,
+  bool? storeManagedUpdates,
 }) {
+  final storeManaged = storeManagedUpdates ?? kWindowsStoreBuild;
   return ProviderScope(
     overrides: [
-      appPlatformPolicyProvider.overrideWithValue(windowsPlatformPolicy),
+      appPlatformPolicyProvider.overrideWithValue(
+        storeManaged ? windowsStorePlatformPolicy : windowsPlatformPolicy,
+      ),
       biometricAuthenticatorProvider.overrideWithValue(
         biometrics ?? WindowsBiometricAuthenticator(),
       ),
       appUpdateServiceProvider.overrideWithValue(
-        updateService ?? WindowsAppUpdateService(),
+        updateService ??
+            (storeManaged
+                ? const WindowsStoreManagedUpdateService()
+                : WindowsAppUpdateService()),
       ),
       if (secureStore != null)
         secureKeyValueStoreProvider.overrideWithValue(secureStore),

@@ -18,12 +18,23 @@ import 'package:material_ui/material_ui.dart'
 import 'platform/windows_app_update_service.dart';
 import 'platform/windows_biometric_authenticator.dart';
 import 'platform/windows_platform_bridge.dart';
+import 'platform/windows_platform_policy.dart' show kWindowsStoreBuild;
 import 'platform/windows_provider_overrides.dart';
+import 'platform/windows_store_update_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final biometrics = WindowsBiometricAuthenticator();
-  final updateService = WindowsAppUpdateService();
+  var packageFullName = '';
+  try {
+    packageFullName = await const WindowsPlatformBridge().getPackageFullName();
+  } catch (_) {
+    // Native bridge may not be ready yet; the compile-time Store flag still wins.
+  }
+  final storeManaged = kWindowsStoreBuild || packageFullName.isNotEmpty;
+  final AppUpdateService updateService = storeManaged
+      ? const WindowsStoreManagedUpdateService()
+      : WindowsAppUpdateService();
   final smokeMode = Platform.environment['LATCH_W0_SMOKE'] == '1';
   if (!smokeMode) {
     await RustLib.init();
@@ -31,6 +42,7 @@ Future<void> main() async {
       buildWindowsProviderScope(
         biometrics: biometrics,
         updateService: updateService,
+        storeManagedUpdates: storeManaged,
         child: const LatchApp(),
       ),
     );
@@ -47,8 +59,11 @@ Future<void> _runSmoke(
       Platform.environment['LATCH_W0_REPORT'] ??
       '${Directory.systemTemp.path}${Platform.pathSeparator}latch-w0-report.json';
   final flutterErrors = <String>[];
+  final storeManaged = updateService is WindowsStoreManagedUpdateService;
   final report = <String, Object?>{
     'platform': Platform.operatingSystem,
+    'store_build': kWindowsStoreBuild,
+    'store_managed': storeManaged,
     'os_version': Platform.operatingSystemVersion,
     'timestamp': DateTime.now().toUtc().toIso8601String(),
   };
@@ -58,10 +73,21 @@ Future<void> _runSmoke(
   report['windows_hello'] = await _checkWindowsHello(biometrics);
   report['credential_gate'] = await _checkCredentialGate(biometrics);
   report['credential_persistence'] = await _checkCredentialPersistence();
-  report['native_bridge'] = await _checkNativeBridge();
-  report['update_flow'] = await _checkUpdateFlow();
+  report['native_bridge'] = await _checkNativeBridge(
+    storeManaged: storeManaged,
+  );
+  report['update_flow'] = storeManaged
+      ? <String, Object?>{
+          'configured': false,
+          'ok': true,
+          'store_managed': true,
+        }
+      : await _checkUpdateFlow();
+  report['store_update_policy'] = await _checkStoreUpdatePolicy(updateService);
   report['ssh_connection'] = await _checkSshConnection();
-  report['windows_update_service_configured'] = updateService is WindowsAppUpdateService;
+  report['windows_update_service_configured'] =
+      updateService is WindowsAppUpdateService;
+  report['store_managed_update_service'] = storeManaged;
 
   FlutterError.onError = (details) {
     flutterErrors.add(details.exceptionAsString());
@@ -75,6 +101,7 @@ Future<void> _runSmoke(
     buildWindowsProviderScope(
       biometrics: biometrics,
       updateService: updateService,
+      storeManagedUpdates: storeManaged,
       child: const LatchApp(),
     ),
   );
@@ -94,6 +121,8 @@ Future<void> _runSmoke(
   final persistence = report['credential_persistence']! as Map<String, Object?>;
   final nativeBridge = report['native_bridge']! as Map<String, Object?>;
   final updateFlow = report['update_flow']! as Map<String, Object?>;
+  final storeUpdatePolicy =
+      report['store_update_policy']! as Map<String, Object?>;
   final ssh = report['ssh_connection']! as Map<String, Object?>;
   final view = WidgetsBinding.instance.platformDispatcher.views.first;
   final physicalSize = view.physicalSize;
@@ -127,6 +156,9 @@ Future<void> _runSmoke(
       gate['ok'] == true &&
       persistenceOk &&
       nativeBridge['ok'] == true &&
+      (!kWindowsStoreBuild || storeManaged) &&
+      (storeUpdatePolicy['configured'] != true ||
+          storeUpdatePolicy['ok'] == true) &&
       (updateFlow['configured'] != true || updateFlow['ok'] == true) &&
       sshOk &&
       renderOk;
@@ -385,7 +417,9 @@ Future<Map<String, Object?>> _checkCredentialPersistence() async {
   return result;
 }
 
-Future<Map<String, Object?>> _checkNativeBridge() async {
+Future<Map<String, Object?>> _checkNativeBridge({
+  required bool storeManaged,
+}) async {
   const bridge = WindowsPlatformBridge();
   final result = <String, Object?>{
     'verify_authenticode_callable': false,
@@ -398,6 +432,9 @@ Future<Map<String, Object?>> _checkNativeBridge() async {
     result['verify_authenticode_callable'] = true;
     result['current_exe_verified'] = verified;
     result['unsigned_exe_rejected'] = !verified;
+    final packageFullName = await bridge.getPackageFullName();
+    result['package_full_name'] = packageFullName;
+    result['packaged'] = packageFullName.isNotEmpty;
     final opened = await bridge.openUrl('not-http://invalid');
     result['invalid_url_rejected'] = !opened;
 
@@ -435,8 +472,54 @@ Future<Map<String, Object?>> _checkNativeBridge() async {
     }
     result['ok'] =
         !opened &&
+        (!storeManaged || packageFullName.isNotEmpty) &&
         (!expectSigned ||
             (verified && installerVerified && unsignedRejected));
+  } catch (error) {
+    result['error'] = error.toString();
+  }
+  return result;
+}
+
+Future<Map<String, Object?>> _checkStoreUpdatePolicy(
+  AppUpdateService updateService,
+) async {
+  if (!kWindowsStoreBuild &&
+      updateService is! WindowsStoreManagedUpdateService) {
+    return <String, Object?>{'configured': false, 'ok': true};
+  }
+  const release = AppRelease(
+    version: '1.2.9.2',
+    apkUrl: 'https://example.invalid/Latch-Setup-x64.exe',
+    sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  );
+  final result = <String, Object?>{
+    'configured': true,
+    'store_service': updateService is WindowsStoreManagedUpdateService,
+    'ok': false,
+  };
+  try {
+    final latest = await updateService.fetchLatest();
+    result['fetch_latest_null'] = latest == null;
+    var downloadRejected = false;
+    try {
+      await updateService.downloadApk(release);
+    } on UnsupportedError {
+      downloadRejected = true;
+    }
+    result['download_rejected'] = downloadRejected;
+    var installRejected = false;
+    try {
+      await updateService.installApk(release.apkUrl);
+    } on UnsupportedError {
+      installRejected = true;
+    }
+    result['install_rejected'] = installRejected;
+    result['ok'] =
+        updateService is WindowsStoreManagedUpdateService &&
+        latest == null &&
+        downloadRejected &&
+        installRejected;
   } catch (error) {
     result['error'] = error.toString();
   }

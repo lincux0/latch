@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--password", required=True)
     parser.add_argument("--root-cert", required=True)
     parser.add_argument("--leaf-cert", required=True)
+    parser.add_argument("--leaf-cn", default="Latch W4 Test Signer")
     args = parser.parse_args()
 
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -52,7 +53,7 @@ def main():
 
     leaf_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     leaf_name = x509.Name(
-        [x509.NameAttribute(NameOID.COMMON_NAME, "Latch W4 Test Signer")]
+        [x509.NameAttribute(NameOID.COMMON_NAME, args.leaf_cn)]
     )
     leaf_cert = (
         x509.CertificateBuilder()

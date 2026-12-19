@@ -17,6 +17,7 @@ class AppPlatformPolicy {
     this.credentialStorageHint = '凭证仅写入系统安全存储，连接时需要通过生物识别验证。',
     this.emptyHostsMessage = '添加一台 VPS，凭证只保存在系统安全存储中，连接时再验证生物识别。',
     this.skipMutatingConfirmationHint = '变更类命令将直接执行，高危命令仍需滑动或生物识别放行',
+    this.storeManagedUpdates = false,
   });
 
   final bool showBackgroundKeepAlive;
@@ -32,6 +33,7 @@ class AppPlatformPolicy {
   final String credentialStorageHint;
   final String emptyHostsMessage;
   final String skipMutatingConfirmationHint;
+  final bool storeManagedUpdates;
 }
 
 final appPlatformPolicyProvider = Provider<AppPlatformPolicy>(

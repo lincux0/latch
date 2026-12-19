@@ -30,6 +30,7 @@ class AboutPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.latchColors;
     final text = context.latchText;
+    final policy = ref.watch(appPlatformPolicyProvider);
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -91,7 +92,21 @@ class AboutPage extends ConsumerWidget {
                   ),
                 ),
                 Divider(height: 1, color: colors.border),
-                const _CheckUpdateTile(),
+                if (policy.storeManagedUpdates)
+                  ListTile(
+                    key: const ValueKey<String>('about-store-update-tile'),
+                    leading: Icon(
+                      Icons.storefront_outlined,
+                      color: colors.accent,
+                    ),
+                    title: Text('应用更新', style: text.bodyMedium),
+                    subtitle: Text(
+                      '由 Microsoft Store 自动提供更新',
+                      style: text.bodySmall,
+                    ),
+                  )
+                else
+                  const _CheckUpdateTile(),
                 Divider(height: 1, color: colors.border),
                 ListTile(
                   leading: Icon(

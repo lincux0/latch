@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <appmodel.h>
 #include <shellapi.h>
 #include <softpub.h>
 #include <wintrust.h>
@@ -40,6 +41,21 @@ bool VerifyAuthenticodeSignature(const std::wstring& path) {
   trust_data.dwStateAction = WTD_STATEACTION_CLOSE;
   WinVerifyTrust(nullptr, &action, &trust_data);
   return status == ERROR_SUCCESS;
+}
+
+std::string GetPackageFullNameUtf8() {
+  UINT32 length = 0;
+  LONG result = GetCurrentPackageFullName(&length, nullptr);
+  if (result != ERROR_INSUFFICIENT_BUFFER || length == 0) {
+    return std::string();
+  }
+  std::wstring package_full_name(length, L'\0');
+  result = GetCurrentPackageFullName(&length, package_full_name.data());
+  if (result != ERROR_SUCCESS) {
+    return std::string();
+  }
+  package_full_name.resize(wcsnlen(package_full_name.c_str(), length));
+  return Utf8FromUtf16(package_full_name.c_str());
 }
 
 bool OpenExternalUrl(const std::wstring& url) {
@@ -98,6 +114,8 @@ bool FlutterWindow::OnCreate() {
               flutter::EncodableValue(VerifyAuthenticodeSignature(value)));
         } else if (call.method_name() == "openUrl") {
           result->Success(flutter::EncodableValue(OpenExternalUrl(value)));
+        } else if (call.method_name() == "getPackageFullName") {
+          result->Success(flutter::EncodableValue(GetPackageFullNameUtf8()));
         } else {
           result->NotImplemented();
         }
