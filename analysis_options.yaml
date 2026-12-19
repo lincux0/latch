@@ -14,6 +14,7 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    - windows_app/**
 
     - rust_builder/cargokit/**
 linter:
