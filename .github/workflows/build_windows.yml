@@ -538,10 +538,32 @@ jobs:
           Write-Host "WACK exit code: $wackExit"
           if (-not (Test-Path $wackReport)) { throw "WACK report missing: $wackReport" }
           $reportText = Get-Content -Path $wackReport -Raw
-          $failureMatches = [regex]::Matches($reportText, '(?i)(?:Result|Status)="(?:Fail|Failed|Blocked|Error)"')
-          if ($wackExit -ne 0 -or $failureMatches.Count -gt 0) {
+          [xml]$wackXml = $reportText
+          $overallResult = [string]$wackXml.REPORT.OVERALL_RESULT
+          Write-Host "WACK overall result: $overallResult"
+          $requiredFailures = @()
+          $optionalFailures = @()
+          foreach ($requirement in $wackXml.REPORT.REQUIREMENTS.REQUIREMENT) {
+            $tests = @($requirement.TEST)
+            foreach ($test in $tests) {
+              if ($null -eq $test) { continue }
+              $result = ([string]$test.RESULT).Trim()
+              if ($result -ne 'PASS') {
+                $entry = "$($test.NAME) ($result)"
+                if ([string]$test.OPTIONAL -eq 'TRUE') {
+                  $optionalFailures += $entry
+                } else {
+                  $requiredFailures += $entry
+                }
+              }
+            }
+          }
+          if ($optionalFailures.Count -gt 0) {
+            Write-Host "WACK optional non-pass: $($optionalFailures -join '; ')"
+          }
+          if ($wackExit -ne 0 -or $overallResult -ne 'PASS' -or $requiredFailures.Count -gt 0) {
             Write-Host $reportText
-            throw "WACK reported failures (exit=$wackExit, failures=$($failureMatches.Count))"
+            throw "WACK failed (exit=$wackExit, overall=$overallResult, required=$($requiredFailures -join '; '))"
           }
           Write-Host "WACK report: $wackReport"
 
