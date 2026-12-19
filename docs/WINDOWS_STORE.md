@@ -61,7 +61,7 @@ CI 运行结果与产物摘要：
 7. **提交选项（Submission options）**：按常规选择认证通过后尽快发布；无需设置添加包、Xbox 或企业专用配置。由于清单声明受限能力 `runFullTrust`，Packages 页会显示“需要先请求批准”的警告；这是桌面托管应用的正常提示，按官方流程在 **Submission options → Restricted capabilities** 填写使用说明即可，无需单独发邮件申请。可直接使用以下说明：
    - 中文：`Latch VPS 是 MSIX 打包的 Win32/Flutter 桌面运维应用，使用 runFullTrust 运行本地桌面界面、加载随包分发的 Rust 核心 DLL (latch_core.dll)、调用 Windows Hello 与 Windows 受保护凭证存储、打开外部 HTTP/HTTPS 链接并直接连接用户配置的 SSH 服务器；不安装驱动、系统服务或后台服务。`
    - English: `Latch VPS is a packaged Win32/Flutter desktop operations app. runFullTrust is required to run the local desktop UI, load its bundled Rust core DLL (latch_core.dll), use Windows Hello and Windows protected credential storage, open external HTTP/HTTPS links, and connect directly to user-configured SSH servers. It does not install drivers, Windows services, or background services.`
-8. **提交认证**：完成账号持有人声明（若 Partner Center 要求）并点击提交。等待 Microsoft 认证；认证若指出 Manifest/截图/隐私问题，按反馈修正后重新构建并上传新版本（版本号需递增，例如 `1.2.9.2`）。
+8. **提交认证**：完成账号持有人声明（若 Partner Center 要求）并点击提交。等待 Microsoft 认证；认证若指出 Manifest/截图/隐私问题，按反馈修正后重新构建并上传新版本（版本号需递增且末位为 `0`，例如 `1.2.10.0`）。
 
 ## 4. 认证通过后的上线与验收
 

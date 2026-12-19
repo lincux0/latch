@@ -213,3 +213,56 @@
 1. **立即修复（影响 Android/Windows 现网体验与 Store 上架合规）**：`P1-04`（剥离正式包 `LATCH_W0_SMOKE`）、`P1-01`（CSI 光标上限防 OOM）、`P1-02`（`reorderHosts` 入串行队列）、`P1-03`（恢复命令台 `bottomInset`）、`P1-07`（工作台跨断点状态保持），并补跑一次最新 `master` 的 **Android ARM64 CI**。
 2. **启用 Windows 独立安装器发布前必须完成**：`P1-05`（Authenticode 发布者绑定与吊销检查）、`P1-06`（禁止更新请求 HTTPS→HTTP 降级）、`P1-08`（`WM_GETMINMAXINFO` 高 DPI 夹紧）、`P1-09` & `P2-09`（Inno UTF-8 BOM、`AppMutex`、升级重启与签名）、`P1-10`/`P1-11`/`P1-12`（CI 凭据隔离、触发器修复、版本校验与 RFC 3161 时间戳校验）。
 3. **体验与工程清理**：按 `P2-01`–`P2-13` 逐项收口，并补齐 `720×560` 矮窗、跨 960px 缩放、真实 `HttpClient` 重定向与窄屏命令台防遮挡测试。
+
+---
+
+## 六、修复执行记录（2026-12-19）
+
+> 以下改动基于提交 `18082bc` 的当前工作区执行（涵盖第一轮基础修复 + 第二轮复核纠偏与 C++/CI 补齐），遵循最小改动与“先读后改、逐项验证”原则；**目前尚未提交 Git**。经用户授权已联网拉取 `windows_app/pubspec.lock` 锁定缓存包（未改动 `pubspec.lock`）；本机使用 VS 2022 BuildTools（MSVC `14.44.35207`）+ Windows 10 SDK（`10.0.26100.0`）完成了 C++ Runner 严格编译检查（`/W4 /WX`）及根工程与 `windows_app` 全量单测；仅未安装 Inno Setup 6（`iscc.exe`）。
+
+### 6.1 P1 修复情况（11 项已完成，1 项部分完成，0 项跳过）
+
+| 编号 | 状态 | 修改文件 | 改动摘要 | 验证情况 |
+|---|---|---|---|---|
+| **P1-01** | 已完成 | `lib/features/command_deck/models/terminal_output.dart`、`test/features/command_deck/terminal_output_test.dart` | 新增 `maxRows = 10000`、`maxCols = 4096`；对制表符、`8`/`u` 恢复光标、`countParam`、`_moveRow`、`_ensureRow`、`_nextLine`、`_writeRune` 全部夹紧；新增超大 CSI 坐标防 OOM 单测 | 全量根工程测试通过 |
+| **P1-02** | 已完成 | `lib/features/hosts/state/host_controllers.dart`、`test/features/hosts/host_controllers_test.dart` | 将 `reorderHosts` 重排移入 `_enqueue` 回调内部，基于最新 `_loadedHosts()` 按 `movedId` 重排并先落盘再更新状态；新增并发 `saveHost` 不被覆盖单测 | 全量根工程测试通过 |
+| **P1-03** | 已完成 | `lib/features/command_deck/presentation/command_deck_page.dart`、`test/features/command_deck/command_deck_page_test.dart` | 恢复 `final inputBottomPadding = bottomInset + (desktop ? 116.0 : 108.0);`；新增 `bottomInset` 预留空间组件测试 | 全量根工程测试通过 |
+| **P1-04** | 已完成 | `windows_app/lib/main.dart`、`.github/workflows/build_windows.yml` | 新增编译期常量 `kWindowsEnableSmoke = bool.fromEnvironment('LATCH_ENABLE_SMOKE')` 门控 `smokeMode`（默认 `false`，Dart AOT tree-shaking 移除 `_runSmoke`）；CI 拆分 smoke 构建（`LATCH_ENABLE_SMOKE=true`）与最终正式独立/Store 构建（不带开关），并在打包前校验 `data/app.so` 不含 `LATCH_W4_AUTO_INSTALL`/`LATCH_W0_REPORT`；WACK 对最终无 smoke Store MSIX 执行 | `windows_app` 分析与 48/48 单测通过；YAML & PowerShell AST 通过 |
+| **P1-05** | 已完成 | `windows_app/windows/runner/flutter_window.cpp`、`windows_app/windows/runner/CMakeLists.txt` | 链接 `crypt32.lib`；`ExtractAuthenticodeSubject` 启用 `WTD_REVOKE_WHOLECHAIN`（保留 `WTD_CACHE_ONLY_URL_RETRIEVAL` 防离线阻塞），通过 `WTHelperProvDataFromStateData` 提取叶证书 Subject，并与当前运行进程 `latch.exe` 签名叶证书 Subject 强制比对（fail-closed） | MSVC 2022 `/std:c++17 /W4 /WX` 编译零警告通过 |
+| **P1-06** | 已完成 | `windows_app/lib/platform/windows_app_update_service.dart`、`windows_app/test/windows_app_update_service_test.dart` | 新增 `maxRedirects = 5`、`maxManifestBytes = 256KB`、`maxInstallerBytes = 512MB`；`fetchLatest()` 强制 HTTPS；新增 `_openHttpsGet` 禁用自动重定向并逐跳强制 HTTPS（drain 响应体）；清单与安装包流均加字节上限；补充单测 | `windows_app` 48/48 单测通过 |
+| **P1-07** | 已完成 | `lib/features/workspace/presentation/host_workspace_page.dart`、`test/features/workspace/workspace_flow_test.dart` | 在 `_HostWorkspacePageState` 持有 `GlobalKey _contentKey` 并赋给 `IndexedStack`，跨 960px 断点不销毁子页；新增跨断点状态保持测试 | 全量根工程测试通过 |
+| **P1-08** | 已完成 | `windows_app/windows/runner/win32_window.cpp` | `WM_GETMINMAXINFO` 查询当前显示器 `MONITORINFO.rcWork`，将 `ptMinTrackSize` 夹紧不超过工作区宽高 | MSVC 2022 `/std:c++17 /W4 /WX` 编译零警告通过 |
+| **P1-09** | 已完成 | `windows_app/packaging/latch.iss`、`windows_app/lib/platform/windows_app_update_service.dart`、`windows_app/lib/main.dart`、`windows_app/test/windows_app_update_service_test.dart` | `latch.iss` 配置 `AppMutex=Local\Latch.SingleInstance.Mutex`、`CloseApplications=force`、`RestartApplications=yes` 及按 `/LATCH_RELAUNCH` 静默升级后重启的 `[Run]` 规则（不影响普通静默安装）；`WindowsAppUpdateService` 追加 `/FORCECLOSEAPPLICATIONS`、支持 `relaunchAfterInstall` 与 `onInstallerLaunched`；正式实例启动安装器后 250ms 主动 `exit(0)` 释放文件锁与互斥锁 | `windows_app` 48/48 单测通过；`latch.iss` UTF-8 BOM 校验通过（待 CI `iscc.exe` 编译实测） |
+| **P1-10** | 已完成 | `.github/workflows/build_windows.yml` | 停止向 `GITHUB_ENV` 写入签名 PFX 与密码；生产 PFX 仅在签名步骤通过 step-level `env:` 注入并在 `finally` 删除；新增 `if: always()` 步骤清理临时文件并 `certutil.exe -delstore` 移除测试证书 | PyYAML 与 18 个 PowerShell 步骤 AST 校验通过 |
+| **P1-11** | 已完成 | `.github/workflows/build_windows.yml` | 移除 `on.push.tags: ['windows-v*']` 下失效的 `paths:` 过滤块，保留 `workflow_dispatch` 与 `push.tags` | PyYAML 校验通过 |
+| **P1-12** | 部分完成 | `.github/workflows/build_windows.yml`、`windows_app/tool/sign_windows.ps1` | 顶层集中 `WINDOWS_APP_VERSION`、`WINDOWS_PREV_APP_VERSION`、`WINDOWS_MSIX_VERSION`；`cancel-in-progress` 豁免 `windows-v*` tag；新增发布前 tag 一致性与 Release 冲突检查（区分 404 与非预期错误，避免 `pwsh` 下 `ErrorActionPreference=Stop` 误中断）；为 `latch.exe` 与随包原生 DLL 签名；`sign_windows.ps1` 改用 `signtool.exe /fd SHA256 /tr ... /td SHA256` 并强制断言 `TimeStamperCertificate != $null` 及 `.Dispose()`。**未改**：`latch.iss` `SignedUninstaller=yes`（本机无 `iscc.exe` 实测引号规则） | PyYAML 与 PowerShell AST 校验通过 |
+
+### 6.2 P2 修复情况（9 项已完成，4 项部分完成，0 项跳过）
+
+| 编号 | 状态 | 修改文件 | 改动摘要 | 验证情况 |
+|---|---|---|---|---|
+| **P2-01** | 已完成 | `lib/features/hosts/presentation/hosts_page.dart`、`test/features/hosts/hosts_page_test.dart` | 移除 2 秒静态握手延迟轮询（建连/重连已刷新）；首页健康采样改为最小 5s 间隔并在非当前路由（`ModalRoute.isCurrentOf`）时暂停订阅；移除 `build()` 末尾无条件 `_scheduleHealthSync()`；同步更新 `hosts_page_test.dart` 验证不再 2s 轮询且显式刷新延迟颜色阈值正常 | 全量根工程测试通过 |
+| **P2-02** | 已完成 | `lib/features/settings/presentation/settings_page.dart` | 移除 `sublist(0, 5)` / `sublist(6)`，改为显式 `leftCards` 与 `rightCards` 分组 | 全量根工程测试与 `windows_app` 布局测试通过 |
+| **P2-03** | 已完成 | `lib/features/settings/presentation/about_page.dart`、`lib/features/settings/presentation/appearance_page.dart` | 调用 `desktopSettingsNavItems` 时传入 `onSettingsTap: () => Navigator.of(context).maybePop()`，保留高亮同时恢复点击返回设置首页 | 全量根工程与 `windows_app` 测试通过 |
+| **P2-04** | 已完成 | `windows_app/lib/platform/windows_biometric_authenticator.dart`、`windows_app/test/windows_biometric_authenticator_test.dart` | `isAvailable()` 返回 `true` 时清除旧 `_lastFailureMessage`；新增 `_authQueue` 串行化并发 `authenticate()` 调用避免弹窗冲突与错误互相覆盖；文案后缀统一为“已拒绝执行当前操作。”；补充单测 | `windows_app` 48/48 单测通过 |
+| **P2-05** | 已完成 | `windows_app/windows/runner/flutter_window.cpp` | `WM_FONTCHANGE` 增加 `if (flutter_controller_ && flutter_controller_->engine())` 判空保护 | MSVC 2022 `/std:c++17 /W4 /WX` 编译零警告通过 |
+| **P2-06** | 已完成 | `lib/widgets/desktop_shell.dart` | 移除绑定 `$selectedId` 的 `ValueKey('desktop-sidebar-panel-$selectedId')`，避免切页签销毁重建侧栏 | 全量根工程与 `windows_app` 测试通过 |
+| **P2-07** | 已完成 | `lib/features/command_deck/presentation/command_deck_page.dart` | 桌面断点改为 `useWideLayout(context, policy)` 与外层 960px 断点对齐；宽屏“快捷动作”标题补齐 `Align(alignment: Alignment.centerLeft)` | 全量根工程与 `windows_app` 测试通过 |
+| **P2-08** | 已完成 | `windows_app/windows/runner/main.cpp` | 非 smoke 进程启动时创建会话级单实例互斥锁 `Local\Latch.SingleInstance.Mutex`（与 `latch.iss` `AppMutex` 一致）；多开时唤醒已有 Latch 窗口并直接退出，RAII 释放句柄 | MSVC 2022 `/std:c++17 /W4 /WX` 编译零警告通过 |
+| **P2-09** | 部分完成 | `windows_app/packaging/latch.iss` | 已补齐并校验 UTF-8 BOM（`EF BB BF`，合法 UTF-8），防止英文 CI Runner 解码中文卸载提示乱码；**未改**：`[Languages]`（缺本地 `iscc.exe` 验证官方安装包是否内置 `ChineseSimplified.isl`） | UTF-8 BOM 校验通过 |
+| **P2-10** | 已完成 | `.github/workflows/build_windows.yml` | WACK XML 校验增加 `//REQUIREMENT/TEST` 空结果集拦截，以及 `APP_NAME`（兼容 `Latch\s*VPS`）与 `APP_VERSION` 身份匹配校验 | PyYAML 与 PowerShell AST 校验通过 |
+| **P2-11** | 部分完成 | `.github/workflows/build_windows.yml` | 移除 CI 中先覆盖执行的 `sync_icon.ps1`，仅保留 `sync_icon.ps1 -Check`；**未改**：未在 `-Check` 中新增易受跨环境 GDI+ 差异影响的 `.ico` 像素重绘比对 | 本地 `sync_icon.ps1 -Check` 通过（SHA-256 一致） |
+| **P2-12** | 部分完成 | `windows_app/tool/build_msix.ps1`、`docs/WINDOWS_STORE.md` | `build_msix.ps1` 模板替换值增加 `SecurityElement::Escape` XML 转义及写盘前 `[xml]` 校验；`docs/WINDOWS_STORE.md:64` 示例版本 `1.2.9.2` 修正为 `1.2.10.0`。**未改**：`signtool.exe` 无替代 `/p` 参数；`AppxManifest.template.xml` 保留 `en-US`；`StoreListing.md` 实机截图、`PRIVACY.md` 独立安装器说明及版本号对齐待发布决策 | PowerShell AST 校验通过 |
+| **P2-13** | 部分完成 | `windows_app/tool/build_installer.ps1`、`windows_app/analysis_options.yaml` | `build_installer.ps1` 增加 `$AppVersion` 格式校验并抽取 `Write-InstallerChecksum` 函数替代递归调用；`windows_app/analysis_options.yaml` 补回 `build/**` 排除。**未改**：`latch.iss` `[InstallDelete]`（缺 `iscc.exe` 且无明确待删列表）、`windows_app/pubspec.lock`（按要求不改 lockfile）、`LatchVPS-StoreListingImages.zip`（保留已入库资产） | PowerShell AST 与 `windows_app` `flutter analyze` 通过 |
+
+### 6.3 当前工作区汇总与待补验证
+
+- **已通过本地全量检查**：
+  - 根工程 `flutter analyze --no-pub`：零问题；全量 `flutter test --no-pub`：181/181 通过；
+  - `windows_app` `flutter analyze --no-pub`：零问题；全量 `flutter test --no-pub`：48/48 通过；
+  - Windows C++ Runner（`flutter_window.cpp`、`win32_window.cpp`、`main.cpp`）：VS 2022 MSVC `14.44.35207` `/std:c++17 /W4 /WX` 严格编译零警告通过；
+  - 脚本与 CI 语法：`build_installer.ps1`、`build_msix.ps1`、`sign_windows.ps1` 及 `build_windows.yml` 全部 18 个 PowerShell 步骤 AST 与 PyYAML 校验通过；
+  - `sync_icon.ps1 -Check`、`latch.iss` UTF-8 BOM 及 `git diff --check` 通过。
+- **待补验证（推送后由 GitHub Actions 完成）**：
+  1. 补跑最新代码的 **Android ARM64 CI**；
+  2. 通过 **Windows Desktop CI** 实测分阶段无 smoke 独立/Store 构建、`app.so` 剥离断言、新 `VerifyAuthenticodeSignature` 发布者绑定与吊销检查、`latch.iss`（BOM + `AppMutex` + `CloseApplications=force` + `/LATCH_RELAUNCH`）编译与升级生命周期、WACK 新校验及证书清理步骤。
