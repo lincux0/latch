@@ -22,7 +22,8 @@ class WindowsPlatformBridge {
   }
 
   Future<String> getPackageFullName() async {
-    final result = await _channel.invokeMethod<String>('getPackageFullName');
+    // Native handler validates a string argument for every method call.
+    final result = await _channel.invokeMethod<String>('getPackageFullName', '');
     return result ?? '';
   }
 }
