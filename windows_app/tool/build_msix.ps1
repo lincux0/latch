@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory)][string]$ReleaseDir,
   [Parameter(Mandatory)][string]$OutputDir,
-  [string]$Version = '1.2.9.1',
+  [string]$Version = '1.2.9.0',
   [string]$IdentityName = 'zavier.LatchVPS',
   [string]$Publisher = 'CN=880C5A09-57F8-4A18-8304-003AE41070AD',
   [string]$PublisherDisplayName = 'zavier',
@@ -76,8 +76,23 @@ function Get-VcLibsFrameworkIdentity {
   }
 }
 
-if ($Version -notmatch '^\d{1,5}\.\d{1,5}\.\d{1,5}\.\d{1,5}$') {
+$versionParts = $Version.Split('.')
+if ($versionParts.Count -ne 4) {
   throw "MSIX Version must have four numeric parts, got: $Version"
+}
+$versionNumbers = @()
+foreach ($part in $versionParts) {
+  if ($part -notmatch '^\d{1,5}$') {
+    throw "MSIX Version parts must be numeric, got: $Version"
+  }
+  $number = [int]$part
+  if ($number -gt 65535) {
+    throw "MSIX Version parts must be <= 65535, got: $Version"
+  }
+  $versionNumbers += $number
+}
+if ($versionNumbers[0] -lt 1 -or $versionNumbers[3] -ne 0) {
+  throw "Microsoft Store MSIX Version must have a non-zero Major and Revision 0, got: $Version"
 }
 
 $release = (Resolve-Path $ReleaseDir).Path

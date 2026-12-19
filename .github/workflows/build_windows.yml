@@ -498,11 +498,11 @@ jobs:
           ./windows_app/tool/build_msix.ps1 `
             -ReleaseDir 'windows_app/build/windows/x64/runner/Release' `
             -OutputDir 'windows_app/build/msix' `
-            -Version '1.2.9.1' `
+            -Version '1.2.9.0' `
             -SignPfx $env:LATCH_MSIX_SIGN_PFX `
             -SignPassword $env:LATCH_MSIX_SIGN_PASSWORD
-          $msix = 'windows_app/build/msix/LatchVPS-1.2.9.1-x64.msix'
-          $upload = 'windows_app/build/msix/LatchVPS-1.2.9.1-x64.msixupload'
+          $msix = 'windows_app/build/msix/LatchVPS-1.2.9.0-x64.msix'
+          $upload = 'windows_app/build/msix/LatchVPS-1.2.9.0-x64.msixupload'
           if (-not (Test-Path $msix)) { throw 'Store MSIX output missing' }
           if (-not (Test-Path $upload)) { throw 'MSIX upload package missing' }
           $signature = Get-AuthenticodeSignature -FilePath $msix
@@ -528,7 +528,7 @@ jobs:
             }
           }
           if (-not (Test-Path $appcert)) { throw 'WACK appcert.exe not found' }
-          $msix = (Resolve-Path 'windows_app/build/msix/LatchVPS-1.2.9.1-x64.msix').Path
+          $msix = (Resolve-Path 'windows_app/build/msix/LatchVPS-1.2.9.0-x64.msix').Path
           $wackReport = Join-Path $env:RUNNER_TEMP 'latch-store-wack-report.xml'
           Remove-Item -Force -ErrorAction SilentlyContinue $wackReport
           & $appcert reset | Out-Host
@@ -568,7 +568,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $msix = (Resolve-Path 'windows_app/build/msix/LatchVPS-1.2.9.1-x64.msix').Path
+          $msix = (Resolve-Path 'windows_app/build/msix/LatchVPS-1.2.9.0-x64.msix').Path
           $framework = Get-AppxPackage -Name 'Microsoft.VCLibs.140.00.UWPDesktop' -ErrorAction SilentlyContinue |
             Where-Object { $_.Architecture -eq 'X64' } |
             Select-Object -First 1
@@ -670,7 +670,7 @@ jobs:
         run: |
           $artifactDir = (Resolve-Path 'windows_app/build/artifact').Path
           $msixDir = (Resolve-Path 'windows_app/build/msix').Path
-          foreach ($file in @('LatchVPS-1.2.9.1-x64.msix', 'LatchVPS-1.2.9.1-x64.msix.sha256', 'LatchVPS-1.2.9.1-x64.msixupload', 'AppxManifest.xml')) {
+          foreach ($file in @('LatchVPS-1.2.9.0-x64.msix', 'LatchVPS-1.2.9.0-x64.msix.sha256', 'LatchVPS-1.2.9.0-x64.msixupload', 'AppxManifest.xml')) {
             $src = Join-Path $msixDir $file
             if (-not (Test-Path $src)) { throw "Missing Store MSIX artifact: $file" }
             Copy-Item -Path $src -Destination (Join-Path $artifactDir $file)
@@ -681,15 +681,15 @@ jobs:
           if (Test-Path 'windows_app/msix/listing') {
             Copy-Item -Path 'windows_app/msix/listing' -Destination (Join-Path $artifactDir 'store-listing') -Recurse -Force
           }
-          $msixHash = (Get-FileHash -Algorithm SHA256 (Join-Path $artifactDir 'LatchVPS-1.2.9.1-x64.msix')).Hash.ToLowerInvariant()
-          $uploadSize = (Get-Item (Join-Path $artifactDir 'LatchVPS-1.2.9.1-x64.msixupload')).Length
+          $msixHash = (Get-FileHash -Algorithm SHA256 (Join-Path $artifactDir 'LatchVPS-1.2.9.0-x64.msix')).Hash.ToLowerInvariant()
+          $uploadSize = (Get-Item (Join-Path $artifactDir 'LatchVPS-1.2.9.0-x64.msixupload')).Length
           Write-Host "Store MSIX SHA-256: $msixHash"
           Write-Host "Store upload package: $uploadSize bytes"
           @"
           ### Windows Store MSIX build
           - Identity: `zavier.LatchVPS`
-          - MSIX: `LatchVPS-1.2.9.1-x64.msix` (`$msixHash`)
-          - Store upload: `LatchVPS-1.2.9.1-x64.msixupload` (`$uploadSize` bytes)
+          - MSIX: `LatchVPS-1.2.9.0-x64.msix` (`$msixHash`)
+          - Store upload: `LatchVPS-1.2.9.0-x64.msixupload` (`$uploadSize` bytes)
           - WACK, packaged install/smoke, credential persistence, Store-managed update policy: passed
           - Test-signed package is CI/submission evidence only; Microsoft Store re-signs on certification
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
