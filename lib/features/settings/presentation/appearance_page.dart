@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/platform/app_platform_policy.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/theme_provider.dart';
+import '../../../widgets/desktop_shell.dart';
 import '../../../widgets/surface_card.dart';
 
 class AppearancePage extends ConsumerWidget {
@@ -13,6 +15,7 @@ class AppearancePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.latchColors;
     final text = context.latchText;
+    final policy = ref.watch(appPlatformPolicyProvider);
     final settings = ref.watch(appSettingsProvider);
     final themeMode = ref.watch(themeModeProvider);
     final controller = ref.read(appSettingsProvider.notifier);
@@ -28,19 +31,7 @@ class AppearancePage extends ConsumerWidget {
     final depthPercent = (settings.paletteDepth * 100).round();
     final brightness = Theme.of(context).brightness;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text('外观', style: text.titleLarge),
-            Text('主题、配色深浅与液态玻璃', style: text.bodySmall),
-          ],
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: <Widget>[
+    final children = <Widget>[
           SurfaceCard(
             padding: EdgeInsets.zero,
             child: ListTile(
@@ -236,7 +227,46 @@ class AppearancePage extends ConsumerWidget {
               onChanged: (value) => controller.setLiquidGlass(value),
             ),
           ),
-        ],
+    ];
+    if (useWideLayout(context, policy)) {
+      return DesktopPageScaffold(
+        title: '外观',
+        subtitle: '主题、配色深浅与液态玻璃',
+        navItems: desktopSettingsNavItems(context, selectedId: 'settings'),
+        selectedNavId: 'settings',
+        brandIconKey: const ValueKey<String>('desktop-appearance-brand-icon'),
+        onBrandTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
+        showBack: Navigator.of(context).canPop(),
+        body: ListView(
+          key: const ValueKey<String>('appearance-wide-list'),
+          padding: const EdgeInsets.fromLTRB(28, 8, 28, 32),
+          children: <Widget>[
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 920),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('外观', style: text.titleLarge),
+            Text('主题、配色深浅与液态玻璃', style: text.bodySmall),
+          ],
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        children: children,
       ),
     );
   }

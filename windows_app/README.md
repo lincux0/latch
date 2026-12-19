@@ -7,7 +7,7 @@
 ## W0/W1 已落地内容
 
 - `windows_app` 通过 path 依赖编译共享 `LatchApp`、Rust FFI 与平台插件，独立锁文件见 `pubspec.lock`。
-- Runner：可执行文件 `latch.exe`、窗口标题 `Latch`、默认 `430×932` 逻辑像素、按 DPI 缩放的最小窗口 `390×720`。
+- Runner：可执行文件 `latch.exe`、窗口标题 `Latch`、默认 `1280×820` 逻辑像素（按当前显示器工作区自动收敛，避免超出屏幕）、按 DPI 缩放的最小窗口 `720×560`；窗口宽度窄于 `960` 逻辑像素时回退既有窄屏布局。
 - 图标：`tool/sync_icon.ps1` 从 `../assets/branding/app_icon.png` 同步 PNG 并生成 7 个尺寸的 Latch ICO；`-Check` 可校验同步状态。换图标后先运行脚本。
 - 启动 smoke（`LATCH_W0_SMOKE=1`）调用 Rust `evaluateCommandRisk` FFI，验证 4KB/16KB 私钥样式负载的 Windows 安全存储往返，检测 Windows Hello 插件可调用性，并渲染共享 `LatchApp` 首帧后写入 JSON 报告。
 - Windows release 包包含 `latch.exe`、`latch_core.dll`、`flutter_secure_storage_windows_plugin.dll`、`local_auth_windows_plugin.dll`、`flutter_windows.dll` 等。
@@ -35,8 +35,8 @@ CI：`.github/workflows/build_windows.yml`（`Windows Desktop CI`，手动触发
 - `lib/platform/windows_platform_bridge.dart` + `windows/runner/flutter_window.cpp`：`WinVerifyTrust` 与 `ShellExecuteW` 原生方法通道。
 - `lib/platform/windows_platform_policy.dart`：隐藏 Android 后台保活设置，切换 Windows 安装包更新文案。
 - `tool/w2_ssh_loopback_server.py`：仅用于 CI 的回环密码认证 SSH 验证服务。
-- 自动化测试 40 项（含 `desktop_interaction_test.dart`、`windows_layout_regression_test.dart`、更新服务、Store 渠道策略与 MSIX/列表素材测试），覆盖键盘/IME/Esc/焦点/滚轮/Tooltip、100–200% DPI、最小窗口 `390×720`、5 套配色×明暗×液态玻璃、实时缩放、各页溢出、更新清单/下载摘要/签名/静默参数、Store 版禁用外部更新服务与清单/图标尺寸校验。
-- Win32 Runner 将默认 `430×932` 与最小 `390×720` 按客户区经 `AdjustWindowRectExForDpi` 换算为外框；smoke 报告记录实际视口。
+- 自动化测试 44 项（含 `desktop_interaction_test.dart`、`windows_layout_regression_test.dart`、`windows_desktop_layout_test.dart`、更新服务、Store 渠道策略与 MSIX/列表素材测试），覆盖键盘/IME/Esc/焦点/滚轮/Tooltip、100–200% DPI、最小窗口 `390×720` 与宽屏 `960×664`/`1280×820`、5 套配色×明暗×液态玻璃、实时缩放、各页溢出、宽屏侧栏/网格/工作台/设置/外观/关于、更新清单/下载摘要/签名/静默参数、Store 版禁用外部更新服务与清单/图标尺寸校验。
+- Win32 Runner 将默认 `1280×820` 与最小 `720×560` 按客户区经 `AdjustWindowRectExForDpi` 换算为外框，并按显示器工作区收敛默认尺寸；smoke 报告记录实际视口。
 
 ## W4 安装包、签名与更新
 
@@ -63,3 +63,13 @@ CI：`.github/workflows/build_windows.yml`（`Windows Desktop CI`，手动触发
 - 包内 smoke：`store_build=true`、`store_managed_update_service=true`、`windows_update_service_configured=false`、`store_update_policy.ok=true`、`package_full_name=zavier.LatchVPS_1.2.9.0_x64__213wbb7h06a2r`、`packaged=true`、Rust/DPAPI/Windows Hello/首帧渲染通过；第二进程凭证持久化 `matches=true`。
 - `windows_app` 40 项测试全绿；根工程 177 项 Flutter 测试与 Rust 87 项测试保持全绿。
 - 2026-12-19：未创建公开 Windows tag/Release，未创建公开 `windows.json` 或官网 Windows 下载链接；Android `v1.2.9` Latest、R2 APK、AtomGit 镜像与 `website/version.json` 均保持原状。独立 Inno `windows-v*` 发布 job 仅保留为未来可选独立渠道，不用于本次 Store 发布。
+
+## Windows 宽屏桌面布局
+
+- 平台策略：根 `AppPlatformPolicy.wideLayout` 默认 `false` 保持 Android 原布局；Windows 的 `windowsPlatformPolicy`/`windowsStorePlatformPolicy` 设为 `true`。桌面断点为逻辑宽度 `>= 960`，低于断点仍使用原窄屏布局，避免影响 Android 与窄窗口。
+- 侧栏与页面壳：新增 `lib/widgets/desktop_shell.dart`，提供 `236dp` 桌面侧栏、品牌区、导航项、标题/副标题与操作区；主机页、工作台、设置、外观、关于均切换到桌面侧栏/内容布局。
+- 主机页：侧栏显示主机/设置导航、连接统计与版本；主区为响应式主机卡片网格（内容宽度 ≥940 三列、≥620 两列、否则单列），卡片支持长按拖拽重排并持久化排序；空状态与连接/重连提示保持原 Key 与文案。
+- 工作台：去掉底部浮动胶囊导航，改为左侧栏主机摘要 + 监控/命令台/Agent 导航与“返回主机列表”，主区显示主机名、地址与连接状态胶囊。
+- 监控：宽屏下卡片按内容宽度切换 4 列/2 列（4 列时卡片高度更紧凑），服务卡片保持整行；命令台：快捷动作 4 列横排，输入栏居中最大宽度 `1080dp`；Agent：顶部区、对话列表、审批条与输入坞按 `980dp` 居中，避免超宽阅读。
+- 设置/外观/关于：宽屏下使用桌面侧栏，设置页双列分组（最大 `1120dp`），外观页最大 `920dp`，关于页最大 `760dp`；返回按钮、保存/切换等交互 Key 保持不变。
+- 窗口：`main.cpp` 默认请求 `1280×820` 逻辑客户区；`win32_window.cpp` 按当前显示器工作区收敛初始尺寸，最小窗口 `720×560`。窗口较窄时自动回到原移动端布局。

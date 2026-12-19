@@ -1,5 +1,7 @@
 #include "win32_window.h"
 
+#include <algorithm>
+
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
@@ -26,9 +28,9 @@ constexpr const wchar_t kGetPreferredBrightnessRegKey[] =
   L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme";
 
-// Logical minimum client footprint for the mobile-first Latch layout.
-constexpr unsigned int kMinWindowWidth = 390;
-constexpr unsigned int kMinWindowHeight = 720;
+// Logical minimum client footprint for the responsive desktop layout.
+constexpr unsigned int kMinWindowWidth = 720;
+constexpr unsigned int kMinWindowHeight = 560;
 
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
@@ -154,8 +156,26 @@ bool Win32Window::Create(const std::wstring& title,
   double scale_factor = dpi / 96.0;
 
   const DWORD style = WS_OVERLAPPEDWINDOW;
-  RECT client_rect = {0, 0, Scale(size.width, scale_factor),
-                      Scale(size.height, scale_factor)};
+  int client_width = size.width;
+  int client_height = size.height;
+  MONITORINFO monitor_info{};
+  monitor_info.cbSize = sizeof(monitor_info);
+  if (GetMonitorInfo(monitor, &monitor_info)) {
+    const int work_width = monitor_info.rcWork.right - monitor_info.rcWork.left;
+    const int work_height = monitor_info.rcWork.bottom - monitor_info.rcWork.top;
+    const int margin = Scale(56, scale_factor);
+    if (work_width > margin) {
+      client_width = std::min(
+          client_width, static_cast<int>((work_width - margin) / scale_factor));
+    }
+    if (work_height > margin) {
+      client_height = std::min(
+          client_height,
+          static_cast<int>((work_height - margin) / scale_factor));
+    }
+  }
+  RECT client_rect = {0, 0, Scale(client_width, scale_factor),
+                      Scale(client_height, scale_factor)};
   RECT window_rect = client_rect;
   int window_width = client_rect.right - client_rect.left;
   int window_height = client_rect.bottom - client_rect.top;

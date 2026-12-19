@@ -10,8 +10,10 @@ import '../../../core/gateway/host_console_gateway.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/connection_status_banner.dart';
+import '../../../widgets/desktop_shell.dart';
 import '../../../widgets/empty_state.dart';
 import '../../../widgets/skeleton_block.dart';
+import '../../../widgets/surface_card.dart';
 import '../models/host_connection.dart';
 import '../models/host_health.dart';
 import '../models/host_profile.dart';
@@ -188,6 +190,17 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     _scheduleHealthSync();
     final hosts = hostsAsync.value;
     final reconnecting = _findReconnectingHost(hosts, runtimes);
+    final policy = ref.watch(appPlatformPolicyProvider);
+    final wide = useWideLayout(context, policy);
+
+    if (wide) {
+      return _buildWideScaffold(
+        hostsAsync: hostsAsync,
+        hosts: hosts,
+        runtimes: runtimes,
+        reconnecting: reconnecting,
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -235,32 +248,139 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         children: <Widget>[
           SafeArea(
             bottom: false,
-            child: AnimatedSwitcher(
-              duration: AppMotion.standard,
-              switchInCurve: AppMotion.curve,
-              switchOutCurve: AppMotion.curve,
-              child: reconnecting == null
-                  ? const SizedBox.shrink(
-                      key: ValueKey<String>('no-reconnect-banner'),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.md,
-                        AppSpacing.xs,
-                        AppSpacing.md,
-                        0,
-                      ),
-                      child: ConnectionStatusBanner(
-                        key: ValueKey<String>('banner-${reconnecting.$1.id}'),
-                        hostName: reconnecting.$1.name,
-                        attempt: reconnecting.$2,
-                      ),
-                    ),
-            ),
+            child: _buildReconnectBanner(reconnecting, horizontal: AppSpacing.md),
           ),
           Expanded(child: _buildBody(hostsAsync, runtimes)),
         ],
       ),
+    );
+  }
+
+  Widget _buildWideScaffold({
+    required AsyncValue<List<HostProfile>> hostsAsync,
+    required List<HostProfile>? hosts,
+    required Map<String, HostRuntime> runtimes,
+    required (HostProfile, int?)? reconnecting,
+  }) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    final total = hosts?.length ?? 0;
+    final connected = runtimes.values
+        .where(
+          (runtime) => runtime.status.phase == HostConnectionPhase.connected,
+        )
+        .length;
+    return DesktopPageScaffold(
+      title: '主机',
+      subtitle: total == 0
+          ? '添加并管理你的 Linux VPS 工作台'
+          : '共 $total 台 VPS · 已连接 $connected 台',
+      navItems: <DesktopNavItem>[
+        const DesktopNavItem(
+          id: 'hosts',
+          label: '主机',
+          icon: Icons.dns_outlined,
+          navKey: ValueKey<String>('desktop-nav-hosts'),
+        ),
+        DesktopNavItem(
+          id: 'settings',
+          label: '设置',
+          icon: Icons.settings_outlined,
+          navKey: const ValueKey<String>('settings-button'),
+          onTap: _openSettings,
+        ),
+      ],
+      selectedNavId: 'hosts',
+      brandIconKey: const ValueKey<String>('home-app-icon'),
+      sidebarFooter: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Container(
+            key: const ValueKey<String>('desktop-connection-summary'),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: 10,
+            ),
+            decoration: BoxDecoration(
+              color: colors.surfaceRaised,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(Icons.lan_outlined, size: 18, color: colors.accent),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    total == 0 ? '暂无主机' : '$connected / $total 已连接',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodySmall?.copyWith(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              'Latch ${AppInfo.version}',
+              style: text.bodySmall?.copyWith(color: colors.textMuted),
+            ),
+          ),
+        ],
+      ),
+      actions: <Widget>[
+        FilledButton.icon(
+          key: const ValueKey<String>('connect-all-hosts-button'),
+          onPressed: _connectingAll || hosts == null || hosts.isEmpty
+              ? null
+              : _connectAll,
+          icon: _connectingAll
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.link_rounded, size: 18),
+          label: Text(_connectingAll ? '连接中…' : '连接全部 VPS'),
+        ),
+      ],
+      body: Column(
+        children: <Widget>[
+          _buildReconnectBanner(reconnecting, horizontal: 28),
+          Expanded(child: _buildBody(hostsAsync, runtimes, wide: true)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReconnectBanner(
+    (HostProfile, int?)? reconnecting, {
+    required double horizontal,
+  }) {
+    return AnimatedSwitcher(
+      duration: AppMotion.standard,
+      switchInCurve: AppMotion.curve,
+      switchOutCurve: AppMotion.curve,
+      child: reconnecting == null
+          ? const SizedBox.shrink(key: ValueKey<String>('no-reconnect-banner'))
+          : Padding(
+              padding: EdgeInsets.fromLTRB(
+                horizontal,
+                AppSpacing.xs,
+                horizontal,
+                0,
+              ),
+              child: ConnectionStatusBanner(
+                key: ValueKey<String>('banner-${reconnecting.$1.id}'),
+                hostName: reconnecting.$1.name,
+                attempt: reconnecting.$2,
+              ),
+            ),
     );
   }
 
@@ -289,26 +409,79 @@ class _HostsPageState extends ConsumerState<HostsPage> {
 
   Widget _buildBody(
     AsyncValue<List<HostProfile>> hostsAsync,
-    Map<String, HostRuntime> runtimes,
-  ) {
+    Map<String, HostRuntime> runtimes, {
+    bool wide = false,
+  }) {
+    final emptyPadding = wide ? const EdgeInsets.all(AppSpacing.lg) : EdgeInsets.zero;
     return hostsAsync.when(
-      loading: () => const SkeletonCardList(),
-      error: (error, _) => EmptyState(
-        icon: Icons.cloud_off_rounded,
-        title: '加载主机失败',
-        message: error.toString(),
-        actionLabel: '重试',
-        onAction: () => ref.invalidate(hostListProvider),
+      loading: () => Padding(
+        padding: emptyPadding,
+        child: const SkeletonCardList(),
+      ),
+      error: (error, _) => Padding(
+        padding: emptyPadding,
+        child: EmptyState(
+          icon: Icons.cloud_off_rounded,
+          title: '加载主机失败',
+          message: error.toString(),
+          actionLabel: '重试',
+          onAction: () => ref.invalidate(hostListProvider),
+        ),
       ),
       data: (hosts) {
         if (hosts.isEmpty) {
-          return EmptyState(
-            icon: Icons.dns_rounded,
-            title: '还没有主机',
-            message: ref.watch(appPlatformPolicyProvider).emptyHostsMessage,
-            actionLabel: '添加第一台主机',
-            actionKey: const ValueKey<String>('empty-add-host'),
-            onAction: () => _openForm(),
+          return Padding(
+            padding: emptyPadding,
+            child: EmptyState(
+              icon: Icons.dns_rounded,
+              title: '还没有主机',
+              message: ref.watch(appPlatformPolicyProvider).emptyHostsMessage,
+              actionLabel: '添加第一台主机',
+              actionKey: const ValueKey<String>('empty-add-host'),
+              onAction: () => _openForm(),
+            ),
+          );
+        }
+        if (wide) {
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final contentWidth = (constraints.maxWidth - 56)
+                  .clamp(0.0, 1320.0)
+                  .toDouble();
+              final columns = contentWidth >= 940
+                  ? 3
+                  : contentWidth >= 620
+                  ? 2
+                  : 1;
+              const gap = 16.0;
+              final cardWidth = columns == 1
+                  ? contentWidth
+                  : (contentWidth - gap * (columns - 1)) / columns;
+              return SingleChildScrollView(
+                key: const ValueKey<String>('hosts-wide-scroll'),
+                padding: const EdgeInsets.fromLTRB(28, 4, 28, 32),
+                child: Center(
+                  child: SizedBox(
+                    width: contentWidth,
+                    child: Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: <Widget>[
+                        for (final host in hosts)
+                          SizedBox(
+                            width: cardWidth,
+                            child: _buildWideHostItem(
+                              host: host,
+                              runtimes: runtimes,
+                              cardWidth: cardWidth,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
           );
         }
         return ReorderableListView.builder(
@@ -323,7 +496,6 @@ class _HostsPageState extends ConsumerState<HostsPage> {
           itemCount: hosts.length,
           itemBuilder: (context, index) {
             final host = hosts[index];
-            final runtime = runtimes[host.id] ?? const HostRuntime();
             return Padding(
               key: ValueKey<String>('host-reorder-${host.id}'),
               padding: EdgeInsets.only(
@@ -331,25 +503,110 @@ class _HostsPageState extends ConsumerState<HostsPage> {
               ),
               child: ReorderableDelayedDragStartListener(
                 index: index,
-                child: HostCard(
-                  host: host,
-                  runtime: runtime,
-                  health: HostHealth.fromMetrics(_latestMetrics[host.id]),
-                  busy: _busyHostIds.contains(host.id),
-                  onConnect: () => _quickConnect(host, runtime),
-                  onDisconnect: () => ref
-                      .read(hostConnectionProvider.notifier)
-                      .disconnect(host.id),
-                  onOpen: () => _openWorkspace(host),
-                  onEdit: () => _openForm(host: host),
-                  onDelete: () => _deleteHost(host),
-                ),
+                child: _buildHostCard(host, runtimes),
               ),
             );
           },
         );
       },
     );
+  }
+
+  Widget _buildHostCard(
+    HostProfile host,
+    Map<String, HostRuntime> runtimes,
+  ) {
+    final runtime = runtimes[host.id] ?? const HostRuntime();
+    return HostCard(
+      host: host,
+      runtime: runtime,
+      health: HostHealth.fromMetrics(_latestMetrics[host.id]),
+      busy: _busyHostIds.contains(host.id),
+      onConnect: () => _quickConnect(host, runtime),
+      onDisconnect: () =>
+          ref.read(hostConnectionProvider.notifier).disconnect(host.id),
+      onOpen: () => _openWorkspace(host),
+      onEdit: () => _openForm(host: host),
+      onDelete: () => _deleteHost(host),
+    );
+  }
+
+  Widget _buildWideHostItem({
+    required HostProfile host,
+    required Map<String, HostRuntime> runtimes,
+    required double cardWidth,
+  }) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    final card = _buildHostCard(host, runtimes);
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (details) => details.data != host.id,
+      onAcceptWithDetails: (details) =>
+          unawaited(_reorderHostById(details.data, host.id)),
+      builder: (context, candidates, rejected) {
+        final active = candidates.isNotEmpty;
+        final child = AnimatedContainer(
+          duration: AppMotion.fast,
+          curve: AppMotion.curve,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.card),
+            boxShadow: active
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: colors.accent.withValues(
+                        alpha: colors.isDark ? 0.34 : 0.22,
+                      ),
+                      blurRadius: 18,
+                      spreadRadius: 1,
+                    ),
+                  ]
+                : null,
+          ),
+          child: card,
+        );
+        return LongPressDraggable<String>(
+          data: host.id,
+          feedback: Material(
+            color: Colors.transparent,
+            child: SizedBox(
+              width: cardWidth,
+              child: SurfaceCard(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                highlighted: true,
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.dns_rounded, color: colors.accent, size: 22),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        host.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          childWhenDragging: Opacity(opacity: 0.35, child: child),
+          child: child,
+        );
+      },
+    );
+  }
+
+  Future<void> _reorderHostById(String draggedId, String targetId) async {
+    final hosts = ref.read(hostListProvider).value ?? const <HostProfile>[];
+    final oldIndex = hosts.indexWhere((host) => host.id == draggedId);
+    final newIndex = hosts.indexWhere((host) => host.id == targetId);
+    if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex) {
+      return;
+    }
+    await _reorderHosts(oldIndex, newIndex);
   }
 
   Future<void> _reorderHosts(int oldIndex, int newIndex) async {

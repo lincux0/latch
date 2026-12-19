@@ -141,110 +141,96 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     final liquidGlass = ref.watch(
       appSettingsProvider.select((settings) => settings.liquidGlass),
     );
+    final policy = ref.watch(appPlatformPolicyProvider);
     final entries = _history.entries;
     final evicted = _history.evictedCount;
     final liveEntry = _runningEntry;
     final hasAnyEntry = liveEntry != null || entries.isNotEmpty;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final inputBottomPadding = bottomInset + 108;
-    return Stack(
-      children: <Widget>[
-        Positioned.fill(
-          child: Column(
-            children: <Widget>[
-              if (showQuickActions) ...<Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                    AppSpacing.md,
-                    AppSpacing.xs,
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('快捷动作', style: text.titleMedium),
-                  ),
-                ),
-                SizedBox(
-                  height: 36 + MediaQuery.textScalerOf(context).scale(40),
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                    ),
-                    itemCount: _actions.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(width: AppSpacing.sm),
-                    itemBuilder: (context, index) {
-                      final action = _actions[index];
-                      return SizedBox(
-                        width: 176,
-                        child: SurfaceCard(
-                          key: ValueKey<String>(
-                            'action-card-${action.type.name}',
+    final inputBar = ConsoleInputBar(
+      key: const ValueKey<String>('command-input-bar'),
+      glassEnabled: liquidGlass,
+      fieldKey: const ValueKey<String>('command-input-field'),
+      sendButtonKey: const ValueKey<String>('run-command-button'),
+      controller: _commandController,
+      hintText: sendOnEnter ? '输入命令，回车执行…' : '输入命令…',
+      enabled: true,
+      busy: _running,
+      sendEnabled: !_running,
+      minLines: 1,
+      maxLines: sendOnEnter ? 1 : 3,
+      keyboardType: sendOnEnter
+          ? TextInputType.text
+          : TextInputType.multiline,
+      textInputAction: sendOnEnter
+          ? TextInputAction.send
+          : TextInputAction.newline,
+      autocorrect: true,
+      enableSuggestions: true,
+      style: AppTextStyles.mono(
+        size: 13.5,
+        color: colors.textPrimary,
+        height: 1.3,
+      ),
+      onSend: () => _submitCommand(_commandController.text, fromInput: true),
+      onSubmitted: sendOnEnter
+          ? (_) => _submitCommand(_commandController.text, fromInput: true)
+          : null,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desktop =
+            policy.wideLayout && constraints.maxWidth >= 700;
+        final bottomInset = MediaQuery.paddingOf(context).bottom;
+        const inputBottomPadding = 108.0;
+        return Stack(
+          children: <Widget>[
+            Positioned.fill(
+              child: Column(
+                children: <Widget>[
+                  if (showQuickActions) ...<Widget>[
+                    if (desktop)
+                      ..._buildDesktopQuickActions(context)
+                    else ...<Widget>[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.sm,
+                          AppSpacing.md,
+                          AppSpacing.xs,
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('快捷动作', style: text.titleMedium),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 36 + MediaQuery.textScalerOf(context).scale(40),
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
                           ),
-                          padding: const EdgeInsets.all(AppSpacing.sm),
-                          onTap: () => _openAction(action),
-                          child: Row(
-                            children: [
-                              Icon(
-                                switch (action.type) {
-                                  _ActionType.serviceLogs =>
-                                    Icons.subject_rounded,
-                                  _ActionType.diskUsage =>
-                                    Icons.storage_rounded,
-                                  _ActionType.listeningPorts =>
-                                    Icons.lan_outlined,
-                                  _ActionType.restartService =>
-                                    Icons.restart_alt_rounded,
-                                },
-                                size: 21,
-                                color: action.type == _ActionType.restartService
-                                    ? colors.warning
-                                    : colors.accent,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: <Widget>[
-                                    Text(
-                                      action.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: text.titleMedium?.copyWith(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    Text(
-                                      action.subtitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: text.bodySmall?.copyWith(
-                                        color: colors.textMuted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                          itemCount: _actions.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(width: AppSpacing.sm),
+                          itemBuilder: (context, index) => SizedBox(
+                            width: 176,
+                            child: _buildActionCard(_actions[index]),
                           ),
                         ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-              ],
-              Expanded(
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+                  ],
+                  Expanded(
                 child: Stack(
                   children: <Widget>[
                     Positioned.fill(
                       child: !hasAnyEntry
                     ? Padding(
-                        padding: EdgeInsets.only(bottom: bottomInset + 76),
+                        padding: EdgeInsets.only(
+                          bottom: bottomInset + (desktop ? 84 : 76),
+                        ),
                         child: const EmptyState(
                           icon: Icons.terminal_rounded,
                           title: '还没有命令块',
@@ -342,52 +328,110 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
             ],
           ),
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: bottomInset,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              0,
-              AppSpacing.md,
-              AppSpacing.xs,
-            ),
-            child: ConsoleInputBar(
-              key: const ValueKey<String>('command-input-bar'),
-              glassEnabled: liquidGlass,
-              fieldKey: const ValueKey<String>('command-input-field'),
-              sendButtonKey: const ValueKey<String>('run-command-button'),
-              controller: _commandController,
-              hintText: sendOnEnter ? '输入命令，回车执行…' : '输入命令…',
-              enabled: true,
-              busy: _running,
-              sendEnabled: !_running,
-              minLines: 1,
-              maxLines: sendOnEnter ? 1 : 3,
-              keyboardType: sendOnEnter
-                  ? TextInputType.text
-                  : TextInputType.multiline,
-              textInputAction: sendOnEnter
-                  ? TextInputAction.send
-                  : TextInputAction.newline,
-              autocorrect: true,
-              enableSuggestions: true,
-              style: AppTextStyles.mono(
-                size: 13.5,
-                color: colors.textPrimary,
-                height: 1.3,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: bottomInset,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  desktop ? 24 : AppSpacing.md,
+                  0,
+                  desktop ? 24 : AppSpacing.md,
+                  desktop ? 20 : AppSpacing.xs,
+                ),
+                child: desktop
+                    ? Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1080),
+                          child: inputBar,
+                        ),
+                      )
+                    : inputBar,
               ),
-              onSend: () =>
-                  _submitCommand(_commandController.text, fromInput: true),
-              onSubmitted: sendOnEnter
-                  ? (_) =>
-                        _submitCommand(_commandController.text, fromInput: true)
-                  : null,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  List<Widget> _buildDesktopQuickActions(BuildContext context) {
+    final text = context.latchText;
+    final scaler = MediaQuery.textScalerOf(context);
+    final height =
+        70 + (scaler.scale(13) - 13).clamp(0.0, 30.0) * 2;
+    return <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+        child: Text('快捷动作', style: text.titleMedium),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Row(
+          children: <Widget>[
+            for (var index = 0; index < _actions.length; index++) ...<Widget>[
+              if (index > 0) const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: SizedBox(
+                  height: height,
+                  child: _buildActionCard(_actions[index]),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+    ];
+  }
+
+  Widget _buildActionCard(_ActionDeckItem action) {
+    final colors = context.latchColors;
+    final text = context.latchText;
+    return SurfaceCard(
+      key: ValueKey<String>('action-card-${action.type.name}'),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      onTap: () => _openAction(action),
+      child: Row(
+        children: [
+          Icon(
+            switch (action.type) {
+              _ActionType.serviceLogs => Icons.subject_rounded,
+              _ActionType.diskUsage => Icons.storage_rounded,
+              _ActionType.listeningPorts => Icons.lan_outlined,
+              _ActionType.restartService => Icons.restart_alt_rounded,
+            },
+            size: 21,
+            color: action.type == _ActionType.restartService
+                ? colors.warning
+                : colors.accent,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Text(
+                  action.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.titleMedium?.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  action.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall?.copyWith(color: colors.textMuted),
+                ),
+              ],
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

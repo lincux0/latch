@@ -19,6 +19,7 @@ AppPlatformPolicy _windowsPolicy({required bool storeManagedUpdates}) {
         '添加一台 VPS，凭证只保存在 Windows 受保护的安全存储中，连接时再验证 Windows Hello。',
     skipMutatingConfirmationHint: '变更类命令将直接执行，高危命令仍需滑动或 Windows Hello 放行',
     storeManagedUpdates: storeManagedUpdates,
+    wideLayout: true,
   );
 }
 

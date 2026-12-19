@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/gateway/gateway_providers.dart';
 import '../../../core/gateway/host_console_gateway.dart';
+import '../../../core/platform/app_platform_policy.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
+import '../../../widgets/desktop_shell.dart';
 import '../../../widgets/metric_sparkline.dart';
 import '../../../widgets/skeleton_block.dart';
 import '../../../widgets/surface_card.dart';
@@ -216,15 +218,29 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
         1000;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final scaler = MediaQuery.textScalerOf(context);
-    final width = MediaQuery.sizeOf(context).width;
-    final compact = width < 360;
-    final singleColumn = scaler.scale(14) > 21 || width < 310;
-    final tileHeight =
-        (width * .45).clamp(150.0, 196.0) +
-        (scaler.scale(30) - 30).clamp(0.0, 90.0) * 1.5;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, bottomInset + 24),
-      children: [
+    final wide = useWideLayout(
+      context,
+      ref.watch(appPlatformPolicyProvider),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final compact = width < 360;
+        final desktop = wide && width >= 560;
+        final singleColumn = scaler.scale(14) > 21 || width < 310;
+        final columns = desktop
+            ? (width >= 900 ? 4 : 2)
+            : (singleColumn ? 1 : 2);
+        final scaleExtra =
+            (scaler.scale(30) - 30).clamp(0.0, 90.0) * 1.5;
+        final tileHeight = desktop
+            ? (columns == 4 ? 176.0 : 186.0) + scaleExtra
+            : (width * .45).clamp(150.0, 196.0) + scaleExtra;
+        return ListView(
+          padding: desktop
+              ? EdgeInsets.fromLTRB(24, 18, 24, bottomInset + 28)
+              : EdgeInsets.fromLTRB(16, 12, 16, bottomInset + 24),
+          children: [
         ValueListenableBuilder(
           valueListenable: _history,
           builder: (context, history, _) {
@@ -287,7 +303,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
                   padding: EdgeInsets.zero,
                   physics: const NeverScrollableScrollPhysics(),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: singleColumn ? 1 : 2,
+                    crossAxisCount: columns,
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
                     mainAxisExtent: tileHeight,
@@ -357,7 +373,9 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
             ],
           ),
         ),
-      ],
+          ],
+        );
+      },
     );
   }
 

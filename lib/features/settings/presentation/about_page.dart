@@ -8,6 +8,7 @@ import '../../../core/app_info.dart';
 import '../../../core/platform/app_platform_policy.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/update/app_update.dart';
+import '../../../widgets/desktop_shell.dart';
 import '../../../widgets/surface_card.dart';
 
 class AboutPage extends ConsumerWidget {
@@ -31,19 +32,7 @@ class AboutPage extends ConsumerWidget {
     final colors = context.latchColors;
     final text = context.latchText;
     final policy = ref.watch(appPlatformPolicyProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          '关于',
-          style: text.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.5,
-          ),
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: <Widget>[
+    final children = <Widget>[
           const SizedBox(height: AppSpacing.lg),
           Center(
             child: Column(
@@ -155,7 +144,46 @@ class AboutPage extends ConsumerWidget {
           Center(
             child: Text('© 2026 ${AppInfo.developer}', style: text.bodySmall),
           ),
-        ],
+    ];
+    if (useWideLayout(context, policy)) {
+      return DesktopPageScaffold(
+        title: '关于',
+        subtitle: '版本、更新与开发者信息',
+        navItems: desktopSettingsNavItems(context, selectedId: 'settings'),
+        selectedNavId: 'settings',
+        brandIconKey: const ValueKey<String>('desktop-about-brand-icon'),
+        onBrandTap: () => Navigator.of(context).popUntil((route) => route.isFirst),
+        showBack: Navigator.of(context).canPop(),
+        body: ListView(
+          key: const ValueKey<String>('about-wide-list'),
+          padding: const EdgeInsets.fromLTRB(28, 8, 28, 32),
+          children: <Widget>[
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          '关于',
+          style: text.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5,
+          ),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        children: children,
       ),
     );
   }

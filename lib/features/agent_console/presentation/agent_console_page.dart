@@ -6,11 +6,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/gateway/gateway_providers.dart';
 import '../../../core/gateway/host_console_gateway.dart';
+import '../../../core/platform/app_platform_policy.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/blurred_edge_fade.dart';
 import '../../../widgets/console_input_bar.dart';
+import '../../../widgets/desktop_shell.dart';
 import '../../../widgets/empty_state.dart';
 import '../../hosts/models/host_connection.dart';
 import '../../hosts/models/host_profile.dart';
@@ -773,19 +775,30 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
     final liquidGlass = ref.watch(
       appSettingsProvider.select((settings) => settings.liquidGlass),
     );
+    final policy = ref.watch(appPlatformPolicyProvider);
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact =
             constraints.maxHeight.isFinite && constraints.maxHeight < 420;
         final hideTopBar =
             constraints.maxHeight.isFinite && constraints.maxHeight < 200;
+        final wide =
+            policy.wideLayout &&
+            MediaQuery.sizeOf(context).width >= kDesktopLayoutBreakpoint;
+        final desktop = wide && constraints.maxWidth >= 560;
+        final sideInset = desktop
+            ? ((constraints.maxWidth - 980) / 2).clamp(0.0, 400.0).toDouble()
+            : 0.0;
         final bottomInset = MediaQuery.paddingOf(context).bottom;
         final promptInset = _prompt == null ? 0.0 : (compact ? 56.0 : 140.0);
-        final contentBottomPadding = bottomInset + 80 + promptInset;
+        final contentBottomPadding =
+            bottomInset + (desktop ? 96 : 80) + promptInset;
         return Stack(
           children: <Widget>[
             Positioned.fill(
-              child: Column(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: sideInset),
+                child: Column(
                 children: <Widget>[
                   if (!hideTopBar)
                     compact
@@ -868,10 +881,11 @@ class _AgentConsolePageState extends ConsumerState<AgentConsolePage> {
                   ),
                 ],
               ),
+              ),
             ),
             Positioned(
-              left: 0,
-              right: 0,
+              left: sideInset,
+              right: sideInset,
               bottom: bottomInset,
               child: Column(
                 mainAxisSize: MainAxisSize.min,

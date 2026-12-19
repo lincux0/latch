@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/platform/app_platform_policy.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../widgets/desktop_shell.dart';
 import '../../../widgets/surface_card.dart';
 import '../../hosts/presentation/host_form_sheet.dart';
 import '../../hosts/state/host_controllers.dart';
@@ -52,11 +53,7 @@ class SettingsPage extends ConsumerWidget {
     final controller = ref.read(appSettingsProvider.notifier);
     final seconds = settings.sampleIntervalSeconds;
 
-    return Scaffold(
-      appBar: AppBar(title: Text('设置', style: text.titleLarge)),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: <Widget>[
+    final children = <Widget>[
           SurfaceCard(
             padding: EdgeInsets.zero,
             child: ListTile(
@@ -361,7 +358,57 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
           ),
-        ],
+    ];
+    if (useWideLayout(context, policy)) {
+      return DesktopPageScaffold(
+        title: '设置',
+        subtitle: '采样、命令台、连接、Agent 与应用选项',
+        navItems: desktopSettingsNavItems(context, selectedId: 'settings'),
+        selectedNavId: 'settings',
+        brandIconKey: const ValueKey<String>('desktop-settings-brand-icon'),
+        onBrandTap: () {
+          final navigator = Navigator.of(context);
+          if (navigator.canPop()) {
+            navigator.popUntil((route) => route.isFirst);
+          }
+        },
+        showBack: Navigator.of(context).canPop(),
+        body: ListView(
+          key: const ValueKey<String>('settings-wide-list'),
+          padding: const EdgeInsets.fromLTRB(28, 8, 28, 32),
+          children: <Widget>[
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: children.sublist(0, 5),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: children.sublist(6),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text('设置', style: text.titleLarge)),
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        children: children,
       ),
     );
   }
