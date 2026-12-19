@@ -1,4 +1,4 @@
-#ifndef AppVersion
+﻿#ifndef AppVersion
   #define AppVersion "1.2.9.1"
 #endif
 #ifndef ReleaseDir
@@ -34,8 +34,9 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-CloseApplications=yes
-RestartApplications=no
+AppMutex=Local\Latch.SingleInstance.Mutex
+CloseApplications=force
+RestartApplications=yes
 SetupLogging=yes
 UsePreviousAppDir=yes
 UsePreviousGroup=yes
@@ -61,8 +62,26 @@ Name: "{userdesktop}\Latch"; Filename: "{app}\latch.exe"; WorkingDir: "{app}"; T
 
 [Run]
 Filename: "{app}\latch.exe"; Description: "{cm:LaunchProgram,Latch}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\latch.exe"; Flags: nowait postinstall; Check: ShouldRelaunchAfterSilentUpdate
 
 [Code]
+function ShouldRelaunchAfterSilentUpdate(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if not WizardSilent then
+    Exit;
+  for I := 1 to ParamCount do
+  begin
+    if CompareText(ParamStr(I), '/LATCH_RELAUNCH') = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
 function InitializeUninstall(): Boolean;
 begin
   if not UninstallSilent then

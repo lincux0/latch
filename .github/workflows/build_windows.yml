@@ -5,23 +5,18 @@ on:
   push:
     tags:
       - 'windows-v*'
-    paths:
-      - 'windows_app/**'
-      - 'lib/**'
-      - 'assets/branding/**'
-      - 'rust/**'
-      - 'rust_builder/**'
-      - 'rust-toolchain.toml'
-      - 'pubspec.yaml'
-      - 'pubspec.lock'
-      - '.github/workflows/build_windows.yml'
+
+env:
+  WINDOWS_APP_VERSION: '1.2.9.1'
+  WINDOWS_PREV_APP_VERSION: '1.2.9.0'
+  WINDOWS_MSIX_VERSION: '1.2.9.0'
 
 permissions:
   contents: read
 
 concurrency:
   group: windows-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/windows-v') }}
 
 jobs:
   windows-build:
@@ -90,15 +85,16 @@ jobs:
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
           WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
         run: |
-          $pfx = Join-Path $env:RUNNER_TEMP 'latch-signing.pfx'
+          $rootThumb = ''
+          $leafThumb = ''
           if ($env:WINDOWS_CERT_PFX_BASE64) {
             $password = $env:WINDOWS_CERT_PASSWORD
             if (-not $password) { throw 'WINDOWS_CERT_PASSWORD secret is required with WINDOWS_CERT_PFX_BASE64' }
-            [System.IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
             $mode = 'production'
             $timestamp = if ($env:WINDOWS_TIMESTAMP_URL) { $env:WINDOWS_TIMESTAMP_URL } else { 'http://timestamp.digicert.com' }
           } else {
             $mode = 'test-ephemeral'
+            $pfx = Join-Path $env:RUNNER_TEMP 'latch-test-signing.pfx'
             $password = 'latch-w4-test-cert'
             $rootCer = Join-Path $env:RUNNER_TEMP 'latch-test-signer-root.cer'
             $leafCer = Join-Path $env:RUNNER_TEMP 'latch-test-signer-leaf.cer'
@@ -108,34 +104,60 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust signing root ($LASTEXITCODE)" }
             & certutil.exe -addstore -f TrustedPublisher $leafCer | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust signing publisher ($LASTEXITCODE)" }
+            $rootCertObj = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($rootCer)
+            $leafCertObj = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($leafCer)
+            try {
+              $rootThumb = $rootCertObj.Thumbprint
+              $leafThumb = $leafCertObj.Thumbprint
+            } finally {
+              $rootCertObj.Dispose()
+              $leafCertObj.Dispose()
+            }
             $timestamp = ''
           }
-          if ($mode -eq 'production') { Write-Host "::add-mask::$password" }
-          "LATCH_SIGN_PFX=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "LATCH_SIGN_PASSWORD=$password" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "LATCH_SIGN_MODE=$mode" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "LATCH_WINDOWS_TIMESTAMP_URL=$timestamp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "mode=$mode" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "root_thumbprint=$rootThumb" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "leaf_thumbprint=$leafThumb" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Signing mode: $mode"
 
-      - name: Require production signing for Windows release tags
+      - name: Require production signing and valid tag for Windows release tags
         if: startsWith(github.ref, 'refs/tags/windows-v')
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if ($env:LATCH_SIGN_MODE -ne 'production') {
             throw "Windows release tag requires production signing secrets (WINDOWS_CERT_PFX_BASE64 and WINDOWS_CERT_PASSWORD); refusing test-ephemeral signature."
           }
-          Write-Host "Production signing mode confirmed for $env:GITHUB_REF_NAME"
+          $tagVersion = $env:GITHUB_REF_NAME -replace '^windows-v', ''
+          if ($tagVersion -ne $env:WINDOWS_APP_VERSION) {
+            throw "Release tag version '$tagVersion' does not match WINDOWS_APP_VERSION '$env:WINDOWS_APP_VERSION'"
+          }
+          $prevErrorAction = $ErrorActionPreference
+          $ErrorActionPreference = 'Continue'
+          try {
+            $releaseCheckOut = & gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY 2>&1 | Out-String
+            $releaseCheckExit = $LASTEXITCODE
+          } finally {
+            $ErrorActionPreference = $prevErrorAction
+          }
+          if ($releaseCheckExit -eq 0) {
+            throw "GitHub Release '$env:GITHUB_REF_NAME' already exists; refusing to rebuild or overwrite."
+          }
+          if ($releaseCheckOut -notmatch 'release not found') {
+            throw "Unable to verify GitHub Release collision for '$env:GITHUB_REF_NAME' (exit=$releaseCheckExit): $releaseCheckOut"
+          }
+          Write-Host "Production signing and tag version confirmed for $env:GITHUB_REF_NAME"
 
       - name: Resolve Windows app dependencies
         working-directory: windows_app
         run: flutter pub get --enforce-lockfile
 
-      - name: Sync and validate brand icon assets
+      - name: Validate brand icon assets
         shell: pwsh
-        run: |
-          ./windows_app/tool/sync_icon.ps1
-          ./windows_app/tool/sync_icon.ps1 -Check
+        run: ./windows_app/tool/sync_icon.ps1 -Check
 
       - name: Analyze Windows app
         working-directory: windows_app
@@ -145,18 +167,39 @@ jobs:
         working-directory: windows_app
         run: flutter test --no-pub
 
-      - name: Build Windows release
+      - name: Build Windows release (smoke enabled for CI verification)
         working-directory: windows_app
-        run: flutter build windows --release --dart-define=APP_VERSION=1.2.9.1
+        run: flutter build windows --release --dart-define=APP_VERSION=${{ env.WINDOWS_APP_VERSION }} --dart-define=LATCH_ENABLE_SMOKE=true
 
-      - name: Sign Windows application executable
+      - name: Sign Windows application executable and native DLLs
         shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
-          ./windows_app/tool/sign_windows.ps1 `
-            -Paths @('windows_app/build/windows/x64/runner/Release/latch.exe') `
-            -PfxPath $env:LATCH_SIGN_PFX `
-            -PfxPassword $env:LATCH_SIGN_PASSWORD `
-            -TimestampUrl $env:LATCH_WINDOWS_TIMESTAMP_URL
+          $isProd = $env:LATCH_SIGN_MODE -eq 'production'
+          $pfx = if ($isProd) { Join-Path $env:RUNNER_TEMP 'latch-prod-app.pfx' } else { Join-Path $env:RUNNER_TEMP 'latch-test-signing.pfx' }
+          $password = if ($isProd) { $env:WINDOWS_CERT_PASSWORD } else { 'latch-w4-test-cert' }
+          try {
+            if ($isProd) {
+              [System.IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+            }
+            $release = 'windows_app/build/windows/x64/runner/Release'
+            $targets = @(
+              "$release/latch.exe",
+              "$release/latch_core.dll",
+              "$release/flutter_windows.dll",
+              "$release/flutter_secure_storage_windows_plugin.dll",
+              "$release/local_auth_windows_plugin.dll"
+            ) | Where-Object { Test-Path $_ }
+            ./windows_app/tool/sign_windows.ps1 `
+              -Paths $targets `
+              -PfxPath $pfx `
+              -PfxPassword $password `
+              -TimestampUrl $env:LATCH_WINDOWS_TIMESTAMP_URL
+          } finally {
+            if ($isProd -and (Test-Path $pfx)) { Remove-Item -Force $pfx }
+          }
 
       - name: Verify Windows release bundle
         shell: pwsh
@@ -187,31 +230,44 @@ jobs:
 
       - name: Build and sign Windows installers
         shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
           ./windows_app/tool/build_installer.ps1 `
             -ReleaseDir 'windows_app/build/windows/x64/runner/Release' `
             -OutputDir 'windows_app/build/installer' `
-            -AppVersion '1.2.9.1' `
+            -AppVersion $env:WINDOWS_APP_VERSION `
             -IsccPath $env:LATCH_ISCC_PATH
           if ($LASTEXITCODE -ne 0) { throw 'Current installer build failed' }
           ./windows_app/tool/build_installer.ps1 `
             -ReleaseDir 'windows_app/build/windows/x64/runner/Release' `
             -OutputDir 'windows_app/build/installer-prev' `
-            -AppVersion '1.2.9.0' `
+            -AppVersion $env:WINDOWS_PREV_APP_VERSION `
             -IsccPath $env:LATCH_ISCC_PATH
           if ($LASTEXITCODE -ne 0) { throw 'Previous installer build failed' }
-          ./windows_app/tool/sign_windows.ps1 `
-            -Paths @(
-              'windows_app/build/installer/Latch-Setup-x64.exe',
-              'windows_app/build/installer-prev/Latch-Setup-x64.exe'
-            ) `
-            -PfxPath $env:LATCH_SIGN_PFX `
-            -PfxPassword $env:LATCH_SIGN_PASSWORD `
-            -TimestampUrl $env:LATCH_WINDOWS_TIMESTAMP_URL
+          $isProd = $env:LATCH_SIGN_MODE -eq 'production'
+          $pfx = if ($isProd) { Join-Path $env:RUNNER_TEMP 'latch-prod-installer.pfx' } else { Join-Path $env:RUNNER_TEMP 'latch-test-signing.pfx' }
+          $password = if ($isProd) { $env:WINDOWS_CERT_PASSWORD } else { 'latch-w4-test-cert' }
+          try {
+            if ($isProd) {
+              [System.IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+            }
+            ./windows_app/tool/sign_windows.ps1 `
+              -Paths @(
+                'windows_app/build/installer/Latch-Setup-x64.exe',
+                'windows_app/build/installer-prev/Latch-Setup-x64.exe'
+              ) `
+              -PfxPath $pfx `
+              -PfxPassword $password `
+              -TimestampUrl $env:LATCH_WINDOWS_TIMESTAMP_URL
+          } finally {
+            if ($isProd -and (Test-Path $pfx)) { Remove-Item -Force $pfx }
+          }
           ./windows_app/tool/build_installer.ps1 `
             -ReleaseDir 'windows_app/build/windows/x64/runner/Release' `
             -OutputDir 'windows_app/build/installer' `
-            -AppVersion '1.2.9.1' `
+            -AppVersion $env:WINDOWS_APP_VERSION `
             -IsccPath $env:LATCH_ISCC_PATH `
             -ChecksumOnly
           if ($LASTEXITCODE -ne 0) { throw 'Installer checksum generation failed' }
@@ -259,7 +315,7 @@ jobs:
           }
           try {
             $sshServer = Start-Process -FilePath "python" -ArgumentList @("windows_app/tool/w2_ssh_loopback_server.py", "--port-file", $sshInfo) -PassThru -WindowStyle Hidden -RedirectStandardOutput $sshOut -RedirectStandardError $sshErr
-            $updateServer = Start-Process -FilePath "python" -ArgumentList @("windows_app/tool/w4_update_server.py", "--installer", $installer, "--version", "1.2.9.1", "--info-file", $updateInfo, "--manifest-out", $manifestOut) -PassThru -WindowStyle Hidden -RedirectStandardOutput $updOut -RedirectStandardError $updErr
+            $updateServer = Start-Process -FilePath "python" -ArgumentList @("windows_app/tool/w4_update_server.py", "--installer", $installer, "--version", $env:WINDOWS_APP_VERSION, "--info-file", $updateInfo, "--manifest-out", $manifestOut) -PassThru -WindowStyle Hidden -RedirectStandardOutput $updOut -RedirectStandardError $updErr
             $deadline = (Get-Date).AddSeconds(30)
             while (-not (Test-Path $sshInfo) -or -not (Test-Path $updateInfo)) {
               if ($sshServer.HasExited) {
@@ -300,14 +356,14 @@ jobs:
               $entries = @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
                 Get-ItemProperty -ErrorAction SilentlyContinue |
                 Where-Object { $_.DisplayName -eq 'Latch' })
-              if ($entries.Count -gt 0 -and $entries[0].DisplayVersion -eq '1.2.9.1' -and (Test-Path $env:LATCH_W4_EXPECTED_INSTALL_EXE)) {
+              if ($entries.Count -gt 0 -and $entries[0].DisplayVersion -eq $env:WINDOWS_APP_VERSION -and (Test-Path $env:LATCH_W4_EXPECTED_INSTALL_EXE)) {
                 $installEntry = $entries[0]
                 break
               }
               Start-Sleep -Milliseconds 400
             }
             if ($null -eq $installEntry) {
-              throw "Auto-update installer did not complete version 1.2.9.1 installation"
+              throw "Auto-update installer did not complete version $($env:WINDOWS_APP_VERSION) installation"
             }
             Write-Host "Auto-update install verified via registry: version=$($installEntry.DisplayVersion), location=$($installEntry.InstallLocation)"
 
@@ -386,8 +442,8 @@ jobs:
             Assert-NoLatchProcess $context
           }
 
-          # 1. Auto-update installer launched by smoke must have installed 1.2.9.1.
-          Wait-LatchInstalled '1.2.9.1'
+          # 1. Auto-update installer launched by smoke must have installed WINDOWS_APP_VERSION.
+          Wait-LatchInstalled $env:WINDOWS_APP_VERSION
           if (-not (Test-Path $desktopLnk)) { throw "Desktop shortcut missing after auto-update install" }
           $installedSignature = Get-AuthenticodeSignature -FilePath $installedExe
           if ($installedSignature.Status -ne 'Valid') { throw "Installed latch.exe Authenticode invalid: $($installedSignature.Status)" }
@@ -416,17 +472,17 @@ jobs:
           Invoke-InstallerProcess $uninstaller.FullName @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'Uninstall auto-updated Latch'
           Assert-Uninstalled 'auto-update uninstall'
 
-          # 2. Clean per-user install of previous version 1.2.9.0 (no elevation).
-          Invoke-InstallerProcess $prevInstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'Install Latch 1.2.9.0'
-          Wait-LatchInstalled '1.2.9.0'
+          # 2. Clean per-user install of previous version (no elevation).
+          Invoke-InstallerProcess $prevInstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') "Install Latch $($env:WINDOWS_PREV_APP_VERSION)"
+          Wait-LatchInstalled $env:WINDOWS_PREV_APP_VERSION
           if (-not $installDir.StartsWith($env:LOCALAPPDATA, [System.StringComparison]::OrdinalIgnoreCase)) {
             throw "Per-user install directory is not under LOCALAPPDATA: $installDir"
           }
           if (-not (Test-Path $desktopLnk)) { throw "Desktop shortcut missing after clean install" }
 
-          # 3. In-place upgrade over 1.2.9.0 to 1.2.9.1.
-          Invoke-InstallerProcess $currentInstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'Upgrade Latch to 1.2.9.1'
-          Wait-LatchInstalled '1.2.9.1'
+          # 3. In-place upgrade to WINDOWS_APP_VERSION.
+          Invoke-InstallerProcess $currentInstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') "Upgrade Latch to $($env:WINDOWS_APP_VERSION)"
+          Wait-LatchInstalled $env:WINDOWS_APP_VERSION
           if (-not (Test-Path $desktopLnk)) { throw "Desktop shortcut missing after upgrade" }
 
           # Uninstall upgraded installation and verify no leftovers.
@@ -436,6 +492,65 @@ jobs:
           Assert-Uninstalled 'upgrade uninstall'
           Assert-NoLatchProcess 'installer lifecycle final'
 
+      - name: Build production Windows release (smoke disabled)
+        working-directory: windows_app
+        run: flutter build windows --release --dart-define=APP_VERSION=${{ env.WINDOWS_APP_VERSION }}
+
+      - name: Verify smoke harness stripped and sign production Windows artifacts
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $release = 'windows_app/build/windows/x64/runner/Release'
+          $appSo = Join-Path $release 'data\app.so'
+          if (-not (Test-Path $appSo)) { throw "Missing release AOT snapshot: $appSo" }
+          $appSoBytes = [System.IO.File]::ReadAllBytes($appSo)
+          $appSoAscii = [System.Text.Encoding]::ASCII.GetString($appSoBytes)
+          if ($appSoAscii.Contains('LATCH_W4_AUTO_INSTALL') -or $appSoAscii.Contains('LATCH_W0_REPORT')) {
+            throw 'Production Windows release still contains smoke harness markers'
+          }
+          $isProd = $env:LATCH_SIGN_MODE -eq 'production'
+          $pfx = if ($isProd) { Join-Path $env:RUNNER_TEMP 'latch-prod-app.pfx' } else { Join-Path $env:RUNNER_TEMP 'latch-test-signing.pfx' }
+          $password = if ($isProd) { $env:WINDOWS_CERT_PASSWORD } else { 'latch-w4-test-cert' }
+          try {
+            if ($isProd) {
+              [System.IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+            }
+            $targets = @(
+              "$release/latch.exe",
+              "$release/latch_core.dll",
+              "$release/flutter_windows.dll",
+              "$release/flutter_secure_storage_windows_plugin.dll",
+              "$release/local_auth_windows_plugin.dll"
+            ) | Where-Object { Test-Path $_ }
+            ./windows_app/tool/sign_windows.ps1 `
+              -Paths $targets `
+              -PfxPath $pfx `
+              -PfxPassword $password `
+              -TimestampUrl $env:LATCH_WINDOWS_TIMESTAMP_URL
+            ./windows_app/tool/build_installer.ps1 `
+              -ReleaseDir $release `
+              -OutputDir 'windows_app/build/installer' `
+              -AppVersion $env:WINDOWS_APP_VERSION `
+              -IsccPath $env:LATCH_ISCC_PATH
+            if ($LASTEXITCODE -ne 0) { throw 'Production installer build failed' }
+            ./windows_app/tool/sign_windows.ps1 `
+              -Paths @('windows_app/build/installer/Latch-Setup-x64.exe') `
+              -PfxPath $pfx `
+              -PfxPassword $password `
+              -TimestampUrl $env:LATCH_WINDOWS_TIMESTAMP_URL
+            ./windows_app/tool/build_installer.ps1 `
+              -ReleaseDir $release `
+              -OutputDir 'windows_app/build/installer' `
+              -AppVersion $env:WINDOWS_APP_VERSION `
+              -IsccPath $env:LATCH_ISCC_PATH `
+              -ChecksumOnly
+            if ($LASTEXITCODE -ne 0) { throw 'Production installer checksum failed' }
+          } finally {
+            if ($isProd -and (Test-Path $pfx)) { Remove-Item -Force $pfx }
+          }
+
       - name: Package Windows build artifacts
         shell: pwsh
         run: |
@@ -444,7 +559,7 @@ jobs:
           if (Test-Path $artifactDir) { Remove-Item -Recurse -Force $artifactDir }
           New-Item -ItemType Directory -Path $artifactDir | Out-Null
           $suffix = if ($env:LATCH_SIGN_MODE -eq 'production') { 'signed' } else { 'test-signed' }
-          $archiveName = "latch-windows-x64-1.2.9.1-$suffix.zip"
+          $archiveName = "latch-windows-x64-$($env:WINDOWS_APP_VERSION)-$suffix.zip"
           $archive = Join-Path $artifactDir $archiveName
           Compress-Archive -Path (Join-Path $release "*") -DestinationPath $archive -CompressionLevel Optimal
           $archiveHash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
@@ -471,11 +586,12 @@ jobs:
           - Smoke, auto-update, install/upgrade/uninstall checks: passed
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
-      - name: Build Windows Store release (self-update disabled)
+      - name: Build Windows Store release (smoke enabled for packaged verification)
         working-directory: windows_app
-        run: flutter build windows --release --dart-define=APP_VERSION=1.2.9.1 --dart-define=LATCH_STORE_BUILD=true
+        run: flutter build windows --release --dart-define=APP_VERSION=${{ env.WINDOWS_APP_VERSION }} --dart-define=LATCH_STORE_BUILD=true --dart-define=LATCH_ENABLE_SMOKE=true
 
       - name: Prepare Store MSIX test signing certificate
+        id: msix_signing
         shell: pwsh
         run: |
           $pfx = Join-Path $env:RUNNER_TEMP 'latch-msix-test.pfx'
@@ -488,87 +604,36 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust MSIX test root ($LASTEXITCODE)" }
           & certutil.exe -addstore -f TrustedPeople $leafCer | Out-Host
           if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust MSIX test signer ($LASTEXITCODE)" }
-          "LATCH_MSIX_SIGN_PFX=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "LATCH_MSIX_SIGN_PASSWORD=$password" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $rootCertObj = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($rootCer)
+          $leafCertObj = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($leafCer)
+          try {
+            "root_thumbprint=$($rootCertObj.Thumbprint)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            "leaf_thumbprint=$($leafCertObj.Thumbprint)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } finally {
+            $rootCertObj.Dispose()
+            $leafCertObj.Dispose()
+          }
           Write-Host "Prepared Store MSIX test signing certificate"
 
-      - name: Build and sign Store MSIX package
+      - name: Build and sign Store MSIX package (smoke verification)
         shell: pwsh
         run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'latch-msix-test.pfx'
+          $password = 'latch-msix-test-cert'
           ./windows_app/tool/build_msix.ps1 `
             -ReleaseDir 'windows_app/build/windows/x64/runner/Release' `
-            -OutputDir 'windows_app/build/msix' `
-            -Version '1.2.9.0' `
-            -SignPfx $env:LATCH_MSIX_SIGN_PFX `
-            -SignPassword $env:LATCH_MSIX_SIGN_PASSWORD
-          $msix = 'windows_app/build/msix/LatchVPS-1.2.9.0-x64.msix'
-          $upload = 'windows_app/build/msix/LatchVPS-1.2.9.0-x64.msixupload'
-          if (-not (Test-Path $msix)) { throw 'Store MSIX output missing' }
-          if (-not (Test-Path $upload)) { throw 'MSIX upload package missing' }
-          $signature = Get-AuthenticodeSignature -FilePath $msix
-          Write-Host "MSIX Authenticode status: $($signature.Status), subject=$($signature.SignerCertificate.Subject)"
-          if ($signature.Status -ne 'Valid') {
-            throw "MSIX Authenticode verification failed: $($signature.Status)"
-          }
-
-      - name: Run Windows App Certification Kit (WACK)
-        shell: pwsh
-        run: |
-          $appcert = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\App Certification Kit\appcert.exe'
-          if (-not (Test-Path $appcert)) {
-            $searchRoots = @(
-              (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'),
-              (Join-Path $env:ProgramFiles 'Windows Kits\10')
-            ) | Where-Object { $_ -and (Test-Path $_) }
-            foreach ($root in $searchRoots) {
-              $found = Get-ChildItem -Path $root -Recurse -Filter 'appcert.exe' -ErrorAction SilentlyContinue |
-                Sort-Object FullName -Descending |
-                Select-Object -First 1
-              if ($found) { $appcert = $found.FullName; break }
-            }
-          }
-          if (-not (Test-Path $appcert)) { throw 'WACK appcert.exe not found' }
-          $msix = (Resolve-Path 'windows_app/build/msix/LatchVPS-1.2.9.0-x64.msix').Path
-          $wackReport = Join-Path $env:RUNNER_TEMP 'latch-store-wack-report.xml'
-          Remove-Item -Force -ErrorAction SilentlyContinue $wackReport
-          & $appcert reset | Out-Host
-          if ($LASTEXITCODE -ne 0) { throw "WACK reset failed with exit code $LASTEXITCODE" }
-          & $appcert test -appxpackagepath $msix -reportoutputpath $wackReport | Out-Host
-          $wackExit = $LASTEXITCODE
-          Write-Host "WACK exit code: $wackExit"
-          if (-not (Test-Path $wackReport)) { throw "WACK report missing: $wackReport" }
-          $reportText = Get-Content -Path $wackReport -Raw
-          [xml]$wackXml = $reportText
-          $overallResult = [string]$wackXml.DocumentElement.GetAttribute('OVERALL_RESULT')
-          Write-Host "WACK overall result: $overallResult"
-          $requiredFailures = @()
-          $optionalFailures = @()
-          foreach ($test in $wackXml.SelectNodes('//REQUIREMENT/TEST')) {
-            $resultNode = $test.SelectSingleNode('RESULT')
-            $result = if ($null -ne $resultNode) { $resultNode.InnerText.Trim() } else { '' }
-            if ($result -ne 'PASS') {
-              $entry = "$($test.GetAttribute('NAME')) ($result)"
-              if ($test.GetAttribute('OPTIONAL') -eq 'TRUE') {
-                $optionalFailures += $entry
-              } else {
-                $requiredFailures += $entry
-              }
-            }
-          }
-          if ($optionalFailures.Count -gt 0) {
-            Write-Host "WACK optional non-pass: $($optionalFailures -join '; ')"
-          }
-          if ($wackExit -ne 0 -or $overallResult -ne 'PASS' -or $requiredFailures.Count -gt 0) {
-            Write-Host $reportText
-            throw "WACK failed (exit=$wackExit, overall=$overallResult, required=$($requiredFailures -join '; '))"
-          }
-          Write-Host "WACK report: $wackReport"
+            -OutputDir 'windows_app/build/msix-smoke' `
+            -Version $env:WINDOWS_MSIX_VERSION `
+            -SignPfx $pfx `
+            -SignPassword $password
+          $msix = "windows_app/build/msix-smoke/LatchVPS-$($env:WINDOWS_MSIX_VERSION)-x64.msix"
+          if (-not (Test-Path $msix)) { throw 'Store smoke MSIX output missing' }
 
       - name: Install and smoke-test packaged MSIX
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $msix = (Resolve-Path 'windows_app/build/msix/LatchVPS-1.2.9.0-x64.msix').Path
+          $msix = (Resolve-Path "windows_app/build/msix-smoke/LatchVPS-$($env:WINDOWS_MSIX_VERSION)-x64.msix").Path
           $framework = Get-AppxPackage -Name 'Microsoft.VCLibs.140.00.UWPDesktop' -ErrorAction SilentlyContinue |
             Where-Object { $_.Architecture -eq 'X64' } |
             Select-Object -First 1
@@ -665,12 +730,115 @@ jobs:
             throw 'MSIX package remained installed after cleanup'
           }
 
+      - name: Build production Windows Store release (smoke disabled)
+        working-directory: windows_app
+        run: flutter build windows --release --dart-define=APP_VERSION=${{ env.WINDOWS_APP_VERSION }} --dart-define=LATCH_STORE_BUILD=true
+
+      - name: Build and sign Store MSIX package
+        shell: pwsh
+        run: |
+          $appSo = 'windows_app/build/windows/x64/runner/Release/data/app.so'
+          if (-not (Test-Path $appSo)) { throw "Missing Store release AOT snapshot: $appSo" }
+          $appSoAscii = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($appSo))
+          if ($appSoAscii.Contains('LATCH_W4_AUTO_INSTALL') -or $appSoAscii.Contains('LATCH_W0_REPORT')) {
+            throw 'Store MSIX release still contains smoke harness markers'
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'latch-msix-test.pfx'
+          $password = 'latch-msix-test-cert'
+          try {
+            ./windows_app/tool/build_msix.ps1 `
+              -ReleaseDir 'windows_app/build/windows/x64/runner/Release' `
+              -OutputDir 'windows_app/build/msix' `
+              -Version $env:WINDOWS_MSIX_VERSION `
+              -SignPfx $pfx `
+              -SignPassword $password
+          } finally {
+            if (Test-Path $pfx) { Remove-Item -Force $pfx }
+          }
+          $msix = "windows_app/build/msix/LatchVPS-$($env:WINDOWS_MSIX_VERSION)-x64.msix"
+          $upload = "windows_app/build/msix/LatchVPS-$($env:WINDOWS_MSIX_VERSION)-x64.msixupload"
+          if (-not (Test-Path $msix)) { throw 'Store MSIX output missing' }
+          if (-not (Test-Path $upload)) { throw 'MSIX upload package missing' }
+          $signature = Get-AuthenticodeSignature -FilePath $msix
+          Write-Host "MSIX Authenticode status: $($signature.Status), subject=$($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid') {
+            throw "MSIX Authenticode verification failed: $($signature.Status)"
+          }
+
+      - name: Run Windows App Certification Kit (WACK)
+        shell: pwsh
+        run: |
+          $appcert = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\App Certification Kit\appcert.exe'
+          if (-not (Test-Path $appcert)) {
+            $searchRoots = @(
+              (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'),
+              (Join-Path $env:ProgramFiles 'Windows Kits\10')
+            ) | Where-Object { $_ -and (Test-Path $_) }
+            foreach ($root in $searchRoots) {
+              $found = Get-ChildItem -Path $root -Recurse -Filter 'appcert.exe' -ErrorAction SilentlyContinue |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+              if ($found) { $appcert = $found.FullName; break }
+            }
+          }
+          if (-not (Test-Path $appcert)) { throw 'WACK appcert.exe not found' }
+          $msix = (Resolve-Path "windows_app/build/msix/LatchVPS-$($env:WINDOWS_MSIX_VERSION)-x64.msix").Path
+          $wackReport = Join-Path $env:RUNNER_TEMP 'latch-store-wack-report.xml'
+          Remove-Item -Force -ErrorAction SilentlyContinue $wackReport
+          & $appcert reset | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "WACK reset failed with exit code $LASTEXITCODE" }
+          & $appcert test -appxpackagepath $msix -reportoutputpath $wackReport | Out-Host
+          $wackExit = $LASTEXITCODE
+          Write-Host "WACK exit code: $wackExit"
+          if (-not (Test-Path $wackReport)) { throw "WACK report missing: $wackReport" }
+          $reportText = Get-Content -Path $wackReport -Raw
+          [xml]$wackXml = $reportText
+          $overallResult = [string]$wackXml.DocumentElement.GetAttribute('OVERALL_RESULT')
+          $reportAppName = [string]$wackXml.DocumentElement.GetAttribute('APP_NAME')
+          $reportAppVersion = [string]$wackXml.DocumentElement.GetAttribute('APP_VERSION')
+          Write-Host "WACK overall result: $overallResult (app=$reportAppName version=$reportAppVersion)"
+          if ($reportAppName -and $reportAppName -notmatch 'Latch\s*VPS') {
+            throw "WACK report APP_NAME mismatch: $reportAppName"
+          }
+          if ($reportAppVersion -and $reportAppVersion -ne $env:WINDOWS_MSIX_VERSION) {
+            throw "WACK report APP_VERSION mismatch: expected $($env:WINDOWS_MSIX_VERSION), got $reportAppVersion"
+          }
+          $tests = @($wackXml.SelectNodes('//REQUIREMENT/TEST'))
+          if ($tests.Count -eq 0) {
+            Write-Host $reportText
+            throw 'WACK report contained 0 REQUIREMENT/TEST nodes'
+          }
+          $requiredFailures = @()
+          $optionalFailures = @()
+          foreach ($test in $tests) {
+            $resultNode = $test.SelectSingleNode('RESULT')
+            $result = if ($null -ne $resultNode) { $resultNode.InnerText.Trim() } else { '' }
+            if ($result -ne 'PASS') {
+              $entry = "$($test.GetAttribute('NAME')) ($result)"
+              if ($test.GetAttribute('OPTIONAL') -eq 'TRUE') {
+                $optionalFailures += $entry
+              } else {
+                $requiredFailures += $entry
+              }
+            }
+          }
+          if ($optionalFailures.Count -gt 0) {
+            Write-Host "WACK optional non-pass: $($optionalFailures -join '; ')"
+          }
+          if ($wackExit -ne 0 -or $overallResult -ne 'PASS' -or $requiredFailures.Count -gt 0) {
+            Write-Host $reportText
+            throw "WACK failed (exit=$wackExit, overall=$overallResult, required=$($requiredFailures -join '; '))"
+          }
+          Write-Host "WACK report: $wackReport"
+
       - name: Collect Store MSIX artifacts
         shell: pwsh
         run: |
           $artifactDir = (Resolve-Path 'windows_app/build/artifact').Path
           $msixDir = (Resolve-Path 'windows_app/build/msix').Path
-          foreach ($file in @('LatchVPS-1.2.9.0-x64.msix', 'LatchVPS-1.2.9.0-x64.msix.sha256', 'LatchVPS-1.2.9.0-x64.msixupload', 'AppxManifest.xml')) {
+          $msixName = "LatchVPS-$($env:WINDOWS_MSIX_VERSION)-x64.msix"
+          $uploadName = "LatchVPS-$($env:WINDOWS_MSIX_VERSION)-x64.msixupload"
+          foreach ($file in @($msixName, "$msixName.sha256", $uploadName, 'AppxManifest.xml')) {
             $src = Join-Path $msixDir $file
             if (-not (Test-Path $src)) { throw "Missing Store MSIX artifact: $file" }
             Copy-Item -Path $src -Destination (Join-Path $artifactDir $file)
@@ -681,15 +849,15 @@ jobs:
           if (Test-Path 'windows_app/msix/listing') {
             Copy-Item -Path 'windows_app/msix/listing' -Destination (Join-Path $artifactDir 'store-listing') -Recurse -Force
           }
-          $msixHash = (Get-FileHash -Algorithm SHA256 (Join-Path $artifactDir 'LatchVPS-1.2.9.0-x64.msix')).Hash.ToLowerInvariant()
-          $uploadSize = (Get-Item (Join-Path $artifactDir 'LatchVPS-1.2.9.0-x64.msixupload')).Length
+          $msixHash = (Get-FileHash -Algorithm SHA256 (Join-Path $artifactDir $msixName)).Hash.ToLowerInvariant()
+          $uploadSize = (Get-Item (Join-Path $artifactDir $uploadName)).Length
           Write-Host "Store MSIX SHA-256: $msixHash"
           Write-Host "Store upload package: $uploadSize bytes"
           @"
           ### Windows Store MSIX build
           - Identity: `zavier.LatchVPS`
-          - MSIX: `LatchVPS-1.2.9.0-x64.msix` (`$msixHash`)
-          - Store upload: `LatchVPS-1.2.9.0-x64.msixupload` (`$uploadSize` bytes)
+          - MSIX: `$msixName` (`$msixHash`)
+          - Store upload: `$uploadName` (`$uploadSize` bytes)
           - WACK, packaged install/smoke, credential persistence, Store-managed update policy: passed
           - Test-signed package is CI/submission evidence only; Microsoft Store re-signs on certification
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
@@ -702,6 +870,35 @@ jobs:
           path: windows_app/build/artifact/
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Cleanup signing artifacts and test certificates
+        if: always()
+        shell: pwsh
+        env:
+          SIGN_ROOT_THUMB: ${{ steps.signing.outputs.root_thumbprint }}
+          SIGN_LEAF_THUMB: ${{ steps.signing.outputs.leaf_thumbprint }}
+          MSIX_ROOT_THUMB: ${{ steps.msix_signing.outputs.root_thumbprint }}
+          MSIX_LEAF_THUMB: ${{ steps.msix_signing.outputs.leaf_thumbprint }}
+        run: |
+          $tempFiles = @(
+            'latch-prod-app.pfx',
+            'latch-prod-installer.pfx',
+            'latch-test-signing.pfx',
+            'latch-test-signer-root.cer',
+            'latch-test-signer-leaf.cer',
+            'latch-msix-test.pfx',
+            'latch-msix-test-root.cer',
+            'latch-msix-test-leaf.cer'
+          )
+          foreach ($name in $tempFiles) {
+            $path = Join-Path $env:RUNNER_TEMP $name
+            if (Test-Path $path) { Remove-Item -Force -ErrorAction SilentlyContinue $path }
+          }
+          foreach ($thumb in @($env:SIGN_ROOT_THUMB, $env:MSIX_ROOT_THUMB)) {
+            if ($thumb) { & certutil.exe -delstore Root $thumb | Out-Null }
+          }
+          if ($env:SIGN_LEAF_THUMB) { & certutil.exe -delstore TrustedPublisher $env:SIGN_LEAF_THUMB | Out-Null }
+          if ($env:MSIX_LEAF_THUMB) { & certutil.exe -delstore TrustedPeople $env:MSIX_LEAF_THUMB | Out-Null }
 
   publish-windows-release:
     name: Publish independent Windows Release
@@ -729,6 +926,7 @@ jobs:
           (cd release-artifacts && sha256sum -c Latch-Setup-x64.exe.sha256)
           VERSION="${GITHUB_REF_NAME#windows-v}"
           test -n "$VERSION"
+          test "$VERSION" = "${WINDOWS_APP_VERSION}" || { echo "Tag version '$VERSION' does not match WINDOWS_APP_VERSION '${WINDOWS_APP_VERSION}'" >&2; exit 1; }
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           SHA="$(cut -d' ' -f1 release-artifacts/Latch-Setup-x64.exe.sha256 | tr -d '\r\n')"
           echo "INSTALLER_SHA256=$SHA" >> "$GITHUB_ENV"

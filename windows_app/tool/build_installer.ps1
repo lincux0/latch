@@ -8,6 +8,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+if ($AppVersion -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+  throw "Invalid AppVersion format (expected x.y.z.w): $AppVersion"
+}
+
 $toolDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $windowsAppDir = (Resolve-Path (Join-Path $toolDir '..')).Path
 $setupName = 'Latch-Setup-x64.exe'
@@ -19,13 +23,17 @@ $output = (Resolve-Path $OutputDir).Path
 $setupPath = Join-Path $output $setupName
 $checksumPath = "$setupPath.sha256"
 
-if ($ChecksumOnly) {
+function Write-InstallerChecksum {
   if (-not (Test-Path $setupPath)) {
     throw "Installer not found for checksum: $setupPath"
   }
   $hash = (Get-FileHash -Algorithm SHA256 $setupPath).Hash.ToLowerInvariant()
   "$hash  $setupName" | Set-Content -Path $checksumPath -Encoding ascii
   Write-Host "SHA-256: $hash  $setupName"
+}
+
+if ($ChecksumOnly) {
+  Write-InstallerChecksum
   exit 0
 }
 
@@ -72,4 +80,4 @@ if (-not (Test-Path $setupPath)) {
   throw "Installer was not created: $setupPath"
 }
 Write-Host "Built installer: $setupPath ($((Get-Item $setupPath).Length) bytes)"
-& $PSCommandPath -ReleaseDir $release -OutputDir $output -AppVersion $AppVersion -IsccPath $IsccPath -ChecksumOnly
+Write-InstallerChecksum

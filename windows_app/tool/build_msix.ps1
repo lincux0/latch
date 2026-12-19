@@ -114,18 +114,23 @@ Copy-Item -Path $assetsDir -Destination (Join-Path $layout 'Assets') -Recurse -F
 $vclibs = Get-VcLibsFrameworkIdentity
 Write-Host "VCLibs dependency: $($vclibs.Name) $($vclibs.MinVersion)"
 
+function ConvertTo-XmlText([string]$Value) {
+  return [System.Security.SecurityElement]::Escape($Value)
+}
+
 $manifest = Get-Content -Raw -Encoding UTF8 $templatePath
-$manifest = $manifest.Replace('__IDENTITY_NAME__', $IdentityName)
-$manifest = $manifest.Replace('__PUBLISHER__', $Publisher)
-$manifest = $manifest.Replace('__VERSION__', $Version)
-$manifest = $manifest.Replace('__PUBLISHER_DISPLAY_NAME__', $PublisherDisplayName)
-$manifest = $manifest.Replace('__APP_DISPLAY_NAME__', $AppDisplayName)
-$manifest = $manifest.Replace('__VCLIBS_NAME__', $vclibs.Name)
-$manifest = $manifest.Replace('__VCLIBS_MIN_VERSION__', $vclibs.MinVersion)
-$manifest = $manifest.Replace('__VCLIBS_PUBLISHER__', $vclibs.Publisher)
+$manifest = $manifest.Replace('__IDENTITY_NAME__', (ConvertTo-XmlText $IdentityName))
+$manifest = $manifest.Replace('__PUBLISHER__', (ConvertTo-XmlText $Publisher))
+$manifest = $manifest.Replace('__VERSION__', (ConvertTo-XmlText $Version))
+$manifest = $manifest.Replace('__PUBLISHER_DISPLAY_NAME__', (ConvertTo-XmlText $PublisherDisplayName))
+$manifest = $manifest.Replace('__APP_DISPLAY_NAME__', (ConvertTo-XmlText $AppDisplayName))
+$manifest = $manifest.Replace('__VCLIBS_NAME__', (ConvertTo-XmlText $vclibs.Name))
+$manifest = $manifest.Replace('__VCLIBS_MIN_VERSION__', (ConvertTo-XmlText $vclibs.MinVersion))
+$manifest = $manifest.Replace('__VCLIBS_PUBLISHER__', (ConvertTo-XmlText $vclibs.Publisher))
 if ($manifest -match '__[A-Z0-9_]+__') {
   throw "Unresolved manifest placeholder: $($Matches[0])"
 }
+[xml]$null = $manifest
 [System.IO.File]::WriteAllText(
   (Join-Path $layout 'AppxManifest.xml'),
   $manifest,
