@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:latch/core/security/biometric_authenticator.dart';
 import 'package:local_auth/local_auth.dart';
 
@@ -30,13 +32,26 @@ class WindowsBiometricAuthenticator
     : _gateway = gateway ?? LocalAuthWindowsHelloGateway();
 
   final WindowsHelloGateway _gateway;
+  Future<void> _authQueue = Future<void>.value();
   String? _lastFailureMessage;
+
+  Future<T> _enqueue<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _authQueue = _authQueue.catchError((_) {}).then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
+  }
 
   static const String setupHint =
       '请先在 Windows 设置 > 账户 > 登录选项 中设置 PIN 或生物识别，然后重试。';
 
   static const String unsupportedMessage =
-      '未检测到可用的 Windows Hello。$setupHint 已拒绝读取凭证。';
+      '未检测到可用的 Windows Hello。$setupHint 已拒绝执行当前操作。';
 
   @override
   String? get lastFailureMessage => _lastFailureMessage;
@@ -45,48 +60,46 @@ class WindowsBiometricAuthenticator
   Future<bool> isAvailable() async {
     try {
       final supported = await _gateway.isDeviceSupported();
-      if (!supported) {
-        _lastFailureMessage = unsupportedMessage;
-      }
+      _lastFailureMessage = supported ? null : unsupportedMessage;
       return supported;
     } catch (error) {
       _lastFailureMessage =
-          '无法检查 Windows Hello 状态（$error）。$setupHint 已拒绝读取凭证。';
+          '无法检查 Windows Hello 状态（$error）。$setupHint 已拒绝执行当前操作。';
       return false;
     }
   }
 
   @override
-  Future<bool> authenticate(String reason) async {
-    _lastFailureMessage = null;
-    try {
-      if (!await _gateway.isDeviceSupported()) {
-        _lastFailureMessage = unsupportedMessage;
+  Future<bool> authenticate(String reason) {
+    return _enqueue(() async {
+      try {
+        if (!await _gateway.isDeviceSupported()) {
+          _lastFailureMessage = unsupportedMessage;
+          return false;
+        }
+        final passed = await _gateway.authenticate(reason);
+        _lastFailureMessage = passed
+            ? null
+            : 'Windows Hello 验证未通过或已取消。$setupHint 已拒绝执行当前操作。';
+        return passed;
+      } on LocalAuthException catch (error) {
+        if (error.code == LocalAuthExceptionCode.userCanceled) {
+          _lastFailureMessage =
+              'Windows Hello 验证已取消。$setupHint 已拒绝执行当前操作。';
+        } else if (error.code == LocalAuthExceptionCode.noBiometricHardware ||
+            error.code == LocalAuthExceptionCode.noBiometricsEnrolled ||
+            error.code == LocalAuthExceptionCode.noCredentialsSet) {
+          _lastFailureMessage = unsupportedMessage;
+        } else {
+          _lastFailureMessage =
+              'Windows Hello 验证失败（${error.code.name}）。$setupHint 已拒绝执行当前操作。';
+        }
+        return false;
+      } catch (error) {
+        _lastFailureMessage =
+            'Windows Hello 验证不可用（$error）。$setupHint 已拒绝执行当前操作。';
         return false;
       }
-      final passed = await _gateway.authenticate(reason);
-      if (!passed) {
-        _lastFailureMessage =
-            'Windows Hello 验证未通过或已取消。$setupHint 已拒绝读取凭证。';
-      }
-      return passed;
-    } on LocalAuthException catch (error) {
-      if (error.code == LocalAuthExceptionCode.userCanceled) {
-        _lastFailureMessage =
-            'Windows Hello 验证已取消。$setupHint 已拒绝读取凭证。';
-      } else if (error.code == LocalAuthExceptionCode.noBiometricHardware ||
-          error.code == LocalAuthExceptionCode.noBiometricsEnrolled ||
-          error.code == LocalAuthExceptionCode.noCredentialsSet) {
-        _lastFailureMessage = unsupportedMessage;
-      } else {
-        _lastFailureMessage =
-            'Windows Hello 验证失败（${error.code.name}）。$setupHint 已拒绝读取凭证。';
-      }
-      return false;
-    } catch (error) {
-      _lastFailureMessage =
-          'Windows Hello 验证不可用（$error）。$setupHint 已拒绝读取凭证。';
-      return false;
-    }
+    });
   }
 }

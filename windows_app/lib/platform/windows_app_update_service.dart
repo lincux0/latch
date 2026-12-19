@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:latch/core/app_info.dart';
@@ -91,19 +92,36 @@ class WindowsAppUpdateService implements AppUpdateService {
     WindowsExternalUrlLauncher? urlLauncher,
     this.updatesDirectory,
     this.manifestUrl = defaultManifestUrl,
+    this.relaunchAfterInstall = false,
+    this.onInstallerLaunched,
     WindowsPlatformBridge bridge = const WindowsPlatformBridge(),
   }) : _fetchManifest = manifestFetcher ?? _defaultFetchManifest,
        _downloadFile = fileDownloader ?? _defaultDownloadFile,
        _verifySignature = signatureVerifier ?? bridge.verifyAuthenticode,
-       _launchInstaller = installerLauncher ?? _defaultLaunchInstaller,
+       _launchInstaller =
+           installerLauncher ??
+           ((path) => _defaultLaunchInstaller(
+             path,
+             relaunch: relaunchAfterInstall,
+           )),
        _openExternalUrl = urlLauncher ?? bridge.openUrl;
 
   static const String defaultManifestUrl = 'https://latchapp.top/windows.json';
+  static const int maxRedirects = 5;
+  static const int maxManifestBytes = 256 * 1024;
+  static const int maxInstallerBytes = 512 * 1024 * 1024;
+  static const String relaunchArg = '/LATCH_RELAUNCH';
   static const List<String> silentInstallArgs = <String>[
     '/VERYSILENT',
     '/SUPPRESSMSGBOXES',
     '/NORESTART',
     '/CLOSEAPPLICATIONS',
+    '/FORCECLOSEAPPLICATIONS',
+  ];
+
+  static List<String> buildInstallArgs({bool relaunch = false}) => <String>[
+    ...silentInstallArgs,
+    if (relaunch) relaunchArg,
   ];
 
   final WindowsManifestFetcher _fetchManifest;
@@ -111,13 +129,20 @@ class WindowsAppUpdateService implements AppUpdateService {
   final WindowsSignatureVerifier _verifySignature;
   final WindowsInstallerLauncher _launchInstaller;
   final WindowsExternalUrlLauncher _openExternalUrl;
+  final void Function()? onInstallerLaunched;
   final String? updatesDirectory;
   final String manifestUrl;
+  final bool relaunchAfterInstall;
 
   @override
   Future<AppRelease?> fetchLatest() async {
-    final uri = Uri.parse(manifestUrl).replace(
+    final parsed = Uri.tryParse(manifestUrl);
+    if (parsed == null || !parsed.isScheme('https') || parsed.host.isEmpty) {
+      throw const FormatException('Windows 更新清单地址必须使用 HTTPS');
+    }
+    final uri = parsed.replace(
       queryParameters: <String, String>{
+        ...parsed.queryParameters,
         't': '${DateTime.now().millisecondsSinceEpoch}',
       },
     );
@@ -209,6 +234,7 @@ class WindowsAppUpdateService implements AppUpdateService {
       throw StateError('安装包 Authenticode 签名校验失败，已拒绝启动');
     }
     await _launchInstaller(path);
+    onInstallerLaunched?.call();
     return UpdateInstallStatus.started;
   }
 
@@ -258,27 +284,76 @@ class WindowsAppUpdateService implements AppUpdateService {
         '${Platform.pathSeparator}updates';
   }
 
-  static Future<String> _defaultFetchManifest(Uri uri) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-    try {
-      final request = await client
-          .getUrl(uri)
-          .timeout(const Duration(seconds: 8));
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+  static Future<HttpClientResponse> _openHttpsGet(
+    HttpClient client,
+    Uri initialUri, {
+    String? accept,
+    required Duration timeout,
+  }) async {
+    const redirectStatuses = <int>{
+      HttpStatus.movedPermanently,
+      HttpStatus.found,
+      HttpStatus.seeOther,
+      HttpStatus.temporaryRedirect,
+      HttpStatus.permanentRedirect,
+    };
+    var current = initialUri;
+    for (var hop = 0; hop <= maxRedirects; hop++) {
+      if (!current.isScheme('https') || current.host.isEmpty) {
+        throw const FormatException('更新请求仅允许使用 HTTPS');
+      }
+      final request = await client.getUrl(current).timeout(timeout);
+      request.followRedirects = false;
+      if (accept != null) {
+        request.headers.set(HttpHeaders.acceptHeader, accept);
+      }
       request.headers.set(
         HttpHeaders.userAgentHeader,
         'Latch/${AppInfo.version}',
       );
-      final response = await request.close().timeout(
-        const Duration(seconds: 8),
+      final response = await request.close().timeout(timeout);
+      if (redirectStatuses.contains(response.statusCode)) {
+        final location = response.headers.value(HttpHeaders.locationHeader);
+        await response.drain<void>().timeout(timeout);
+        if (location == null || location.isEmpty) {
+          throw HttpException('更新重定向缺少 Location（HTTP ${response.statusCode}）');
+        }
+        if (hop == maxRedirects) {
+          throw const HttpException('更新请求重定向次数过多');
+        }
+        current = current.resolve(location);
+        continue;
+      }
+      return response;
+    }
+    throw const HttpException('更新请求重定向次数过多');
+  }
+
+  static Future<String> _defaultFetchManifest(Uri uri) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final response = await _openHttpsGet(
+        client,
+        uri,
+        accept: 'application/json',
+        timeout: const Duration(seconds: 8),
       );
       if (response.statusCode != 200) {
+        await response.drain<void>().timeout(const Duration(seconds: 8));
         throw HttpException('Windows 版本服务器返回 HTTP ${response.statusCode}');
       }
-      return await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(const Duration(seconds: 8));
+      if (response.contentLength > maxManifestBytes) {
+        await response.drain<void>().timeout(const Duration(seconds: 8));
+        throw const FormatException('Windows 更新清单超出允许大小');
+      }
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in response.timeout(const Duration(seconds: 8))) {
+        if (builder.length + chunk.length > maxManifestBytes) {
+          throw const FormatException('Windows 更新清单超出允许大小');
+        }
+        builder.add(chunk);
+      }
+      return utf8.decode(builder.takeBytes());
     } finally {
       client.close(force: true);
     }
@@ -292,25 +367,28 @@ class WindowsAppUpdateService implements AppUpdateService {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     IOSink? sink;
     try {
-      final request = await client
-          .getUrl(uri)
-          .timeout(const Duration(seconds: 15));
-      request.headers.set(
-        HttpHeaders.userAgentHeader,
-        'Latch/${AppInfo.version}',
-      );
-      final response = await request.close().timeout(
-        const Duration(seconds: 15),
+      final response = await _openHttpsGet(
+        client,
+        uri,
+        timeout: const Duration(seconds: 15),
       );
       if (response.statusCode != 200) {
+        await response.drain<void>().timeout(const Duration(seconds: 15));
         throw HttpException('下载安装包失败（HTTP ${response.statusCode}）');
       }
       final total = response.contentLength;
+      if (total > maxInstallerBytes) {
+        await response.drain<void>().timeout(const Duration(seconds: 15));
+        throw const FormatException('Windows 安装包超出允许大小');
+      }
       sink = destination.openWrite();
       var received = 0;
       await for (final chunk in response.timeout(const Duration(seconds: 30))) {
-        sink.add(chunk);
         received += chunk.length;
+        if (received > maxInstallerBytes) {
+          throw const FormatException('Windows 安装包超出允许大小');
+        }
+        sink.add(chunk);
         if (total > 0) {
           onProgress?.call((received / total).clamp(0.0, 1.0).toDouble());
         }
@@ -332,10 +410,13 @@ class WindowsAppUpdateService implements AppUpdateService {
     }
   }
 
-  static Future<void> _defaultLaunchInstaller(String path) async {
+  static Future<void> _defaultLaunchInstaller(
+    String path, {
+    bool relaunch = false,
+  }) async {
     await Process.start(
       path,
-      silentInstallArgs,
+      buildInstallArgs(relaunch: relaunch),
       mode: ProcessStartMode.detached,
     );
   }

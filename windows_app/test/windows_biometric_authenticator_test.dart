@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/core/security/credential_vault.dart';
 import 'package:latch/core/security/key_value_store.dart';
@@ -129,4 +131,56 @@ void main() {
     expect(restored?.secret, 'windows-secret');
     expect(gateway.authenticateCalls, 1);
   });
+
+  test('isAvailable clears stale failure message when device becomes ready', () async {
+    final gateway = _FakeHelloGateway(supported: false);
+    final authenticator = WindowsBiometricAuthenticator(gateway: gateway);
+
+    expect(await authenticator.isAvailable(), isFalse);
+    expect(authenticator.lastFailureMessage, isNotNull);
+
+    gateway.supported = true;
+    expect(await authenticator.isAvailable(), isTrue);
+    expect(authenticator.lastFailureMessage, isNull);
+  });
+
+  test('concurrent authenticate calls serialize and use generic denial copy', () async {
+    final firstCompleter = Completer<bool>();
+    final order = <String>[];
+    final gateway = _QueuedHelloGateway(
+      onAuthenticate: (reason) {
+        order.add('start:$reason');
+        if (reason == 'first') {
+          return firstCompleter.future.whenComplete(() => order.add('end:first'));
+        }
+        order.add('end:$reason');
+        return Future<bool>.value(false);
+      },
+    );
+    final authenticator = WindowsBiometricAuthenticator(gateway: gateway);
+
+    final firstFuture = authenticator.authenticate('first');
+    final secondFuture = authenticator.authenticate('second');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(order, <String>['start:first']);
+
+    firstCompleter.complete(true);
+    expect(await firstFuture, isTrue);
+    expect(await secondFuture, isFalse);
+    expect(order, <String>['start:first', 'end:first', 'start:second', 'end:second']);
+    expect(authenticator.lastFailureMessage, contains('已拒绝执行当前操作'));
+    expect(authenticator.lastFailureMessage, isNot(contains('已拒绝读取凭证')));
+  });
+}
+
+class _QueuedHelloGateway implements WindowsHelloGateway {
+  _QueuedHelloGateway({required this.onAuthenticate});
+
+  final Future<bool> Function(String reason) onAuthenticate;
+
+  @override
+  Future<bool> isDeviceSupported() async => true;
+
+  @override
+  Future<bool> authenticate(String reason) => onAuthenticate(reason);
 }

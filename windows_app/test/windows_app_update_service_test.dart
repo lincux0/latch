@@ -289,7 +289,19 @@ void main() {
       '/SUPPRESSMSGBOXES',
       '/NORESTART',
       '/CLOSEAPPLICATIONS',
+      '/FORCECLOSEAPPLICATIONS',
     ]);
+    expect(
+      WindowsAppUpdateService.buildInstallArgs(relaunch: true),
+      <String>[
+        '/VERYSILENT',
+        '/SUPPRESSMSGBOXES',
+        '/NORESTART',
+        '/CLOSEAPPLICATIONS',
+        '/FORCECLOSEAPPLICATIONS',
+        '/LATCH_RELAUNCH',
+      ],
+    );
 
     Uri? customRequested;
     final custom = WindowsAppUpdateService(
@@ -331,6 +343,43 @@ void main() {
       rejecting.openUrl('https://latchapp.top'),
       throwsA(isA<StateError>()),
     );
+  });
+
+  test('fetchLatest rejects non-HTTPS manifest URL', () async {
+    var called = false;
+    final service = WindowsAppUpdateService(
+      manifestUrl: 'http://latchapp.top/windows.json',
+      manifestFetcher: (_) async {
+        called = true;
+        return _manifestJson();
+      },
+    );
+    await expectLater(
+      service.fetchLatest(),
+      throwsA(isA<FormatException>()),
+    );
+    expect(called, isFalse);
+  });
+
+  test('install triggers onInstallerLaunched callback after launch', () async {
+    final dir = await _tempDir();
+    addTearDown(() async {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    });
+    final file = File('${dir.path}/setup.exe');
+    final bytes = utf8.encode('installer');
+    await file.writeAsBytes(bytes);
+    final sha = await sha256HexOfFileFromBytes(bytes);
+    var launchedCallbackCount = 0;
+    final service = WindowsAppUpdateService(
+      signatureVerifier: (_) async => true,
+      installerLauncher: (_) async {},
+      onInstallerLaunched: () => launchedCallbackCount++,
+    );
+
+    final status = await service.installApk(file.path, sha256: sha);
+    expect(status, UpdateInstallStatus.started);
+    expect(launchedCallbackCount, 1);
   });
 }
 

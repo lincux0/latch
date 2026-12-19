@@ -3,19 +3,40 @@
 #include <appmodel.h>
 #include <shellapi.h>
 #include <softpub.h>
+#include <wincrypt.h>
 #include <wintrust.h>
 
 #include <optional>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "utils.h"
 
 namespace {
 
-bool VerifyAuthenticodeSignature(const std::wstring& path) {
-  if (path.empty()) {
+std::wstring GetCurrentExecutablePath() {
+  std::vector<wchar_t> buffer(MAX_PATH, L'\0');
+  for (;;) {
+    const DWORD length =
+        GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+    if (length == 0) {
+      return std::wstring();
+    }
+    if (length < buffer.size()) {
+      return std::wstring(buffer.data(), length);
+    }
+    if (buffer.size() >= 32768) {
+      return std::wstring();
+    }
+    buffer.resize(buffer.size() * 2, L'\0');
+  }
+}
+
+bool ExtractAuthenticodeSubject(const std::wstring& path,
+                                std::wstring* subject_out) {
+  if (path.empty() || subject_out == nullptr) {
     return false;
   }
   const DWORD attributes = GetFileAttributesW(path.c_str());
@@ -30,7 +51,7 @@ bool VerifyAuthenticodeSignature(const std::wstring& path) {
   WINTRUST_DATA trust_data{};
   trust_data.cbStruct = sizeof(WINTRUST_DATA);
   trust_data.dwUIChoice = WTD_UI_NONE;
-  trust_data.fdwRevocationChecks = WTD_REVOKE_NONE;
+  trust_data.fdwRevocationChecks = WTD_REVOKE_WHOLECHAIN;
   trust_data.dwUnionChoice = WTD_CHOICE_FILE;
   trust_data.pFile = &file_info;
   trust_data.dwStateAction = WTD_STATEACTION_VERIFY;
@@ -38,9 +59,56 @@ bool VerifyAuthenticodeSignature(const std::wstring& path) {
 
   GUID action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
   const LONG status = WinVerifyTrust(nullptr, &action, &trust_data);
+  bool extracted = false;
+  if (status == ERROR_SUCCESS && trust_data.hWVTStateData != nullptr) {
+    CRYPT_PROVIDER_DATA* prov_data =
+        WTHelperProvDataFromStateData(trust_data.hWVTStateData);
+    CRYPT_PROVIDER_SGNR* signer =
+        prov_data != nullptr
+            ? WTHelperGetProvSignerFromChain(prov_data, 0, FALSE, 0)
+            : nullptr;
+    CRYPT_PROVIDER_CERT* leaf_cert =
+        signer != nullptr ? WTHelperGetProvCertFromChain(signer, 0) : nullptr;
+    if (leaf_cert != nullptr && leaf_cert->pCert != nullptr &&
+        leaf_cert->pCert->pCertInfo != nullptr) {
+      const DWORD chars = CertNameToStrW(
+          X509_ASN_ENCODING, &leaf_cert->pCert->pCertInfo->Subject,
+          CERT_X500_NAME_STR, nullptr, 0);
+      if (chars > 1) {
+        std::wstring subject(chars, L'\0');
+        const DWORD written = CertNameToStrW(
+            X509_ASN_ENCODING, &leaf_cert->pCert->pCertInfo->Subject,
+            CERT_X500_NAME_STR, subject.data(), chars);
+        if (written > 1) {
+          subject.resize(written - 1);
+          *subject_out = std::move(subject);
+          extracted = true;
+        }
+      }
+    }
+  }
   trust_data.dwStateAction = WTD_STATEACTION_CLOSE;
   WinVerifyTrust(nullptr, &action, &trust_data);
-  return status == ERROR_SUCCESS;
+  return extracted && !subject_out->empty();
+}
+
+bool VerifyAuthenticodeSignature(const std::wstring& path) {
+  std::wstring target_subject;
+  if (!ExtractAuthenticodeSubject(path, &target_subject)) {
+    return false;
+  }
+  const std::wstring self_path = GetCurrentExecutablePath();
+  if (self_path.empty()) {
+    return false;
+  }
+  if (_wcsicmp(path.c_str(), self_path.c_str()) == 0) {
+    return true;
+  }
+  std::wstring self_subject;
+  if (!ExtractAuthenticodeSubject(self_path, &self_subject)) {
+    return false;
+  }
+  return target_subject == self_subject;
 }
 
 std::string GetPackageFullNameUtf8() {
@@ -162,7 +230,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   switch (message) {
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_ && flutter_controller_->engine()) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
   }
 

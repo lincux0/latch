@@ -273,13 +273,28 @@ Win32Window::MessageHandler(HWND hwnd,
       const double scale_factor = dpi / 96.0;
       RECT min_rect = {0, 0, Scale(kMinWindowWidth, scale_factor),
                        Scale(kMinWindowHeight, scale_factor)};
+      LONG min_width = min_rect.right;
+      LONG min_height = min_rect.bottom;
       if (AdjustWindowRectForDpi(&min_rect, WS_OVERLAPPEDWINDOW, dpi)) {
-        info->ptMinTrackSize.x = min_rect.right - min_rect.left;
-        info->ptMinTrackSize.y = min_rect.bottom - min_rect.top;
-      } else {
-        info->ptMinTrackSize.x = min_rect.right;
-        info->ptMinTrackSize.y = min_rect.bottom;
+        min_width = min_rect.right - min_rect.left;
+        min_height = min_rect.bottom - min_rect.top;
       }
+      MONITORINFO monitor_info{};
+      monitor_info.cbSize = sizeof(monitor_info);
+      if (GetMonitorInfo(monitor, &monitor_info)) {
+        const LONG work_width =
+            monitor_info.rcWork.right - monitor_info.rcWork.left;
+        const LONG work_height =
+            monitor_info.rcWork.bottom - monitor_info.rcWork.top;
+        if (work_width > 0) {
+          min_width = std::min(min_width, work_width);
+        }
+        if (work_height > 0) {
+          min_height = std::min(min_height, work_height);
+        }
+      }
+      info->ptMinTrackSize.x = min_width;
+      info->ptMinTrackSize.y = min_height;
       return 0;
     }
   }

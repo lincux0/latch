@@ -22,6 +22,8 @@ import 'platform/windows_platform_policy.dart' show kWindowsStoreBuild;
 import 'platform/windows_provider_overrides.dart';
 import 'platform/windows_store_update_service.dart';
 
+const bool kWindowsEnableSmoke = bool.fromEnvironment('LATCH_ENABLE_SMOKE');
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final biometrics = WindowsBiometricAuthenticator();
@@ -32,10 +34,16 @@ Future<void> main() async {
     // Native bridge may not be ready yet; the compile-time Store flag still wins.
   }
   final storeManaged = kWindowsStoreBuild || packageFullName.isNotEmpty;
+  final smokeMode =
+      kWindowsEnableSmoke && Platform.environment['LATCH_W0_SMOKE'] == '1';
   final AppUpdateService updateService = storeManaged
       ? const WindowsStoreManagedUpdateService()
-      : WindowsAppUpdateService();
-  final smokeMode = Platform.environment['LATCH_W0_SMOKE'] == '1';
+      : WindowsAppUpdateService(
+          relaunchAfterInstall: !smokeMode,
+          onInstallerLaunched: smokeMode
+              ? null
+              : () => Timer(const Duration(milliseconds: 250), () => exit(0)),
+        );
   if (!smokeMode) {
     await RustLib.init();
     runApp(
