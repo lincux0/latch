@@ -539,22 +539,19 @@ jobs:
           if (-not (Test-Path $wackReport)) { throw "WACK report missing: $wackReport" }
           $reportText = Get-Content -Path $wackReport -Raw
           [xml]$wackXml = $reportText
-          $overallResult = [string]$wackXml.REPORT.OVERALL_RESULT
+          $overallResult = [string]$wackXml.DocumentElement.GetAttribute('OVERALL_RESULT')
           Write-Host "WACK overall result: $overallResult"
           $requiredFailures = @()
           $optionalFailures = @()
-          foreach ($requirement in $wackXml.REPORT.REQUIREMENTS.REQUIREMENT) {
-            $tests = @($requirement.TEST)
-            foreach ($test in $tests) {
-              if ($null -eq $test) { continue }
-              $result = ([string]$test.RESULT).Trim()
-              if ($result -ne 'PASS') {
-                $entry = "$($test.NAME) ($result)"
-                if ([string]$test.OPTIONAL -eq 'TRUE') {
-                  $optionalFailures += $entry
-                } else {
-                  $requiredFailures += $entry
-                }
+          foreach ($test in $wackXml.SelectNodes('//REQUIREMENT/TEST')) {
+            $resultNode = $test.SelectSingleNode('RESULT')
+            $result = if ($null -ne $resultNode) { $resultNode.InnerText.Trim() } else { '' }
+            if ($result -ne 'PASS') {
+              $entry = "$($test.GetAttribute('NAME')) ($result)"
+              if ($test.GetAttribute('OPTIONAL') -eq 'TRUE') {
+                $optionalFailures += $entry
+              } else {
+                $requiredFailures += $entry
               }
             }
           }
