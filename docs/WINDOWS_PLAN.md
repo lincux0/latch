@@ -1,9 +1,9 @@
 # Latch Windows 版本开发方案
 
-> 状态：方案已定稿；W0、W1、W2、W3、W4 已完成（2026-12-18，W4 CI Run `50306121006`），待进入 W5。
+> 状态：W0–W4 已完成（2026-12-18，W4 CI Run `50306121006`）；W5 独立签名安装器路线因未配置生产证书暂缓，正式 Windows 分发调整为 MSIX + Microsoft Store，待注册/验证开发者账号后实施（2026-12-19）。
 >
 > 当前基线：`1.2.9+1040`（Android 正式版）。  
-> 本文定义范围、目录边界、技术路线、阶段门禁与验收标准；W0/W1 实际实施记录见对应阶段。
+> 本文定义范围、目录边界、技术路线、阶段门禁与验收标准；各阶段实测记录见对应阶段。
 
 ## 1. 目标与范围
 
@@ -324,7 +324,7 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 - **自动化与回归**：`windows_app` 34 项测试全绿（新增更新服务生产清单/静默参数测试）；CI Run `50306121006` 全绿；根工程代码未改动，继续沿用 W3 已验证的 177 项回归。
 - **仍需正式发布前确认**：本机无生产代码签名证书，正式分发与 SmartScreen 信誉仍需配置真实证书/时间戳后在 W5 验证；Windows 安装器中文语言包与公开 `https://latchapp.top/windows.json`、官网下载入口将在 W5 发布阶段一并落实。
 
-### 阶段 W5：官网、文档与首个正式发布
+### 阶段 W5：官网、文档与首个正式发布（路线调整，待 Microsoft Store 上架）
 
 工作项：
 
@@ -333,6 +333,17 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
 - 验收 Android 现有更新线、官网 Android 下载与 AtomGit 镜像未被改动。
 
 退出标准：Windows 安装包可从官网/GitHub 下载并通过摘要校验；Windows 更新线独立可用；Android CI 与现有发布资产全部保持正常。
+
+**W5 收尾状态（2026-12-19）**
+
+- **Android 发布线核验通过（未改动）**：未创建 Windows tag/Release；GitHub Latest 仍为 Android `v1.2.9`（`app-release.apk` `24,869,300` 字节、SHA-256 `a8cdceb7fee3e91afb96f1609eb71b04b076a67095735001e7bf9aaad59c1fee`，`.sha256` 齐全）；公网 `https://latchapp.top/version.json` 仍为 `1.2.9 / 1040` 并指向 R2；R2 Android APK 返回 HTTP 200 且长度一致；AtomGit `v1.2.9` 附件 `app-release.apk` / `.sha256` 完整；官网中英文仍仅 Android 下载链接；`https://latchapp.top/windows.json` 为 404；Android CI 最新成功 Run `50210518587`。
+- **独立 Inno 安装器路线状态**：W4 的 Inno 安装器、测试签名、自动更新、安装/升级/卸载链路已验证（仅 CI 测试证书）；提交 `5170cef` 在 Windows CI 中准备了 `windows-v*` 独立 Release 发布 job（强制 `signing-mode.txt=production`、校验 `.sha256`、`--latest=false`），但因仓库未配置 `WINDOWS_CERT_PFX_BASE64`/`WINDOWS_CERT_PASSWORD`，未推送 tag、未创建正式 Windows Release、未部署公开 `windows.json` 与官网 Windows 下载入口。该流程保留为未来可选独立渠道，不作为当前正式 Windows 分发路线。
+- **正式 Windows 渠道调整为 MSIX + Microsoft Store（Store-only）**：微软当前官方文档确认 MSIX 上架 Store 无需自购 CA 证书（Store 认证后自动重新签名并提供内置更新），个人/企业新开发者注册流程均免费且应统一从 `https://storedeveloper.microsoft.com` 进入。待开发者账号注册、身份验证、预留应用名并取得 Partner Center 包身份信息后实施：
+  1. 新增 MSIX 打包（x64、`runFullTrust`、图标与清单、`latch.exe` + `latch_core.dll` + 插件 DLL + `data/`），Windows CI 增加本地测试证书 MSIX 生成、安装/启动 smoke 与 WACK 自检。
+  2. Store 渠道构建关闭应用内自更新：不读取 `windows.json`、不下载/启动外部安装器、不通过 `WinVerifyTrust` 自更新；About 页改为提示通过 Microsoft Store 更新；W4 Inno/自更新代码仅保留为开发内测能力。
+  3. 在 MSIX 包身份下回归 Windows Hello、DPAPI 安全存储路径、Rust DLL 加载、外部浏览器/ShellExecute、窗口尺寸/DPI；由于 Windows 尚未公开发布，无旧 Windows 用户数据迁移；首版不并行维护 Store 与独立 exe 双渠道。
+  4. 准备 Store 列表（中英文素材、Windows 截图、分类、年龄分级、隐私政策公网 URL、支持链接）并提交认证；审核通过后官网中英文增加 Microsoft Store 下载入口；公开 `windows.json` 与 R2 Windows 安装器对象暂不部署。
+- **待 Store 上架后完成的 W5 验收**：Partner Center 应用预订/包身份、MSIX 构建与认证签名、Store 审核通过、官网 Store 链接上线，并再次确认 Android `v1.2.9` Latest、官网 Android 下载、`version.json`、R2 与 AtomGit 镜像无变化。
 
 ## 7. 测试与验收清单
 

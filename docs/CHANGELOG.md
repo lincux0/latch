@@ -1,5 +1,10 @@
 # 变更日志
 
+## Windows 版开发进展（未公开发布）
+
+- **W0–W4 已完成（2026-12-18）**：独立 `windows_app/` 完成路径依赖共享核心、Windows 凭证/Windows Hello/更新/URL 服务、Electron 风格外的原生 Win32 窗口和图标、桌面交互与 DPI/布局回归、Inno Setup 安装器、Authenticode 测试签名及可信 HTTPS 本地自动更新/安装升级卸载验证；W4 CI Run `50306121006` 全绿（34 项 Windows 测试）。当前仅 CI 测试签名产物，未对外发布正式 Windows 安装包。
+- **W5 状态（2026-12-19）**：独立 Inno 生产签名发布流水线已准备（提交 `5170cef`），因未配置生产代码签名证书暂不公开 Release/官网 Windows 链接/公开 `windows.json`；正式 Windows 渠道调整为 **MSIX + Microsoft Store**，待注册并验证开发者账号、预留应用名与取得 Partner Center 包身份后实施打包、Store 渠道禁用自更新、认证上架与官网入口。Android `v1.2.9` Latest、APK/R2/AtomGit/`version.json` 均保持原状。
+
 ## v1.2.9（2026-12-18）
 
 - **正式发布**：`v1.2.9`（versionCode `1040`），提交 `3c35490`，CI Run `50210518587`；正式包 `com.latch.latch` 由生产证书签名，仅含 `arm64-v8a`；Release 资产 `app-release.apk`（24,869,300 字节，SHA-256 `a8cdceb7fee3e91afb96f1609eb71b04b076a67095735001e7bf9aaad59c1fee`）与 `app-release.apk.sha256`；Android 16 / API 36 模拟器默认安装/冷启动烟雾测试通过；官网/R2 下载、AtomGit 国内镜像 Release `v1.2.9`（匿名直链校验一致，旧 `v1.2.8` 附件已清理）与 `https://latchapp.top/version.json` 同步完成。

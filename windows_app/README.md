@@ -2,7 +2,7 @@
 
 独立 Windows Flutter 应用目录。通过 path 依赖复用根工程 `../lib`（`package:latch`）与 `../rust_builder` / `../rust`。
 
-方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前已完成 **W0–W4**（W4 CI Run `50306121006`）：包含 Latch 图标、客户区/最小窗口尺寸、Windows 凭证/Windows Hello/更新/URL 平台服务、Windows 文案、桌面交互与 DPI/布局回归，以及 Inno Setup 安装器、Authenticode 签名、可信 HTTPS 本地自动更新、静默安装/覆盖升级/卸载和无管理员 per-user 运行验证。详细实测记录见 `../docs/WINDOWS_PLAN.md` 的 W0–W4 阶段。
+方案与阶段门禁见 [`../docs/WINDOWS_PLAN.md`](../docs/WINDOWS_PLAN.md)。当前已完成 **W0–W4**（W4 CI Run `50306121006`）：包含 Latch 图标、客户区/最小窗口尺寸、Windows 凭证/Windows Hello/更新/URL 平台服务、Windows 文案、桌面交互与 DPI/布局回归，以及 Inno Setup 安装器、Authenticode 签名、可信 HTTPS 本地自动更新、静默安装/覆盖升级/卸载和无管理员 per-user 运行验证。W5 公开发布路线已调整为 **MSIX + Microsoft Store**，待开发者账号验证后实施；详细状态见 `../docs/WINDOWS_PLAN.md` 的 W5 阶段。
 
 ## W0/W1 已落地内容
 
@@ -20,10 +20,10 @@ flutter test --no-pub
 flutter build windows --release --dart-define=APP_VERSION=1.2.9.1
 ```
 
-CI：`.github/workflows/build_windows.yml`（`Windows Desktop CI`，手动触发或共享代码/Windows 路径变更触发）。
+CI：`.github/workflows/build_windows.yml`（`Windows Desktop CI`，手动触发、共享代码/Windows 路径变更或 `windows-v*` tag 触发）。
 
-- artifact `latch-windows-x64-unsigned` 包含 `latch-windows-x64-1.2.9.1-unsigned.zip`、`.sha256`、`windows-smoke-report.json` 与 `windows-credential-persistence-report.json`。
-- 该构建未进行代码签名，仅用于开发内测，不可直接作为正式分发稳定版。
+- 当前 W4 起 CI 产出 artifact `latch-windows-x64-build`（`Latch-Setup-x64.exe`、`.sha256`、测试签名 zip、`windows-test.json`、`signing-mode.txt` 与 smoke 报告）。
+- 无生产证书时仅生成 `test-ephemeral` 测试签名构建，仅用于开发内测，不可对外正式分发。
 
 ## W2 平台服务
 
@@ -44,3 +44,13 @@ CI：`.github/workflows/build_windows.yml`（`Windows Desktop CI`，手动触发
 - 本地已实测：可信 HTTPS 更新清单与下载、SHA-256/大小校验、篡改拒绝、签名/未签名判定、启动真实静默安装器、自动安装 `1.2.9.1`、安装后启动、静默卸载、`1.2.9.0` 干净安装、覆盖升级 `1.2.9.1` 与最终卸载无残留进程。
 - 注意：本次 CI 使用 `test-ephemeral` 临时测试证书（`WINDOWS_CERT_PFX_BASE64` / `WINDOWS_CERT_PASSWORD` / `WINDOWS_TIMESTAMP_URL` Secrets 配置后切换 `production`）；对外发布需生产证书并完成 W5 官网/公开 `windows.json` 部署。
 - 仍待真机人工确认：Windows Hello 实际弹窗、中文 IME 候选窗体验、真实显示器 150%/200% 缩放观感，以及生产证书签名后的 SmartScreen 信誉。
+
+## W5 当前状态与 Microsoft Store 迁移
+
+- 2026-12-19：未创建公开 Windows tag/Release，未创建公开 `windows.json` 或官网 Windows 下载链接；Android `v1.2.9` Latest、R2 APK、AtomGit 镜像与 `website/version.json` 均保持原状。
+- 独立 Inno 发布流程（`windows-v*` tag -> production 签名门禁 -> `--latest=false` Release）已准备但未执行；因未配置生产签名证书，且正式渠道改为 **MSIX + Microsoft Store**，不再把独立 exe 作为公开稳定版。
+- MSIX Store 路线待开发者账号与 Partner Center 应用身份信息就绪后实施：
+  1. 生成 x64 MSIX（`runFullTrust`，打包 `latch.exe`、DLL、插件与 `data/`），CI 验证测试证书签名、安装启动与 WACK。
+  2. Store 渠道关闭应用内自更新（不访问 `windows.json`、不启动外部安装器，改用 Store 自动更新）；W4 自更新/Inno 代码仅作开发内测保留。
+  3. 在 MSIX 包身份下回归 Windows Hello、DPAPI 存储、Rust DLL、外部链接与 DPI/窗口交互。
+  4. 上架后更新官网中英文 Microsoft Store 入口；Android 下载/更新线与现有资产保持不变。
