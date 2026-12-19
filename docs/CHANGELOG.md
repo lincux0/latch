@@ -3,7 +3,8 @@
 ## Windows 版开发进展（未公开发布）
 
 - **W0–W4 已完成（2026-12-18）**：独立 `windows_app/` 完成路径依赖共享核心、Windows 凭证/Windows Hello/更新/URL 服务、Electron 风格外的原生 Win32 窗口和图标、桌面交互与 DPI/布局回归、Inno Setup 安装器、Authenticode 测试签名及可信 HTTPS 本地自动更新/安装升级卸载验证；W4 CI Run `50306121006` 全绿（34 项 Windows 测试）。当前仅 CI 测试签名产物，未对外发布正式 Windows 安装包。
-- **W5 状态（2026-12-19）**：独立 Inno 生产签名发布流水线已准备（提交 `5170cef`），因未配置生产代码签名证书暂不公开 Release/官网 Windows 链接/公开 `windows.json`；正式 Windows 渠道调整为 **MSIX + Microsoft Store**，待注册并验证开发者账号、预留应用名与取得 Partner Center 包身份后实施打包、Store 渠道禁用自更新、认证上架与官网入口。Android `v1.2.9` Latest、APK/R2/AtomGit/`version.json` 均保持原状。
+- **W5 状态（2026-12-19）**：独立 Inno 生产签名发布流水线已准备（提交 `5170cef`），因未配置生产代码签名证书暂不公开 Release/官网 Windows 链接/公开 `windows.json`；正式 Windows 渠道调整为 **MSIX + Microsoft Store**。
+- **W5 Microsoft Store MSIX 实施（2026-12-19）**：按 Partner Center 产品 `Latch VPS`（Product ID `9N8H6G669D70`）身份 `zavier.LatchVPS`、Publisher `CN=880C5A09-57F8-4A18-8304-003AE41070AD`、`PublisherDisplayName=zavier` 实现 x64 MSIX 打包（`runFullTrust`、`Windows.Desktop`、VCLibs 依赖、图标/清单/`makepri`/`makeappx`/`signtool`、`.msixupload`）；Store 构建通过 `LATCH_STORE_BUILD=true` 与运行期 MSIX 包身份关闭应用内自更新（`WindowsStoreManagedUpdateService`，不读取 `windows.json`、不下载/启动外部安装器），关于页改为 Microsoft Store 自动更新提示；Windows CI 新增测试证书签名、WACK、`Add-AppxPackage` 安装与包身份 smoke/凭证持久化验证，`windows_app` 40 项测试全绿；准备填充中英文 CSV、1920×1080 商店截图、`StoreListing.md` 与 `docs/WINDOWS_STORE.md` 上架说明，更新 `PRIVACY.md` 覆盖 Windows 桌面版；根 `analysis_options.yaml` 排除独立 `windows_app/**` 保持 Android CI 根工程分析稳定。最终 Windows CI Run `50429175936`（commit `4537112`）全绿：MSIX `15,652,058` 字节（SHA-256 `d155ef23752836a287000b2ba56a82f2806f65172fe6367122f57cbfd0e5fbe0`）、`.msixupload` `15,594,119` 字节；WACK `OVERALL_RESULT=PASS`（必选 13/13，全部可选启发式记录），包内 smoke 与跨进程凭证持久化通过；`windows_app` 40 项、根工程 177 项 Flutter 测试与 Rust 87 项测试全绿；CI 详情见 `docs/WINDOWS_PLAN.md` 与 `docs/WINDOWS_STORE.md`。Android `v1.2.9` Latest、APK/R2/AtomGit/`version.json` 均保持原状。
 
 ## v1.2.9（2026-12-18）
 

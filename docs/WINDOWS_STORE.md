@@ -28,7 +28,7 @@
 1. 现有 W4 非 Store 构建、Inno 安装器/自动更新/安装升级卸载回归保持原样。
 2. 使用 `--dart-define=LATCH_STORE_BUILD=true` 重新构建 Store 版 Windows release；应用启动时同时检查 MSIX 包身份，即使漏传编译开关，打包后的应用也会强制切换到 Store 更新策略。
 3. 生成 x64 MSIX 与 `.msixupload`，按清单 Identity/Publisher 生成临时测试证书并签名，校验 Authenticode `Valid`。
-4. 运行 Windows App Certification Kit（WACK），保存 XML 报告并拦截失败项。
+4. 运行 Windows App Certification Kit（WACK），保存 XML 报告并校验 `OVERALL_RESULT=PASS` 且所有必选测试通过；可选启发式项非通过会打印到日志但允许整体 PASS。
 5. 在 `windows-latest` 上安装 VCLibs 依赖与测试签名 MSIX，以包身份启动应用执行 smoke：验证 `store_build=true`、`store_managed_update_service=true`、外部更新服务未配置、内部 Store 更新策略拒绝下载/安装外部安装器、MSIX 包身份与安装包全名一致、Rust DLL、DPAPI 安全存储、Windows Hello 提示/凭证门禁、首帧渲染；再启动第二个进程验证凭证跨进程持久化。
 6. 将 MSIX、`.msixupload`、SHA-256、清单、WACK/smoke/持久化报告与 `store-listing/` 上传到 CI Artifact `latch-windows-x64-build`。
 
@@ -36,7 +36,12 @@
 
 CI 运行结果与产物摘要：
 
-<!-- CI_RESULTS -->
+- 最终 Windows CI Run [`50429175936`](https://github.com/lincux0/latch/actions/runs/50429175936)（commit `4537112`，`windows-latest` / Windows Server 2025 Datacenter Build 26100）全绿；此前 Run `50426122528` 已验证同一 MSIX 打包、安装与 smoke 流程。
+- Artifact `latch-windows-x64-build` 包含：`LatchVPS-1.2.9.1-x64.msix`（`15,652,058` 字节，SHA-256 `d155ef23752836a287000b2ba56a82f2806f65172fe6367122f57cbfd0e5fbe0`，与 `.sha256` 一致）、`LatchVPS-1.2.9.1-x64.msixupload`（`15,594,119` 字节，SHA-256 `00be1637b205ddee55da321b6c27e9f6a20cb9e7d6ad47aca13fd3db10ff7017`，ZIP 内含同一 MSIX）、`AppxManifest.xml`、WACK/包内 smoke/跨进程持久化报告与完整 `store-listing/`。
+- WACK 报告 `windows-store-wack-report.xml`（`134,464` 字节，SHA-256 `125437e82405537e29072c9c051612163d4a5fbef3da403e76df887c69138e3b`）：`APP_TYPE=Centennial`、`APP_NAME=zavier.LatchVPS`、`APP_VERSION=1.2.9.1`、`OVERALL_RESULT=PASS`；必选测试 13/13 通过，可选启发式项 9 通过 / 2 非通过（`Archive files usage`：Flutter 资源 `NOTICES.Z`；`Blocked executables`：全信任桌面应用的 `ShellExecuteW`/`CreateProcessW` 与 `cmd`/`bash` 等字符串引用，属桌面运维应用预期，WACK 总体 PASS）。
+- 包内 smoke 报告 `windows-store-smoke-report.json`：`ok=true`、`store_build=true`、`store_managed=true`、`store_managed_update_service=true`、`windows_update_service_configured=false`、`store_update_policy={configured:true, store_service:true, ok:true, fetch_latest_null:true, download_rejected:true, install_rejected:true}`、`native_bridge={packaged:true, package_full_name:zavier.LatchVPS_1.2.9.1_x64__213wbb7h06a2r, invalid_url_rejected:true}`、`rust.ok=true`、`secure_storage.all_ok=true`、`windows_hello.ok=true`、`credential_gate.ok=true`、`page_render.first_frame=true`。第二进程报告 `windows-store-persistence-report.json` 中 `credential_persistence={action:verify, ok:true, matches:true}`。
+- W4 回归产物继续生成（`Latch-Setup-x64.exe` 测试签名 12,812,072 字节、`windows-smoke-report.json`/`windows-installed-smoke-report.json`/`windows-credential-persistence-report.json` 均通过），仅作开发内测与 CI 证据；W4 非 Store 自动更新链路保持正常。
+- `windows_app` 40 项测试全绿；根工程 `flutter analyze --no-pub` 无问题、`flutter test --no-pub` 177 项全绿，Rust `cargo test --locked` 87 项全绿、`cargo check --locked` 通过。
 
 ## 3. 提交到 Partner Center
 

@@ -1,6 +1,6 @@
 # Latch Windows 版本开发方案
 
-> 状态：W0–W4 已完成（2026-12-18，W4 CI Run `50306121006`）；W5 独立签名安装器路线因未配置生产证书暂缓，正式 Windows 分发调整为 MSIX + Microsoft Store，待注册/验证开发者账号后实施（2026-12-19）。
+> 状态：W0–W4 已完成（2026-12-18，W4 CI Run `50306121006`）；W5 Microsoft Store（MSIX）打包与 Store 渠道改造已完成（2026-12-19），待用户在 Partner Center 上传 MSIX、完成列表/年龄分级并提交认证；独立签名 Inno 安装器路线保留为未启用备选。Android 正式版基线 `1.2.9+1040` 不变。
 >
 > 当前基线：`1.2.9+1040`（Android 正式版）。  
 > 本文定义范围、目录边界、技术路线、阶段门禁与验收标准；各阶段实测记录见对应阶段。
@@ -343,6 +343,21 @@ Android 更新线保持不变；Windows 使用独立清单与更新器，不复�
   2. Store 渠道构建关闭应用内自更新：不读取 `windows.json`、不下载/启动外部安装器、不通过 `WinVerifyTrust` 自更新；About 页改为提示通过 Microsoft Store 更新；W4 Inno/自更新代码仅保留为开发内测能力。
   3. 在 MSIX 包身份下回归 Windows Hello、DPAPI 安全存储路径、Rust DLL 加载、外部浏览器/ShellExecute、窗口尺寸/DPI；由于 Windows 尚未公开发布，无旧 Windows 用户数据迁移；首版不并行维护 Store 与独立 exe 双渠道。
   4. 准备 Store 列表（中英文素材、Windows 截图、分类、年龄分级、隐私政策公网 URL、支持链接）并提交认证；审核通过后官网中英文增加 Microsoft Store 下载入口；公开 `windows.json` 与 R2 Windows 安装器对象暂不部署。
+**W5 Microsoft Store 实施结果（2026-12-19）**
+
+- **Partner Center 身份与 MSIX 清单**：产品 `Latch VPS`（Product ID `9N8H6G669D70`）使用 `Package/Identity/Name=zavier.LatchVPS`、`Publisher=CN=880C5A09-57F8-4A18-8304-003AE41070AD`、`PublisherDisplayName=zavier`；`windows_app/msix/AppxManifest.template.xml` 配置 x64、`Windows.Desktop`（最低 `10.0.17763.0`）、`runFullTrust`、`internetClient` 与 `Microsoft.VCLibs.140.00.UWPDesktop` 依赖；`tool/build_msix.ps1` 使用 `makepri`/`makeappx` 打包 release 目录、支持测试签名与 `Get-AuthenticodeSignature` 校验并生成 `.msix`、`.msixupload`、`.sha256` 与清单副本。图标与 5 张 1920×1080 Windows 商店截图由品牌源图/脱敏实际截图生成。
+- **Store 渠道关闭应用内自更新**：`WindowsStoreManagedUpdateService` 在 Store 构建中替代 `WindowsAppUpdateService`：`fetchLatest` 返回 null，下载/安装外部安装器抛 `UnsupportedError`，不读取 `windows.json`、不调用外部安装器；`main()` 同时依据 `LATCH_STORE_BUILD=true` 与 MSIX 包身份启用 Store 策略，ProviderScope 注入 Store 文案策略，关于页隐藏“检查更新”并显示“由 Microsoft Store 自动提供更新”。W4 Inno 安装器/自更新代码保留为非 Store 开发内测与 CI 回归路径；Store smoke 断言外部更新服务未配置、Store 更新策略拒绝下载/安装且 `package_full_name` 与安装包一致。
+- **CI 与打包后回归**：`.github/workflows/build_windows.yml` 保留原 W4 构建/自动更新/安装升级卸载步骤，新增 Store release 重建（禁用自更新）、临时测试证书（Subject 与清单 Publisher 一致）生成与信任、MSIX 签名校验、WACK 自检、注册 VCLibs 依赖与 `Add-AppxPackage` 安装、`Invoke-CommandInDesktopPackage` 以包身份运行两次 smoke（第二次验证凭证跨进程持久化），归档 MSIX、`.msixupload`、清单、WACK 与 smoke/持久化报告及 `store-listing/`。`windows_app` 新增 Store 策略与 MSIX/列表素材测试，测试总数 40 项。
+- **商店列表与隐私材料**：`windows_app/msix/listing/` 提供 `listingData-9N8H6G669D70-filled.csv`（按 Partner Center 导出模板填充 `default` 英文与全部 `zh*` 简体中文）、`StoreListing.md` 中英文完整文案/截图说明/功能/搜索词、`StoreLogo300x300.png` 与 `DesktopScreenshot1.png`–`DesktopScreenshot5.png`；`docs/WINDOWS_STORE.md` 记录上传、定价/市场、属性/IARC、列表、提交与上架后验收步骤；`PRIVACY.md` 补充 Windows 桌面版凭证/权限/更新说明。根 `analysis_options.yaml` 排除独立 `windows_app/**`，避免 Android CI 根工程静态分析跨包扫描 `windows_app/test`；Windows 工作流仍单独 analyze/test 该包。
+- **CI 运行结果与产物摘要**：
+
+- 最终 Windows CI Run [`50429175936`](https://github.com/lincux0/latch/actions/runs/50429175936)（commit `4537112`，`windows-latest` / Windows Server 2025 Datacenter Build 26100）全绿；此前 Run `50426122528` 已验证同一 MSIX 打包、安装与 smoke 流程。
+- Artifact `latch-windows-x64-build` 包含：`LatchVPS-1.2.9.1-x64.msix`（`15,652,058` 字节，SHA-256 `d155ef23752836a287000b2ba56a82f2806f65172fe6367122f57cbfd0e5fbe0`，与 `.sha256` 一致）、`LatchVPS-1.2.9.1-x64.msixupload`（`15,594,119` 字节，SHA-256 `00be1637b205ddee55da321b6c27e9f6a20cb9e7d6ad47aca13fd3db10ff7017`，ZIP 内含同一 MSIX）、`AppxManifest.xml`、WACK/包内 smoke/跨进程持久化报告与完整 `store-listing/`。
+- WACK 报告 `windows-store-wack-report.xml`（`134,464` 字节，SHA-256 `125437e82405537e29072c9c051612163d4a5fbef3da403e76df887c69138e3b`）：`APP_TYPE=Centennial`、`APP_NAME=zavier.LatchVPS`、`APP_VERSION=1.2.9.1`、`OVERALL_RESULT=PASS`；必选测试 13/13 通过，可选启发式项 9 通过 / 2 非通过（`Archive files usage`：Flutter 资源 `NOTICES.Z`；`Blocked executables`：全信任桌面应用的 `ShellExecuteW`/`CreateProcessW` 与 `cmd`/`bash` 等字符串引用，属桌面运维应用预期，WACK 总体 PASS）。
+- 包内 smoke 报告 `windows-store-smoke-report.json`：`ok=true`、`store_build=true`、`store_managed=true`、`store_managed_update_service=true`、`windows_update_service_configured=false`、`store_update_policy={configured:true, store_service:true, ok:true, fetch_latest_null:true, download_rejected:true, install_rejected:true}`、`native_bridge={packaged:true, package_full_name:zavier.LatchVPS_1.2.9.1_x64__213wbb7h06a2r, invalid_url_rejected:true}`、`rust.ok=true`、`secure_storage.all_ok=true`、`windows_hello.ok=true`、`credential_gate.ok=true`、`page_render.first_frame=true`。第二进程报告 `windows-store-persistence-report.json` 中 `credential_persistence={action:verify, ok:true, matches:true}`。
+- W4 回归产物继续生成（`Latch-Setup-x64.exe` 测试签名 12,812,072 字节、`windows-smoke-report.json`/`windows-installed-smoke-report.json`/`windows-credential-persistence-report.json` 均通过），仅作开发内测与 CI 证据；W4 非 Store 自动更新链路保持正常。
+- `windows_app` 40 项测试全绿；根工程 `flutter analyze --no-pub` 无问题、`flutter test --no-pub` 177 项全绿，Rust `cargo test --locked` 87 项全绿、`cargo check --locked` 通过。
+
 - **待 Store 上架后完成的 W5 验收**：Partner Center 应用预订/包身份、MSIX 构建与认证签名、Store 审核通过、官网 Store 链接上线，并再次确认 Android `v1.2.9` Latest、官网 Android 下载、`version.json`、R2 与 AtomGit 镜像无变化。
 
 ## 7. 测试与验收清单
