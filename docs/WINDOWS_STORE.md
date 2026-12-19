@@ -55,7 +55,7 @@ CI 运行结果与产物摘要：
 5. **年龄分级（IARC）**：按问卷如实选择。应用通常只需说明不含广告、不提供社交/UGC 分享、无暴力色情等内容；结果通常为全年龄（例如 3+ / Everyone），以问卷实际结果为准。
 6. **Store 一览（Store listing）**：
    - 列表语言建议添加 English 与 Chinese (Simplified)；默认列表语言建议使用 English（全球市场覆盖更好）。
-   - 导入 `windows_app/msix/listing/listingData-9N8H6G669D70-filled.csv`，并把同目录的 `StoreLogo300x300.png` 与 `DesktopScreenshot1.png`–`DesktopScreenshot5.png` 放在同一文件夹（CSV 使用相对路径）；若 Partner Center 导入 CSV 不接受本地图片，可导入文案后在页面手动上传图片或按 `windows_app/msix/listing/StoreListing.md` 粘贴。
+   - 导入 `windows_app/msix/listing/listingData-9N8H6G669D70-filled.csv`（其中图片路径字段已留空，避免 Partner Center 因无法解析本地相对路径而报“您提供的值无效”）；导入文案、截图文案、功能与搜索词后，在 Store 一览页面的截图/Logo 区域手动上传 `StoreLogo300x300.png` 与 `DesktopScreenshot1.png`–`DesktopScreenshot5.png`，或按 `windows_app/msix/listing/StoreListing.md` 逐项粘贴。
    - 如果 Partner Center 当前未配置 English 列表语言（导出模板里没有 `en-*` 列），CSV 的 `default` 英文可先用于默认列表；中文文案已填在 `zh*` 列，也可直接参考 `StoreListing.md` 逐项粘贴。
    - 图片：1 个 300×300 Store Logo，5 张 1920×1080 Windows 桌面截图；截图说明、产品功能与搜索词均已写入 CSV/`StoreListing.md`。
 7. **提交选项（Submission options）**：按常规选择认证通过后尽快发布；无需设置添加包、Xbox 或企业专用配置。由于清单声明受限能力 `runFullTrust`，Packages 页会显示“需要先请求批准”的警告；这是桌面托管应用的正常提示，按官方流程在 **Submission options → Restricted capabilities** 填写使用说明即可，无需单独发邮件申请。可直接使用以下说明：

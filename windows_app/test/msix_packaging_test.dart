@@ -94,7 +94,7 @@ void main() {
     });
   });
 
-  test('filled Store listing CSV carries both languages and valid asset paths', () {
+  test('filled Store listing CSV carries text without local image paths', () {
     final csv = File('msix/listing/listingData-9N8H6G669D70-filled.csv')
         .readAsStringSync(encoding: utf8);
     expect(
@@ -105,12 +105,13 @@ void main() {
       'Latch VPS is a local-first Windows console',
       'Latch VPS 是一款本地优先的 Windows VPS 运维',
       'Microsoft Store',
-      'DesktopScreenshot1.png',
-      'DesktopScreenshot5.png',
-      'StoreLogo300x300.png',
+      '多台 VPS 在线状态与 SSH 握手延迟',
+      'Remote CLI Agent conversations and work timeline',
       'CopyrightTrademarkInformation',
     ]) {
       expect(csv, contains(expected));
     }
+    expect(csv, isNot(contains('DesktopScreenshot1.png')));
+    expect(csv, isNot(contains('StoreLogo300x300.png')));
   });
 }

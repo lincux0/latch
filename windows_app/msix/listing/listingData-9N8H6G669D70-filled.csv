@@ -107,11 +107,11 @@ ShortDescription,8,文本,"Manage Linux VPS over SSH with live monitoring, a ris
 DevStudio,9,文本,zavier,zavier,zavier,zavier,zavier,zavier,zavier
 CopyrightTrademarkInformation,12,文本,© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier),© 2026 赵泽玮 (zavier)
 AdditionalLicenseTerms,13,文本,This app is released under the Apache License 2.0. See https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE,本应用以 Apache License 2.0 许可发布，详见 https://github.com/lincux0/latch/blob/master/LICENSE
-DesktopScreenshot1,100,相对路径(或指向合作伙伴中心文件的 URL),DesktopScreenshot1.png,DesktopScreenshot1.png,DesktopScreenshot1.png,DesktopScreenshot1.png,DesktopScreenshot1.png,DesktopScreenshot1.png,DesktopScreenshot1.png
-DesktopScreenshot2,101,相对路径(或指向合作伙伴中心文件的 URL),DesktopScreenshot2.png,DesktopScreenshot2.png,DesktopScreenshot2.png,DesktopScreenshot2.png,DesktopScreenshot2.png,DesktopScreenshot2.png,DesktopScreenshot2.png
-DesktopScreenshot3,102,相对路径(或指向合作伙伴中心文件的 URL),DesktopScreenshot3.png,DesktopScreenshot3.png,DesktopScreenshot3.png,DesktopScreenshot3.png,DesktopScreenshot3.png,DesktopScreenshot3.png,DesktopScreenshot3.png
-DesktopScreenshot4,103,相对路径(或指向合作伙伴中心文件的 URL),DesktopScreenshot4.png,DesktopScreenshot4.png,DesktopScreenshot4.png,DesktopScreenshot4.png,DesktopScreenshot4.png,DesktopScreenshot4.png,DesktopScreenshot4.png
-DesktopScreenshot5,104,相对路径(或指向合作伙伴中心文件的 URL),DesktopScreenshot5.png,DesktopScreenshot5.png,DesktopScreenshot5.png,DesktopScreenshot5.png,DesktopScreenshot5.png,DesktopScreenshot5.png,DesktopScreenshot5.png
+DesktopScreenshot1,100,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot2,101,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot3,102,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot4,103,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
+DesktopScreenshot5,104,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
 DesktopScreenshot6,105,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
 DesktopScreenshot7,106,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
 DesktopScreenshot8,107,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
@@ -389,7 +389,7 @@ SurfaceHubScreenshotCaption29,578,文本,,,,,,,
 SurfaceHubScreenshotCaption30,579,文本,,,,,,,
 StoreLogo720x1080,600,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
 StoreLogo1080x1080,601,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
-StoreLogo300x300,602,相对路径(或指向合作伙伴中心文件的 URL),StoreLogo300x300.png,StoreLogo300x300.png,StoreLogo300x300.png,StoreLogo300x300.png,StoreLogo300x300.png,StoreLogo300x300.png,StoreLogo300x300.png
+StoreLogo300x300,602,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
 OverrideLogosForWin10,603,True/False,False,False,False,False,False,False,False
 StoreLogoOverride150x150,604,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,
 StoreLogoOverride71x71,605,相对路径(或指向合作伙伴中心文件的 URL),,,,,,,

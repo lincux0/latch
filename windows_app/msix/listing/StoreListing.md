@@ -2,7 +2,7 @@
 
 Partner Center Product ID: `9N8H6G669D70`
 
-- `listingData-9N8H6G669D70-filled.csv`：按 Partner Center 导出模板填充的 CSV，`default` 列为英文，所有 `zh*` 列为简体中文，图片路径为同目录相对路径。
+- `listingData-9N8H6G669D70-filled.csv`：按 Partner Center 导出模板填充的 CSV，`default` 列为英文，所有 `zh*` 列为简体中文。**图片路径字段已留空**（Partner Center 导入 CSV 无法从本地相对路径读取图片，会报“您提供的值无效”）；导入文字后请在 Store 一览页面手动上传本目录的 `StoreLogo300x300.png` 与 `DesktopScreenshot1.png`–`DesktopScreenshot5.png`。截图说明已保留在 CSV 文本列中。
 - 如果 Partner Center 当前只配置了中文列表语言，可先在 **Store listing → Manage listing languages** 添加 English，再导入 CSV；也可以在 Partner Center 页面直接粘贴下面文案。
 
 ## English (default)
