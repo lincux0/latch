@@ -691,6 +691,41 @@ void main() {
     );
   });
 
+  test('reorderHosts preserves concurrent saveHost updates', () async {
+    await seedHost();
+    const secondHost = HostProfile(
+      id: 'host-2',
+      name: '欧洲节点',
+      host: '203.0.113.20',
+      port: 22,
+      username: 'deploy',
+      osTag: 'Debian 12',
+    );
+    const thirdHost = HostProfile(
+      id: 'host-3',
+      name: '新加坡节点',
+      host: '203.0.113.30',
+      port: 22,
+      username: 'deploy',
+      osTag: 'Ubuntu 24.04',
+    );
+    final controller = container.read(hostListProvider.notifier);
+    await controller.saveHost(profile: secondHost, credential: credential);
+
+    final saveFuture = controller.saveHost(
+      profile: thirdHost,
+      credential: credential,
+    );
+    final reorderFuture = controller.reorderHosts(0, 1);
+    await Future.wait<void>(<Future<void>>[saveFuture, reorderFuture]);
+
+    final persisted = await HostRepository(store).loadHosts();
+    expect(
+      persisted.map((item) => item.id).toList(),
+      <String>['host-2', 'host-1', 'host-3'],
+    );
+  });
+
   test(
     'foreground resume reconnects active hosts and coalesces concurrent calls',
     () async {

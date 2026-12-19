@@ -234,36 +234,39 @@ class HostListController extends AsyncNotifier<List<HostProfile>> {
     });
   }
 
-  Future<void> reorderHosts(int oldIndex, int newIndex) async {
-    final current = _loadedHosts();
-    if (oldIndex < 0 || oldIndex >= current.length) {
-      return;
-    }
-    final target = newIndex < 0
-        ? 0
-        : (newIndex >= current.length ? current.length - 1 : newIndex);
-    if (target == oldIndex) {
-      return;
-    }
-    final reordered = [...current];
-    final moved = reordered.removeAt(oldIndex);
-    reordered.insert(target, moved);
-    if (ref.mounted) {
-      state = AsyncData(reordered);
-    }
-    try {
-      await _enqueue(() async {
-        if (!ref.mounted) {
-          throw StateError('主机控制器已释放');
-        }
-        await ref.read(hostRepositoryProvider).saveHosts(reordered);
-      });
-    } catch (error) {
-      if (ref.mounted) {
-        state = AsyncData(current);
+  Future<void> reorderHosts(int oldIndex, int newIndex) {
+    final snapshot = state is AsyncData<List<HostProfile>>
+        ? (state as AsyncData<List<HostProfile>>).value
+        : null;
+    final movedId =
+        snapshot != null && oldIndex >= 0 && oldIndex < snapshot.length
+            ? snapshot[oldIndex].id
+            : null;
+    return _enqueue(() async {
+      if (!ref.mounted) {
+        throw StateError('主机控制器已释放');
       }
-      rethrow;
-    }
+      final current = _loadedHosts();
+      final resolvedOld = movedId == null
+          ? oldIndex
+          : current.indexWhere((host) => host.id == movedId);
+      if (resolvedOld < 0 || resolvedOld >= current.length) {
+        return;
+      }
+      final target = newIndex < 0
+          ? 0
+          : (newIndex >= current.length ? current.length - 1 : newIndex);
+      if (target == resolvedOld) {
+        return;
+      }
+      final reordered = [...current];
+      final moved = reordered.removeAt(resolvedOld);
+      reordered.insert(target, moved);
+      await ref.read(hostRepositoryProvider).saveHosts(reordered);
+      if (ref.mounted) {
+        state = AsyncData(reordered);
+      }
+    });
   }
 
   Future<bool> trustFingerprint(

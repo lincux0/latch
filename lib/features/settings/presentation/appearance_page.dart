@@ -232,7 +232,11 @@ class AppearancePage extends ConsumerWidget {
       return DesktopPageScaffold(
         title: '外观',
         subtitle: '主题、配色深浅与液态玻璃',
-        navItems: desktopSettingsNavItems(context, selectedId: 'settings'),
+        navItems: desktopSettingsNavItems(
+          context,
+          selectedId: 'settings',
+          onSettingsTap: () => Navigator.of(context).maybePop(),
+        ),
         selectedNavId: 'settings',
         brandIconKey: const ValueKey<String>('desktop-appearance-brand-icon'),
         onBrandTap: () => Navigator.of(context).popUntil((route) => route.isFirst),

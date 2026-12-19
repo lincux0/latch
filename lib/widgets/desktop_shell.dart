@@ -60,7 +60,6 @@ class DesktopSidebar extends StatelessWidget {
       semanticLabel: AppInfo.name,
     );
     return Container(
-      key: ValueKey<String>('desktop-sidebar-panel-$selectedId'),
       width: kDesktopSidebarWidth,
       decoration: BoxDecoration(
         color: colors.surface,

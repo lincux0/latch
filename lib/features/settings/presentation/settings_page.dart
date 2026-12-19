@@ -53,7 +53,7 @@ class SettingsPage extends ConsumerWidget {
     final controller = ref.read(appSettingsProvider.notifier);
     final seconds = settings.sampleIntervalSeconds;
 
-    final children = <Widget>[
+    final leftCards = <Widget>[
           SurfaceCard(
             padding: EdgeInsets.zero,
             child: ListTile(
@@ -194,7 +194,8 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
+    ];
+    final rightCards = <Widget>[
           SurfaceCard(
             padding: EdgeInsets.zero,
             child: Column(
@@ -386,14 +387,14 @@ class SettingsPage extends ConsumerWidget {
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: children.sublist(0, 5),
+                        children: leftCards,
                       ),
                     ),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: children.sublist(6),
+                        children: rightCards,
                       ),
                     ),
                   ],
@@ -408,7 +409,11 @@ class SettingsPage extends ConsumerWidget {
       appBar: AppBar(title: Text('设置', style: text.titleLarge)),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
-        children: children,
+        children: <Widget>[
+          ...leftCards,
+          const SizedBox(height: AppSpacing.sm),
+          ...rightCards,
+        ],
       ),
     );
   }

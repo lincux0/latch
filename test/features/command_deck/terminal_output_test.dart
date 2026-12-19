@@ -58,4 +58,14 @@ void main() {
     final buffer = TerminalOutputBuffer()..feed('a\tb\n中文输出 ✓');
     expect(buffer.text, 'a       b\n中文输出 ✓');
   });
+
+  test('clamps huge CSI cursor coordinates to prevent OOM', () {
+    final buffer = TerminalOutputBuffer()
+      ..feed('\x1b[99999999;99999999Hx')
+      ..feed('\x1b[99999999G\x1b[99999999Cy');
+    final lines = buffer.text.split('\n');
+    expect(lines.length, lessThanOrEqualTo(TerminalOutputBuffer.maxRows));
+    expect(lines.last.length, lessThanOrEqualTo(TerminalOutputBuffer.maxCols));
+    expect(lines.last.endsWith('y'), isTrue);
+  });
 }

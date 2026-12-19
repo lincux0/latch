@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/core/gateway/gateway_providers.dart';
 import 'package:latch/core/gateway/host_console_gateway.dart';
+import 'package:latch/core/platform/app_platform_policy.dart';
 import 'package:latch/core/security/key_value_store.dart';
 import 'package:latch/core/security/security_providers.dart';
 import 'package:latch/core/settings/app_settings.dart';
@@ -277,4 +278,51 @@ void main() {
       expect(gateway.sentInputs.last.data, <int>[121, 13]);
     },
   );
+
+  testWidgets('workspace preserves tab state when resizing across 960px', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appPlatformPolicyProvider.overrideWithValue(
+            const AppPlatformPolicy(wideLayout: true),
+          ),
+          hostConsoleGatewayProvider.overrideWithValue(gateway),
+          secureKeyValueStoreProvider.overrideWithValue(
+            InMemorySecureKeyValueStore(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: LatchTheme.dark(),
+          home: const HostWorkspacePage(host: host),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.tap(find.byKey(const ValueKey<String>('workspace-tab-command')));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('command-input-field')),
+      'echo keep-me',
+    );
+    await tester.pump();
+
+    tester.view.physicalSize = const Size(760, 800);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('command-input-field')),
+    );
+    expect(field.controller!.text, 'echo keep-me');
+    expect(gateway.metricsHasListener, isTrue);
+  });
 }

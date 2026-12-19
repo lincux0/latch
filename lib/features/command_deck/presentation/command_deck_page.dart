@@ -15,6 +15,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/blurred_edge_fade.dart';
 import '../../../widgets/console_input_bar.dart';
+import '../../../widgets/desktop_shell.dart';
 import '../../../widgets/empty_state.dart';
 import '../../../widgets/pill_badge.dart';
 import '../../../widgets/surface_card.dart';
@@ -178,10 +179,9 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final desktop =
-            policy.wideLayout && constraints.maxWidth >= 700;
+        final desktop = useWideLayout(context, policy);
         final bottomInset = MediaQuery.paddingOf(context).bottom;
-        const inputBottomPadding = 108.0;
+        final inputBottomPadding = bottomInset + (desktop ? 116.0 : 108.0);
         return Stack(
           children: <Widget>[
             Positioned.fill(
@@ -363,7 +363,10 @@ class _CommandDeckPageState extends ConsumerState<CommandDeckPage> {
     return <Widget>[
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-        child: Text('快捷动作', style: text.titleMedium),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text('快捷动作', style: text.titleMedium),
+        ),
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24),

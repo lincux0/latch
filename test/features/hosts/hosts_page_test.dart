@@ -678,44 +678,46 @@ void main() {
       const ValueKey<String>('host-latency-h1'),
     );
     final colors = tester.element(latencyFinder).latchColors;
+    final container = ProviderScope.containerOf(tester.element(latencyFinder));
     PillBadge pill() => tester.widget<PillBadge>(latencyFinder);
+    Future<void> refreshLatency(int ms) async {
+      gateway.handshakeLatencyValue = ms;
+      await container
+          .read(hostConnectionProvider.notifier)
+          .refreshHandshakeLatency('h1');
+      await tester.pump();
+    }
 
     expect(find.text('42 ms'), findsOneWidget);
     expect(pill().color, colors.success);
 
+    // P2-01: home page no longer polls static handshake latency every 2 seconds.
     gateway.handshakeLatencyValue = 3000;
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
+    expect(find.text('42 ms'), findsOneWidget);
+
+    await refreshLatency(3000);
     expect(find.text('3000 ms'), findsOneWidget);
     expect(pill().color, colors.textSecondary);
 
-    gateway.handshakeLatencyValue = 6000;
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump();
+    await refreshLatency(6000);
     expect(find.text('6000 ms'), findsOneWidget);
     expect(pill().color, colors.warning);
 
-    gateway.handshakeLatencyValue = 2000;
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump();
+    await refreshLatency(2000);
     expect(find.text('2000 ms'), findsOneWidget);
     expect(pill().color, colors.success);
 
-    gateway.handshakeLatencyValue = 2500;
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump();
+    await refreshLatency(2500);
     expect(find.text('2500 ms'), findsOneWidget);
     expect(pill().color, colors.success);
 
-    gateway.handshakeLatencyValue = 2501;
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump();
+    await refreshLatency(2501);
     expect(find.text('2501 ms'), findsOneWidget);
     expect(pill().color, colors.textSecondary);
 
-    gateway.handshakeLatencyValue = 5000;
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump();
+    await refreshLatency(5000);
     expect(find.text('5000 ms'), findsOneWidget);
     expect(pill().color, colors.textSecondary);
   });

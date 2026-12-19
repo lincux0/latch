@@ -25,6 +25,7 @@ class HostWorkspacePage extends ConsumerStatefulWidget {
 
 class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
   int _index = 0;
+  final GlobalKey _contentKey = GlobalKey();
   final ValueNotifier<String?> _agentDraft = ValueNotifier<String?>(null);
 
   @override
@@ -58,6 +59,7 @@ class _HostWorkspacePageState extends ConsumerState<HostWorkspacePage> {
     final endpoint = '${widget.host.username}@'
         '${widget.host.port == 22 ? widget.host.host : widget.host.endpoint}';
     final content = IndexedStack(
+      key: _contentKey,
       index: _index,
       children: <Widget>[
         MonitorPage(host: widget.host, isActive: true),

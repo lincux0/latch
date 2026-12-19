@@ -149,7 +149,11 @@ class AboutPage extends ConsumerWidget {
       return DesktopPageScaffold(
         title: '关于',
         subtitle: '版本、更新与开发者信息',
-        navItems: desktopSettingsNavItems(context, selectedId: 'settings'),
+        navItems: desktopSettingsNavItems(
+          context,
+          selectedId: 'settings',
+          onSettingsTap: () => Navigator.of(context).maybePop(),
+        ),
         selectedNavId: 'settings',
         brandIconKey: const ValueKey<String>('desktop-about-brand-icon'),
         onBrandTap: () => Navigator.of(context).popUntil((route) => route.isFirst),

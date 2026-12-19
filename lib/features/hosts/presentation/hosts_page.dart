@@ -32,30 +32,38 @@ class HostsPage extends ConsumerStatefulWidget {
 }
 
 class _HostsPageState extends ConsumerState<HostsPage> {
+  static const int _homeHealthMinIntervalMs = 5000;
+
   bool _connectingAll = false;
   bool _autoConnectStarted = false;
   final Set<String> _busyHostIds = <String>{};
-  Timer? _latencyTimer;
   final Map<String, StreamSubscription<SystemMetricsView>>
   _healthSubscriptions = <String, StreamSubscription<SystemMetricsView>>{};
   final Map<String, SystemMetricsView> _latestMetrics =
       <String, SystemMetricsView>{};
   bool _healthSyncScheduled = false;
   bool _forceHealthResubscribe = false;
+  bool _isCurrentRoute = true;
 
   @override
   void initState() {
     super.initState();
     unawaited(_maybeAutoConnectOnLaunch());
-    _latencyTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      _refreshLatencies();
-    });
     _scheduleHealthSync();
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    if (isCurrent != _isCurrentRoute) {
+      _isCurrentRoute = isCurrent;
+      _scheduleHealthSync();
+    }
+  }
+
+  @override
   void dispose() {
-    _latencyTimer?.cancel();
     for (final subscription in _healthSubscriptions.values) {
       unawaited(subscription.cancel());
     }
@@ -89,6 +97,13 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       _healthSubscriptions.clear();
       _latestMetrics.clear();
     }
+    if (!_isCurrentRoute) {
+      for (final subscription in _healthSubscriptions.values) {
+        unawaited(subscription.cancel());
+      }
+      _healthSubscriptions.clear();
+      return;
+    }
     final hosts = ref.read(hostListProvider).value;
     final runtimes = ref.read(hostConnectionProvider);
     final activeIds = <String>{};
@@ -106,7 +121,10 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       unawaited(_healthSubscriptions.remove(id)?.cancel());
       _latestMetrics.remove(id);
     }
-    final intervalMs = ref.read(appSettingsProvider).sampleIntervalMs;
+    final configuredIntervalMs = ref.read(appSettingsProvider).sampleIntervalMs;
+    final intervalMs = configuredIntervalMs < _homeHealthMinIntervalMs
+        ? _homeHealthMinIntervalMs
+        : configuredIntervalMs;
     final gateway = ref.read(hostConsoleGatewayProvider);
     for (final id in activeIds) {
       if (_healthSubscriptions.containsKey(id)) {
@@ -129,19 +147,6 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         cancelOnError: false,
       );
       _healthSubscriptions[id] = subscription;
-    }
-  }
-
-  void _refreshLatencies() {
-    if (!mounted) {
-      return;
-    }
-    final runtimes = ref.read(hostConnectionProvider);
-    final controller = ref.read(hostConnectionProvider.notifier);
-    for (final entry in runtimes.entries) {
-      if (entry.value.status.phase == HostConnectionPhase.connected) {
-        unawaited(controller.refreshHandshakeLatency(entry.key));
-      }
     }
   }
 
@@ -187,7 +192,6 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         }
       },
     );
-    _scheduleHealthSync();
     final hosts = hostsAsync.value;
     final reconnecting = _findReconnectingHost(hosts, runtimes);
     final policy = ref.watch(appPlatformPolicyProvider);

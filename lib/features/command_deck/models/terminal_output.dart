@@ -3,6 +3,9 @@
 /// Handles carriage returns, backspace, tabs and common ANSI CSI/OSC sequences
 /// so progress bars and spinner output stay readable in the mobile UI.
 class TerminalOutputBuffer {
+  static const int maxRows = 10000;
+  static const int maxCols = 4096;
+
   final List<List<int>> _rows = <List<int>>[<int>[]];
   int _row = 0;
   int _col = 0;
@@ -51,7 +54,7 @@ class TerminalOutputBuffer {
           return;
         }
         if (rune == 0x09) {
-          _col = ((_col ~/ 8) + 1) * 8;
+          _col = (((_col ~/ 8) + 1) * 8).clamp(0, maxCols - 1);
           return;
         }
         if (rune < 0x20 || rune == 0x7f) {
@@ -90,8 +93,8 @@ class TerminalOutputBuffer {
         _savedCol = _col;
         _state = _TerminalState.normal;
       case 0x38: // 8
-        _row = _savedRow;
-        _col = _savedCol;
+        _row = _savedRow.clamp(0, maxRows - 1);
+        _col = _savedCol.clamp(0, maxCols - 1);
         _ensureRow(_row);
         _state = _TerminalState.normal;
       case 0x1b:
@@ -156,35 +159,38 @@ class TerminalOutputBuffer {
       return int.tryParse(parts[index]) ?? fallback;
     }
 
-    int countParam(int index) {
+    int countParam(int index, {int max = maxCols}) {
       final value = rawParam(index, 1);
-      return value <= 0 ? 1 : value;
+      if (value <= 0) {
+        return 1;
+      }
+      return value > max ? max : value;
     }
 
     switch (finalByte) {
       case 'A':
-        _moveRow(-countParam(0));
+        _moveRow(-countParam(0, max: maxRows));
       case 'B':
-        _moveRow(countParam(0));
+        _moveRow(countParam(0, max: maxRows));
       case 'C':
-        _col += countParam(0);
+        _col = (_col + countParam(0)).clamp(0, maxCols - 1);
       case 'D':
-        _col = (_col - countParam(0)).clamp(0, 1 << 30);
+        _col = (_col - countParam(0)).clamp(0, maxCols - 1);
       case 'E':
-        _moveRow(countParam(0));
+        _moveRow(countParam(0, max: maxRows));
         _col = 0;
       case 'F':
-        _moveRow(-countParam(0));
+        _moveRow(-countParam(0, max: maxRows));
         _col = 0;
       case 'G':
-        _col = countParam(0) - 1;
+        _col = (countParam(0) - 1).clamp(0, maxCols - 1);
       case 'H':
       case 'f':
-        _row = countParam(0) - 1;
-        _col = countParam(1) - 1;
+        _row = (countParam(0, max: maxRows) - 1).clamp(0, maxRows - 1);
+        _col = (countParam(1) - 1).clamp(0, maxCols - 1);
         _ensureRow(_row);
       case 'd':
-        _row = countParam(0) - 1;
+        _row = (countParam(0, max: maxRows) - 1).clamp(0, maxRows - 1);
         _ensureRow(_row);
       case 'J':
         _eraseDisplay(rawParam(0, 0));
@@ -194,8 +200,8 @@ class TerminalOutputBuffer {
         _savedRow = _row;
         _savedCol = _col;
       case 'u':
-        _row = _savedRow;
-        _col = _savedCol;
+        _row = _savedRow.clamp(0, maxRows - 1);
+        _col = _savedCol.clamp(0, maxCols - 1);
         _ensureRow(_row);
       default:
         // SGR colors, cursor visibility and other modes do not affect text.
@@ -251,18 +257,21 @@ class TerminalOutputBuffer {
 
   void _moveRow(int delta) {
     final target = _row + delta;
-    _row = target < 0 ? 0 : target;
+    _row = target.clamp(0, maxRows - 1);
     _ensureRow(_row);
   }
 
   void _ensureRow(int row) {
-    while (_rows.length <= row) {
+    final bounded = row.clamp(0, maxRows - 1);
+    while (_rows.length <= bounded) {
       _rows.add(<int>[]);
     }
   }
 
   void _nextLine() {
-    _row++;
+    if (_row < maxRows - 1) {
+      _row++;
+    }
     _col = 0;
     _ensureRow(_row);
   }
@@ -270,15 +279,16 @@ class TerminalOutputBuffer {
   void _writeRune(int rune) {
     _ensureRow(_row);
     final row = _rows[_row];
-    if (_col > row.length) {
-      row.addAll(List<int>.filled(_col - row.length, 0x20));
+    final col = _col.clamp(0, maxCols - 1);
+    if (col > row.length) {
+      row.addAll(List<int>.filled(col - row.length, 0x20));
     }
-    if (_col == row.length) {
+    if (col == row.length) {
       row.add(rune);
     } else {
-      row[_col] = rune;
+      row[col] = rune;
     }
-    _col++;
+    _col = (col + 1).clamp(0, maxCols - 1);
   }
 }
 

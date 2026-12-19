@@ -678,4 +678,29 @@ void main() {
     );
   });
 
+  testWidgets('command list reserves bottomInset above floating input bar', (
+    tester,
+  ) async {
+    tester.view.padding = const FakeViewPadding(bottom: 96);
+    addTearDown(tester.view.resetPadding);
+    gateway.commandResults['ls'] = const CommandBlockView(
+      command: 'ls',
+      exitCode: 0,
+      stdout: 'ok',
+      stderr: '',
+      durationMs: 2,
+      truncated: false,
+    );
+    await pumpDeck(tester);
+    await runCommand(tester, 'ls');
+
+    final list = tester.widget<ListView>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is ListView && widget.scrollDirection == Axis.vertical,
+      ),
+    );
+    expect(list.padding, isA<EdgeInsets>());
+    expect((list.padding! as EdgeInsets).bottom, greaterThanOrEqualTo(96 + 108));
+  });
 }
