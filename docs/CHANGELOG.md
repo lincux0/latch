@@ -1,5 +1,12 @@
 # 变更日志
 
+## 2026-12-23
+
+- **Microsoft Store 首次上线**：`Latch VPS` 首次提交 `1.2.9.0` 通过 Microsoft Store 认证并上线，Store 页面 `https://apps.microsoft.com/detail/9N8H6G669D70` 可访问（HTTP 200）。
+- **官网与 README Store 入口**：中英文官网首屏与页脚新增 Microsoft Store Windows 版入口，FAQ 更新支持设备说明；`README.md`/`README.en.md` 增加 Windows 桌面版下载说明。Android 下载链接、`version.json`、R2 与 AtomGit 镜像保持不变，复测通过。
+- **IARC 评级生效**：2026-12-19 提交的 IARC 问卷已生效，Global Rating ID `a453360c-8361-82a2-8f40-3fdd73c63813`。
+- **待办**：在 Partner Center 新建 `1.2.10.0` 更新提交并上传 `LatchVPS-1.2.10.0-x64.msixupload`。
+
 ## Windows 版开发进展（未公开发布）
 
 - **W0–W4 已完成（2026-12-18）**：独立 `windows_app/` 完成路径依赖共享核心、Windows 凭证/Windows Hello/更新/URL 服务、Electron 风格外的原生 Win32 窗口和图标、桌面交互与 DPI/布局回归、Inno Setup 安装器、Authenticode 测试签名及可信 HTTPS 本地自动更新/安装升级卸载验证；W4 CI Run `50306121006` 全绿（34 项 Windows 测试）。当前仅 CI 测试签名产物，未对外发布正式 Windows 安装包。

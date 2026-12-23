@@ -2,7 +2,7 @@
 
 > 适用范围：Latch Windows 正式版（MSIX + Microsoft Store，Store-only）。
 > 产品：`Latch VPS` · Partner Center Product ID：`9N8H6G669D70`
-> 状态更新：2026-12-23
+> 状态更新：2026-12-23 · 首次提交 `1.2.9.0` 已通过认证并在 Microsoft Store 上线（Submission 1）
 
 ## 1. 产品身份与包规格
 
@@ -46,7 +46,7 @@ CI 运行结果与产物摘要：
 ## 3. 提交到 Partner Center
 
 1. 打开 Partner Center 产品 `Latch VPS`（Product ID `9N8H6G669D70`），进入当前草稿提交。
-2. **包（Packages）**：更新提交上传 CI Artifact 中的 `LatchVPS-1.2.10.0-x64.msixupload`（推荐；如果页面仅接受单包，可上传同目录 `LatchVPS-1.2.10.0-x64.msix`，两者内容一致）。上传后确认列表中设备族为 `Windows 10/11 Desktop`、架构 `x64`、版本 `1.2.10.0`，并检查 Partner Center 验证无错误。当前 `1.2.9.0` 首次提交仍在认证中时，不能同时上传同产品的新提交；请先等其认证/发布完成，再提交 `1.2.10.0` 更新（除非你明确决定在 Partner Center 取消当前认证后重新提交）。
+2. **包（Packages）**：更新提交上传 CI Artifact 中的 `LatchVPS-1.2.10.0-x64.msixupload`（推荐；如果页面仅接受单包，可上传同目录 `LatchVPS-1.2.10.0-x64.msix`，两者内容一致）。上传后确认列表中设备族为 `Windows 10/11 Desktop`、架构 `x64`、版本 `1.2.10.0`，并检查 Partner Center 验证无错误。首次 `1.2.9.0` 已于 2026-12-23 通过认证并上线，现在可直接在 Partner Center 新建更新提交并上传 `1.2.10.0` 更新。
    - 不需要上传 `.pfx`、`.cer` 或购买 CA 证书；Store 会在认证通过后自动重签。
    - Microsoft Store 要求 MSIX 版本号最后一段（Revision）为 `0`；`1.2.10.0` 已满足，且高于首次提交 `1.2.9.0`。若 Partner Center 提示 Publisher、Name 或版本不一致，先核对上传包是否来自最新 CI 运行（`AppxManifest.xml` 随 Artifact 提供）。
 3. **定价和可用性（Pricing and availability）**：选择免费（Free），市场选择全球所有市场（所有可售地区）。
@@ -62,18 +62,24 @@ CI 运行结果与产物摘要：
    - English: `Latch VPS is a packaged Win32/Flutter desktop operations app. runFullTrust is required to run the local desktop UI, load its bundled Rust core DLL (latch_core.dll), use Windows Hello and Windows protected credential storage, open external HTTP/HTTPS links, and connect directly to user-configured SSH servers. It does not install drivers, Windows services, or background services.`
 8. **提交认证**：完成账号持有人声明（若 Partner Center 要求）并点击提交。等待 Microsoft 认证；认证若指出 Manifest/截图/隐私问题，按反馈修正后重新构建并上传新版本（版本号需递增且末位为 `0`，例如 `1.2.10.0`）。
 
-## 4. 认证通过后的上线与验收
+## 4. 上线状态与验收
 
-取得正式 Store 页面后（通常为 `https://apps.microsoft.com/detail/9N8H6G669D70`）：
+**2026-12-23 更新**：首次提交 `1.2.9.0`（应用显示 `1.2.9.1`）已通过 Microsoft Store 认证并上线，Store 页面 `https://apps.microsoft.com/detail/9N8H6G669D70` 可访问（HTTP 200，标题 `Latch VPS - Windows官方下载 | Microsoft Store`）。Partner Center 显示 `Submission 1`、产品当前在 Microsoft Store 中可用。`1.2.10.0` 更新包已就绪，待新建更新提交。
 
-1. 核对 Store 页面显示名称 `Latch VPS`、免费、全球可售、x64 Windows 10/11，以及开发商显示为 `zavier`。
-2. 更新官网中英文页面与 README 等文档的 Windows 下载入口为 Microsoft Store 链接；不要改 Android 版本、APK 链接、`version.json`、R2 对象与 AtomGit 镜像。
-3. 再次确认 Android 发布线未受影响：
+已完成的验收步骤：
+
+1. Store 页面已可访问且名称为 `Latch VPS`；上线后仍需登录 Partner Center/Store 页面核对免费、全球可售、x64 Windows 10/11 与开发者 `zavier` 显示。
+2. 官网中英文页面与 README 已增加 Microsoft Store 的 Windows 版入口（`website/index.html`、`website/en/index.html`、`website/style.css`、`README.md`、`README.en.md`），并已同步到 `/var/www/latchapp.top/`；Android 版本、APK 链接、`version.json`、R2 对象与 AtomGit 镜像保持不变。
+3. Android 发布线复测通过：
    - GitHub Latest 仍为 Android `v1.2.9`，`app-release.apk` 大小 24,869,300 字节、SHA-256 `a8cdceb7fee3e91afb96f1609eb71b04b076a67095735001e7bf9aaad59c1fee`；
    - `https://latchapp.top/version.json` 仍为 `1.2.9 / 1040`；
    - 官网 Android 下载链接、R2 APK HTTP 200 与 AtomGit 附件保持完整；
    - `https://latchapp.top/windows.json` 仍不部署（404）。
+
+待完成：
+
 4. 在真实 Windows 10/11 机器上通过 Microsoft Store 安装一次，走查 Windows Hello、中文 IME、高 DPI 缩放与外部链接打开。
+5. 按第 5 节在 Partner Center 提交 `1.2.10.0` 更新并等待认证。
 
 ## 5. 后续 Store 版本发布
 
@@ -81,4 +87,4 @@ CI 运行结果与产物摘要：
 - 更新版本时同步调整 `.github/workflows/build_windows.yml` 中的 `APP_VERSION` 与 Store `Version` / 产物文件名，以及 `windows_app/tool/build_msix.ps1` 默认 `Version`（脚本会拒绝末段非 `0` 的版本）。
 - 重新运行 Windows CI，确认 WACK、Store 渠道 smoke 与新版本 MSIX 全部通过，再上传 Partner Center 新提交。
 - 不部署公开 `windows.json` 或 R2 Windows 安装器，除非未来明确开启独立 exe 渠道并另做数据路径与签名设计。
-- **1.2.10.0 更新包（2026-12-23）**：已准备 `LatchVPS-1.2.10.0-x64.msixupload`（CI Run `51225066847`），包含宽屏桌面布局、Windows 字体修复（`Segoe UI` + `Microsoft YaHei UI` / `Consolas`）、移除开关悬停虚影以及移除 Windows 应用内手动“检查更新”入口。首次 `1.2.9.0` 认证通过并发布后，在 Partner Center 新建更新提交并上传 `LatchVPS-1.2.10.0-x64.msixupload`；可同步更新 Store 列表更新说明（已写入 `StoreListing.md` 与 CSV）与宽屏截图。**不要**用同版本 `1.2.9.0` 上传内容不同的新包，否则会因包全名冲突被拒绝。
+- **1.2.10.0 更新包（2026-12-23）**：已准备 `LatchVPS-1.2.10.0-x64.msixupload`（CI Run `51225066847`），包含宽屏桌面布局、Windows 字体修复（`Segoe UI` + `Microsoft YaHei UI` / `Consolas`）、移除开关悬停虚影以及移除 Windows 应用内手动“检查更新”入口。首次 `1.2.9.0` 已上线，可在 Partner Center 点击“更新产品”/“开始更新”新建更新提交并上传 `LatchVPS-1.2.10.0-x64.msixupload`；可同步更新 Store 列表更新说明（已写入 `StoreListing.md` 与 CSV）与宽屏截图。**不要**用同版本 `1.2.9.0` 上传内容不同的新包，否则会因包全名冲突被拒绝。
