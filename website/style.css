@@ -83,6 +83,11 @@ h1 em span { display:inline-block; font-size:.8em; margin-left:.03em }
 .demo:hover { background:var(--paper) }
 .primary:active,.demo:active { transform:scale(.98) }
 .night .primary { color:#073831; background:var(--mint) }
+.store-link { display:inline-flex; align-items:center; gap:8px; margin-top:16px; font-size:14px; font-weight:600; color:var(--teal); }
+.store-link .icon { width:15px; height:15px; }
+.store-link .icon:last-child { transition:transform .3s var(--ease) }
+.store-link:hover .icon:last-child { transform:translate(3px,-3px) }
+.pitch .store-link { animation-delay:.26s }
 .descend { position:absolute; bottom:23px; left:calc(50% - 22px); width:44px; height:44px; border:1px solid #ffffff66; color:white; display:grid; place-items:center; border-radius:50%; background:#072f3040 }
 .descend .icon { animation:drift 2.4s ease-in-out infinite }
 .pitch>* { animation:enter .95s var(--ease) backwards }
@@ -315,6 +320,7 @@ footer small { display:block; margin-top:22px; font-size:14px; font-weight:500 }
   h1 em span { margin-right:-.75em }
   .pitch p { width:auto; max-width:355px; font-size:16px; margin:auto; text-wrap:balance; line-height:1.75 }
   .actions { justify-content:center; margin-top:24px }
+  .store-link { display:flex; width:max-content; margin:14px auto 0 }
   .primary,.demo { padding-inline:19px; gap:8px; height:52px }
   .device-stage { padding:0; width:100% }
   .floating { width:clamp(238px,61vw,274px); transform:rotateY(-8deg) rotateX(3deg) rotateZ(5deg) }

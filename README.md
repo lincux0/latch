@@ -14,7 +14,7 @@
   <a href="https://latchapp.top"><img src="https://img.shields.io/badge/website-latchapp.top-0F766E?style=flat-square" alt="Website" /></a>
 </p>
 
-<p align="center"><strong>把服务器装进口袋。</strong> Latch 是基于 Flutter + Rust（<code>flutter_rust_bridge</code> v2）的 Android 原生 VPS 运维与 CLI Agent 控制台，将实时监控、安全命令台和远程 AI 编程会话集中在一个移动工作台。</p>
+<p align="center"><strong>把服务器装进口袋。</strong> Latch 是基于 Flutter + Rust（<code>flutter_rust_bridge</code> v2）的 VPS 运维与 CLI Agent 控制台，提供 Android 原生应用与 <a href="https://apps.microsoft.com/detail/9N8H6G669D70">Windows 桌面版（Microsoft Store）</a>，将实时监控、安全命令台和远程 AI 编程会话集中在一个工作台。</p>
 
 <p align="center"><strong>官网</strong>：<a href="https://latchapp.top">latchapp.top</a>（<a href="https://latchapp.top/en/">English</a>） · <strong>下载</strong>：<a href="https://github.com/lincux0/latch/releases/latest">最新正式版</a> · <strong>文档</strong>：<a href="docs/">docs/</a></p>
 
@@ -44,7 +44,9 @@
 
 ## 下载与校验
 
-当前最新正式版为 **[v1.2.9](https://github.com/lincux0/latch/releases/tag/v1.2.9)**：
+**Windows 桌面版**：通过 Microsoft Store 获取 [Latch VPS](https://apps.microsoft.com/detail/9N8H6G669D70)（免费，Windows 10 版本 1809 及以上 / Windows 11 x64，由 Microsoft Store 自动更新；不提供独立 exe 下载）。
+
+Android 当前最新正式版为 **[v1.2.9](https://github.com/lincux0/latch/releases/tag/v1.2.9)**：
 
 | 项目 | 内容 |
 |---|---|

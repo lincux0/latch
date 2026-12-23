@@ -14,7 +14,7 @@
   <a href="https://latchapp.top"><img src="https://img.shields.io/badge/website-latchapp.top-0F766E?style=flat-square" alt="Website" /></a>
 </p>
 
-<p align="center"><strong>Your servers, in your pocket.</strong> Latch is a native Android VPS operations and CLI Agent console built with Flutter and Rust (<code>flutter_rust_bridge</code> v2). It brings live monitoring, a safer command deck, and remote AI coding sessions into one mobile workspace.</p>
+<p align="center"><strong>Your servers, in your pocket.</strong> Latch is a VPS operations and CLI Agent console built with Flutter and Rust (<code>flutter_rust_bridge</code> v2), available as a native Android app and a <a href="https://apps.microsoft.com/detail/9N8H6G669D70">Windows desktop app (Microsoft Store)</a>. It brings live monitoring, a safer command deck, and remote AI coding sessions into one workspace.</p>
 
 <p align="center"><strong>Website</strong>: <a href="https://latchapp.top">latchapp.top</a> (<a href="https://latchapp.top/en/">English</a>) · <strong>Download</strong>: <a href="https://github.com/lincux0/latch/releases/latest">Latest release</a> · <strong>Docs</strong>: <a href="docs/">docs/</a></p>
 
@@ -44,7 +44,9 @@
 
 ## Download & Verification
 
-The latest official release is **[v1.2.9](https://github.com/lincux0/latch/releases/tag/v1.2.9)**:
+**Windows desktop**: Get [Latch VPS](https://apps.microsoft.com/detail/9N8H6G669D70) from the Microsoft Store (free, Windows 10 version 1809+ / Windows 11 x64, updated automatically by the Microsoft Store; no standalone exe download is offered).
+
+The latest official Android release is **[v1.2.9](https://github.com/lincux0/latch/releases/tag/v1.2.9)**:
 
 | Item | Details |
 |---|---|
