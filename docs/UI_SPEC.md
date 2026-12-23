@@ -146,3 +146,9 @@ Android 与 Windows 窄窗口保持既有单列移动布局；仅当平台策略
 - **Agent**：顶部 Agent/会话选择、对话、审批条与输入坞整体按 `980dp` 最大宽度居中，避免长行文本过宽；其余交互与移动端一致。
 - **设置与二级页**：设置页宽屏为双列分组（最大 `1120dp`），左侧放置主机/采样/命令台常规项，右侧放置连接/Agent/外观/关于；外观页最大 `920dp`，关于页最大 `760dp`。
 - **窗口默认值**：Windows 默认客户区 `1280×820` 逻辑像素并按显示器工作区收敛；最小 `720×560`；窗口宽度低于 `960` 时回退既有移动端布局，组件测试仍覆盖 `390×720` 窄屏回归。
+
+## 10. Windows 字体、开关与更新入口约定
+
+- **字体**：Android 保持默认字体与既有文案；Windows 平台策略显式配置 `fontFamily: 'Segoe UI'`、`fontFamilyFallback: ['Microsoft YaHei UI', 'Microsoft YaHei']`。主题自定义字阶基于平台 `textTheme` 使用 `copyWith`，不得新建丢失字体族的裸 `TextStyle`；输入框提示/标签/帮助/错误样式与导航栏标签同步继承主题字体。等宽文本在 Windows 使用 `Consolas` 并回退 `Microsoft YaHei UI` / `Microsoft YaHei`。
+- **开关交互**：`SwitchThemeData.overlayColor` 在所有状态下为 `Colors.transparent`，鼠标悬停不显示圆形半透明虚影；thumb/track 配色与选中语义保持不变。
+- **更新入口**：Android 保留“关于 → 检查更新”手动入口；Windows 非 Store 与 Store 策略均隐藏手动检查更新按钮。Store 版关于页仅显示静态“应用更新 / 由 Microsoft Store 自动提供更新”说明，不提供可点击的更新操作。
