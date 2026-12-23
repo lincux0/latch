@@ -19,6 +19,9 @@ class AppPlatformPolicy {
     this.skipMutatingConfirmationHint = '变更类命令将直接执行，高危命令仍需滑动或生物识别放行',
     this.storeManagedUpdates = false,
     this.wideLayout = false,
+    this.showManualUpdateCheck = true,
+    this.fontFamily,
+    this.fontFamilyFallback = const <String>[],
   });
 
   final bool showBackgroundKeepAlive;
@@ -36,6 +39,9 @@ class AppPlatformPolicy {
   final String skipMutatingConfirmationHint;
   final bool storeManagedUpdates;
   final bool wideLayout;
+  final bool showManualUpdateCheck;
+  final String? fontFamily;
+  final List<String> fontFamilyFallback;
 }
 
 final appPlatformPolicyProvider = Provider<AppPlatformPolicy>(

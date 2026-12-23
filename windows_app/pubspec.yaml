@@ -1,7 +1,7 @@
 name: latch_windows
 description: "Latch desktop shell for Windows."
 publish_to: 'none'
-version: 1.2.9+1
+version: 1.2.10+1
 
 environment:
   sdk: ^3.14.3

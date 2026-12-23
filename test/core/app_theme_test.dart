@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latch/core/theme/app_theme.dart';
@@ -31,6 +32,57 @@ void main() {
       expect(theme.popupMenuTheme.shadowColor, Colors.transparent);
       expect(theme.popupMenuTheme.surfaceTintColor, Colors.transparent);
     }
+  });
+
+  test('Windows font family and fallback survive custom text styles', () {
+    for (final theme in <ThemeData>[
+      LatchTheme.light(
+        fontFamily: 'Segoe UI',
+        fontFamilyFallback: const <String>['Microsoft YaHei UI', 'Microsoft YaHei'],
+      ),
+      LatchTheme.dark(
+        fontFamily: 'Segoe UI',
+        fontFamilyFallback: const <String>['Microsoft YaHei UI', 'Microsoft YaHei'],
+      ),
+    ]) {
+      for (final style in <TextStyle?>[
+        theme.textTheme.headlineMedium,
+        theme.textTheme.titleLarge,
+        theme.textTheme.titleMedium,
+        theme.textTheme.bodyMedium,
+        theme.textTheme.bodySmall,
+        theme.textTheme.labelLarge,
+      ]) {
+        expect(style?.fontFamily, 'Segoe UI');
+        expect(style?.fontFamilyFallback, contains('Microsoft YaHei UI'));
+      }
+      expect(theme.inputDecorationTheme.hintStyle?.fontFamily, 'Segoe UI');
+      expect(theme.navigationBarTheme.labelTextStyle?.resolve({})?.fontFamily, 'Segoe UI');
+    }
+  });
+
+  test('switch hover overlay is transparent', () {
+    for (final theme in <ThemeData>[LatchTheme.light(), LatchTheme.dark()]) {
+      for (final state in <WidgetState>{
+        WidgetState.hovered,
+        WidgetState.focused,
+        WidgetState.pressed,
+        WidgetState.selected,
+      }) {
+        expect(
+          theme.switchTheme.overlayColor?.resolve(<WidgetState>{state}),
+          Colors.transparent,
+        );
+      }
+    }
+  });
+
+  test('Windows monospace style uses Consolas with CJK fallback', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final style = AppTextStyles.mono();
+    expect(style.fontFamily, 'Consolas');
+    expect(style.fontFamilyFallback, contains('Microsoft YaHei UI'));
   });
 
   test('theme mode defaults to following the system', () {

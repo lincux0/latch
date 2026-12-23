@@ -26,6 +26,13 @@ void main() {
   test('Windows Store policy enables Store-managed update UI', () {
     expect(windowsPlatformPolicy.storeManagedUpdates, isFalse);
     expect(windowsStorePlatformPolicy.storeManagedUpdates, isTrue);
+    expect(windowsPlatformPolicy.showManualUpdateCheck, isFalse);
+    expect(windowsStorePlatformPolicy.showManualUpdateCheck, isFalse);
+    expect(windowsPlatformPolicy.fontFamily, 'Segoe UI');
+    expect(
+      windowsPlatformPolicy.fontFamilyFallback,
+      contains('Microsoft YaHei UI'),
+    );
     expect(kWindowsStoreBuild, isFalse);
   });
 

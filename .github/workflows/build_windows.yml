@@ -7,9 +7,9 @@ on:
       - 'windows-v*'
 
 env:
-  WINDOWS_APP_VERSION: '1.2.9.1'
+  WINDOWS_APP_VERSION: '1.2.10.1'
   WINDOWS_PREV_APP_VERSION: '1.2.9.0'
-  WINDOWS_MSIX_VERSION: '1.2.9.0'
+  WINDOWS_MSIX_VERSION: '1.2.10.0'
 
 permissions:
   contents: read

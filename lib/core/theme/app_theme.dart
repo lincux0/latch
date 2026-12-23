@@ -6,20 +6,33 @@ class LatchTheme {
   static ThemeData dark({
     LatchPalette palette = LatchPalette.teal,
     double depth = 0.5,
+    String? fontFamily,
+    List<String> fontFamilyFallback = const <String>[],
   }) => _build(
     Brightness.dark,
     LatchColors.resolve(Brightness.dark, palette: palette, depth: depth),
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
   );
 
   static ThemeData light({
     LatchPalette palette = LatchPalette.teal,
     double depth = 0.5,
+    String? fontFamily,
+    List<String> fontFamilyFallback = const <String>[],
   }) => _build(
     Brightness.light,
     LatchColors.resolve(Brightness.light, palette: palette, depth: depth),
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
   );
 
-  static ThemeData _build(Brightness brightness, LatchColors colors) {
+  static ThemeData _build(
+    Brightness brightness,
+    LatchColors colors, {
+    String? fontFamily,
+    List<String> fontFamilyFallback = const <String>[],
+  }) {
     final dark = brightness == Brightness.dark;
     final scheme =
         ColorScheme.fromSeed(
@@ -57,74 +70,80 @@ class LatchTheme {
       brightness: brightness,
       useMaterial3: true,
       colorScheme: scheme,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback.isEmpty
+          ? null
+          : fontFamilyFallback,
     );
-    final textTheme = base.textTheme
-        .apply(bodyColor: colors.textPrimary, displayColor: colors.textPrimary)
-        .copyWith(
-          headlineMedium: TextStyle(
-            fontSize: 26,
-            height: 1.2,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.5,
-            color: colors.textPrimary,
-          ),
-          titleLarge: TextStyle(
-            fontSize: 21,
-            height: 1.28,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
-            color: colors.textPrimary,
-          ),
-          titleMedium: TextStyle(
-            fontSize: 16,
-            height: 1.32,
-            fontWeight: FontWeight.w600,
-            color: colors.textPrimary,
-          ),
-          titleSmall: TextStyle(
-            fontSize: 14,
-            height: 1.35,
-            fontWeight: FontWeight.w600,
-            color: colors.textPrimary,
-          ),
-          bodyLarge: TextStyle(
-            fontSize: 16,
-            height: 1.45,
-            color: colors.textPrimary,
-          ),
-          bodyMedium: TextStyle(
-            fontSize: 14,
-            height: 1.45,
-            color: colors.textSecondary,
-          ),
-          bodySmall: TextStyle(
-            fontSize: 12,
-            height: 1.4,
-            fontWeight: FontWeight.w500,
-            color: colors.textMuted,
-          ),
-          labelLarge: TextStyle(
-            fontSize: 13.5,
-            height: 1.25,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.1,
-            color: colors.textPrimary,
-            fontFeatures: AppTextStyles.tabular,
-          ),
-          labelMedium: TextStyle(
-            fontSize: 12,
-            height: 1.3,
-            fontWeight: FontWeight.w600,
-            color: colors.textSecondary,
-            fontFeatures: AppTextStyles.tabular,
-          ),
-          labelSmall: TextStyle(
-            fontSize: 11,
-            height: 1.3,
-            fontWeight: FontWeight.w500,
-            color: colors.textMuted,
-          ),
-        );
+    final platformText = base.textTheme.apply(
+      bodyColor: colors.textPrimary,
+      displayColor: colors.textPrimary,
+    );
+    final textTheme = platformText.copyWith(
+      headlineMedium: platformText.headlineMedium?.copyWith(
+        fontSize: 26,
+        height: 1.2,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.5,
+        color: colors.textPrimary,
+      ),
+      titleLarge: platformText.titleLarge?.copyWith(
+        fontSize: 21,
+        height: 1.28,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.2,
+        color: colors.textPrimary,
+      ),
+      titleMedium: platformText.titleMedium?.copyWith(
+        fontSize: 16,
+        height: 1.32,
+        fontWeight: FontWeight.w600,
+        color: colors.textPrimary,
+      ),
+      titleSmall: platformText.titleSmall?.copyWith(
+        fontSize: 14,
+        height: 1.35,
+        fontWeight: FontWeight.w600,
+        color: colors.textPrimary,
+      ),
+      bodyLarge: platformText.bodyLarge?.copyWith(
+        fontSize: 16,
+        height: 1.45,
+        color: colors.textPrimary,
+      ),
+      bodyMedium: platformText.bodyMedium?.copyWith(
+        fontSize: 14,
+        height: 1.45,
+        color: colors.textSecondary,
+      ),
+      bodySmall: platformText.bodySmall?.copyWith(
+        fontSize: 12,
+        height: 1.4,
+        fontWeight: FontWeight.w500,
+        color: colors.textMuted,
+      ),
+      labelLarge: platformText.labelLarge?.copyWith(
+        fontSize: 13.5,
+        height: 1.25,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.1,
+        color: colors.textPrimary,
+        fontFeatures: AppTextStyles.tabular,
+      ),
+      labelMedium: platformText.labelMedium?.copyWith(
+        fontSize: 12,
+        height: 1.3,
+        fontWeight: FontWeight.w600,
+        color: colors.textSecondary,
+        fontFeatures: AppTextStyles.tabular,
+      ),
+      labelSmall: platformText.labelSmall?.copyWith(
+        fontSize: 11,
+        height: 1.3,
+        fontWeight: FontWeight.w500,
+        color: colors.textMuted,
+      ),
+    );
 
     final controlRadius = BorderRadius.circular(AppRadii.control);
     final controlBorder = OutlineInputBorder(
@@ -245,10 +264,12 @@ class LatchTheme {
           horizontal: AppSpacing.sm,
           vertical: 14,
         ),
-        hintStyle: TextStyle(color: colors.textMuted),
-        labelStyle: TextStyle(color: colors.textSecondary),
-        helperStyle: TextStyle(color: colors.textMuted),
-        errorStyle: TextStyle(color: colors.danger),
+        hintStyle: textTheme.bodyMedium?.copyWith(color: colors.textMuted),
+        labelStyle: textTheme.bodyMedium?.copyWith(
+          color: colors.textSecondary,
+        ),
+        helperStyle: textTheme.bodySmall?.copyWith(color: colors.textMuted),
+        errorStyle: textTheme.bodySmall?.copyWith(color: colors.danger),
         border: controlBorder,
         enabledBorder: controlBorder,
         disabledBorder: controlBorder,
@@ -296,7 +317,7 @@ class LatchTheme {
         height: 72,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          return TextStyle(
+          return textTheme.labelMedium?.copyWith(
             fontSize: 12,
             fontWeight: FontWeight.w600,
             color: states.contains(WidgetState.selected)
@@ -336,6 +357,7 @@ class LatchTheme {
         waitDuration: const Duration(milliseconds: 400),
       ),
       switchTheme: SwitchThemeData(
+        overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return null;
           return states.contains(WidgetState.selected)

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 class AppRadii {
@@ -85,9 +87,17 @@ class AppTextStyles {
     Color? color,
     double? height,
   }) {
+    final windows = defaultTargetPlatform == TargetPlatform.windows;
     return TextStyle(
-      fontFamily: 'monospace',
-      fontFamilyFallback: monoFallback,
+      fontFamily: windows ? 'Consolas' : 'monospace',
+      fontFamilyFallback: windows
+          ? const <String>[
+              'Microsoft YaHei UI',
+              'Microsoft YaHei',
+              'Cascadia Mono',
+              'Courier New',
+            ]
+          : monoFallback,
       fontSize: size,
       fontWeight: weight,
       color: color,

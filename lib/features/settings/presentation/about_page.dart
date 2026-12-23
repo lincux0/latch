@@ -80,8 +80,8 @@ class AboutPage extends ConsumerWidget {
                     ),
                   ),
                 ),
-                Divider(height: 1, color: colors.border),
-                if (policy.storeManagedUpdates)
+                if (policy.storeManagedUpdates) ...<Widget>[
+                  Divider(height: 1, color: colors.border),
                   ListTile(
                     key: const ValueKey<String>('about-store-update-tile'),
                     leading: Icon(
@@ -93,9 +93,11 @@ class AboutPage extends ConsumerWidget {
                       '由 Microsoft Store 自动提供更新',
                       style: text.bodySmall,
                     ),
-                  )
-                else
+                  ),
+                ] else if (policy.showManualUpdateCheck) ...<Widget>[
+                  Divider(height: 1, color: colors.border),
                   const _CheckUpdateTile(),
+                ],
                 Divider(height: 1, color: colors.border),
                 ListTile(
                   leading: Icon(

@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory)][string]$ReleaseDir,
   [Parameter(Mandatory)][string]$OutputDir,
-  [string]$AppVersion = '1.2.9.1',
+  [string]$AppVersion = '1.2.10.1',
   [string]$IsccPath = '',
   [switch]$ChecksumOnly
 )

@@ -45,7 +45,7 @@ void main() {
       "\$Publisher = 'CN=880C5A09-57F8-4A18-8304-003AE41070AD'",
       "\$PublisherDisplayName = 'zavier'",
       "\$AppDisplayName = 'Latch VPS'",
-      "\$Version = '1.2.9.0'",
+      "\$Version = '1.2.10.0'",
       'Revision 0',
       'AppxManifest.template.xml',
       '.msixupload',

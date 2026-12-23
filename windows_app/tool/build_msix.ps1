@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory)][string]$ReleaseDir,
   [Parameter(Mandatory)][string]$OutputDir,
-  [string]$Version = '1.2.9.0',
+  [string]$Version = '1.2.10.0',
   [string]$IdentityName = 'zavier.LatchVPS',
   [string]$Publisher = 'CN=880C5A09-57F8-4A18-8304-003AE41070AD',
   [string]$PublisherDisplayName = 'zavier',

@@ -1,5 +1,5 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "1.2.9.1"
+  #define AppVersion "1.2.10.1"
 #endif
 #ifndef ReleaseDir
   #define ReleaseDir "..\build\windows\x64\runner\Release"

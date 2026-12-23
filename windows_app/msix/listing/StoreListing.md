@@ -39,10 +39,11 @@ A Linux VPS reachable over SSH with valid login credentials (password or private
 **Release notes**:
 
 ```text
-First Windows Microsoft Store release:
-• New Windows x64 desktop app with live monitoring, a risk-aware command deck, and remote CLI Agent sessions.
-• Credentials use Windows protected storage and Windows Hello verification.
-• App updates are managed automatically by Microsoft Store.
+Windows widescreen update:
+• New desktop widescreen layout with sidebar navigation, multi-column host cards, workspace side navigation, and four-column monitoring metrics.
+• Fixed Windows typography with Segoe UI / Microsoft YaHei UI and Consolas monospace fonts.
+• Removed the hover halo on toggle switches.
+• Removed the in-app Check for updates button on Windows; Microsoft Store builds continue to update through the Store.
 ```
 
 **Development studio**: `zavier`
@@ -110,10 +111,11 @@ Latch VPS 是一款本地优先的 Windows VPS 运维与远程 CLI Agent 控制�
 **更新说明**:
 
 ```text
-首个 Windows Microsoft Store 版本：
-• 新增 Windows x64 桌面应用，支持实时监控、安全命令台与远程 CLI Agent 会话。
-• 凭证使用 Windows 受保护存储与 Windows Hello 验证。
-• 应用更新由 Microsoft Store 自动管理。
+Windows 宽屏版本更新：
+• 全新桌面宽屏布局：左侧导航栏、多列主机卡片、工作区侧边导航与四列监控指标。
+• 修复 Windows 字体显示，使用 Segoe UI / Microsoft YaHei UI 与 Consolas 等宽字体。
+• 移除开关按钮悬停时的半透明虚影。
+• 移除 Windows 应用内“检查更新”按钮，Microsoft Store 版继续由 Store 自动更新。
 ```
 
 **开发工作室**: `zavier`

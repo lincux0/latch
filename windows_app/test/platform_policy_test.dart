@@ -10,9 +10,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:latch_windows/platform/windows_provider_overrides.dart';
 
 class _FakeUpdateService implements AppUpdateService {
-  _FakeUpdateService({this.latest});
-
-  AppRelease? latest;
   int fetchCalls = 0;
   int downloadCalls = 0;
   final List<String> installedPaths = <String>[];
@@ -21,7 +18,7 @@ class _FakeUpdateService implements AppUpdateService {
   @override
   Future<AppRelease?> fetchLatest() async {
     fetchCalls++;
-    return latest;
+    return null;
   }
 
   @override
@@ -45,13 +42,6 @@ class _FakeUpdateService implements AppUpdateService {
     openedUrls.add(url);
   }
 }
-
-const _release = AppRelease(
-  version: '1.2.10.1',
-  apkUrl: 'https://dl.latchapp.top/downloads/Latch-Setup-x64.exe',
-  sha256: 'a1b2c3d4e5f60718293a4b5c6d7e8f901234567890abcdefabcdef0123456789',
-  notes: 'Windows 更新说明',
-);
 
 Future<void> _pump(
   WidgetTester tester,
@@ -130,42 +120,21 @@ void main() {
     expect(find.textContaining('生物识别'), findsNothing);
   });
 
-  testWidgets('Windows update dialog uses installer wording without F-Droid', (
+  testWidgets('Windows About page hides manual update check button', (
     tester,
   ) async {
-    final service = _FakeUpdateService(latest: _release);
+    final service = _FakeUpdateService();
     await _pump(tester, const AboutPage(), service);
 
-    await tester.ensureVisible(
-      find.byKey(const ValueKey<String>('about-check-update-tile')),
-    );
-    await tester.tap(
-      find.byKey(const ValueKey<String>('about-check-update-tile')),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
-
-    expect(find.byKey(const ValueKey<String>('update-dialog')), findsOneWidget);
-    expect(find.textContaining('Windows 安装包'), findsOneWidget);
-    expect(find.textContaining('F-Droid'), findsNothing);
-    expect(find.textContaining('APK'), findsNothing);
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey<String>('update-install-button')),
-        matching: find.text('下载并更新'),
-      ),
-      findsOneWidget,
+      find.byKey(const ValueKey<String>('about-check-update-tile')),
+      findsNothing,
     );
-
-    await tester.tap(
-      find.byKey(const ValueKey<String>('update-install-button')),
+    expect(find.text('检查更新'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('about-store-update-tile')),
+      findsNothing,
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.pump(const Duration(milliseconds: 250));
-
-    expect(service.downloadCalls, 1);
-    expect(service.installedPaths, hasLength(1));
-    expect(find.text('已启动 Windows 安装程序'), findsOneWidget);
+    expect(service.fetchCalls, 0);
   });
 }

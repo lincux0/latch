@@ -20,6 +20,9 @@ AppPlatformPolicy _windowsPolicy({required bool storeManagedUpdates}) {
     skipMutatingConfirmationHint: '变更类命令将直接执行，高危命令仍需滑动或 Windows Hello 放行',
     storeManagedUpdates: storeManagedUpdates,
     wideLayout: true,
+    showManualUpdateCheck: false,
+    fontFamily: 'Segoe UI',
+    fontFamilyFallback: const <String>['Microsoft YaHei UI', 'Microsoft YaHei'],
   );
 }
 
