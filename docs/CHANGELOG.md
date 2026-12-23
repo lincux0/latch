@@ -3,9 +3,10 @@
 ## 2026-12-23
 
 - **Microsoft Store 首次上线**：`Latch VPS` 首次提交 `1.2.9.0` 通过 Microsoft Store 认证并上线，Store 页面 `https://apps.microsoft.com/detail/9N8H6G669D70` 可访问（HTTP 200）。
+- **1.2.10.0 更新发布**：Submission 2 通过认证并自动发布；微软 Store 目录返回包全名 `zavier.LatchVPS_1.2.10.0_x64__213wbb7h06a2r`（版本 `1.2.10.0`，`LastUpdateDateUtc=2026-12-23T07:42:16Z`），Store 页面中英文更新说明（宽屏布局/字体/开关悬停/关于页更新入口）已生效。真实 Windows Store 安装验收待完成。
 - **官网与 README Store 入口**：中英文官网首屏与页脚新增 Microsoft Store Windows 版入口，FAQ 更新支持设备说明；`README.md`/`README.en.md` 增加 Windows 桌面版下载说明。Android 下载链接、`version.json`、R2 与 AtomGit 镜像保持不变，复测通过。
 - **IARC 评级生效**：2026-12-19 提交的 IARC 问卷已生效，Global Rating ID `a453360c-8361-82a2-8f40-3fdd73c63813`。
-- **待办**：在 Partner Center 新建 `1.2.10.0` 更新提交并上传 `LatchVPS-1.2.10.0-x64.msixupload`。
+- **待办**：在真实 Windows 10/11 机器通过 Microsoft Store 安装/更新验收 `1.2.10.0`；下一次 Store 更新从 `1.2.11.0` 起递增。
 
 ## Windows 版开发进展（未公开发布）
 
