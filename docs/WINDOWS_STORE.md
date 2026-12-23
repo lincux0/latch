@@ -51,7 +51,7 @@ CI 运行结果与产物摘要：
    - Microsoft Store 要求 MSIX 版本号最后一段（Revision）为 `0`；`1.2.10.0` 已满足，且高于首次提交 `1.2.9.0`。若 Partner Center 提示 Publisher、Name 或版本不一致，先核对上传包是否来自最新 CI 运行（`AppxManifest.xml` 随 Artifact 提供）。
 3. **定价和可用性（Pricing and availability）**：选择免费（Free），市场选择全球所有市场（所有可售地区）。
 4. **属性（Properties）**：按产品实际填写；建议主分类为 **Developer tools / 开发人员工具**，辅助分类可选 **Utilities & tools / 实用工具与工具**。系统要求填写 Windows 10 版本 1809 或更高（x64）或 Windows 11。支持 URL 填 `https://github.com/lincux0/latch/issues`，隐私政策 URL 填 `https://github.com/lincux0/latch/blob/master/PRIVACY.md`。
-5. **年龄分级（IARC）**：按问卷如实选择。应用通常只需说明不含广告、不提供社交/UGC 分享、无暴力色情等内容；结果通常为全年龄（例如 3+ / Everyone），以问卷实际结果为准。
+5. **年龄分级（IARC）**：按问卷如实选择。应用通常只需说明不含广告、不提供社交/UGC 分享、无暴力色情等内容；结果通常为全年龄（例如 3+ / Everyone），以问卷实际结果为准。已提交记录：IARC 问卷提交日期 `2026-12-19`（`Saturday, December 19, 2026`），Global Rating ID `a453360c-8361-82a2-8f40-3fdd73c63813`，Storefront `Microsoft`，评级生效邮件已于 2026-12-23 收到；具体分级等级在 Partner Center 年龄分级页面核对。IARC 评级生效仅表示内容评级可用，不代表 Store 包认证通过或应用已发布；若后续版本新增会改变问卷答案的功能（如广告、UGC、社交分享），需重新填写 IARC 问卷。
 6. **Store 一览（Store listing）**：
    - 列表语言建议添加 English 与 Chinese (Simplified)；默认列表语言建议使用 English（全球市场覆盖更好）。
    - 导入 `windows_app/msix/listing/listingData-9N8H6G669D70-filled.csv`（其中图片路径字段已留空，避免 Partner Center 因无法解析本地相对路径而报“您提供的值无效”）；导入文案、截图文案、功能与搜索词后，在 Store 一览页面的截图/Logo 区域手动上传 `StoreLogo300x300.png` 与 `DesktopScreenshot1.png`–`DesktopScreenshot5.png`，或按 `windows_app/msix/listing/StoreListing.md` 逐项粘贴。
